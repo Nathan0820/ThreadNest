@@ -43,6 +43,9 @@ schema changes are managed explicitly through Alembic.
 
 ## Run locally
 
+For a containerized API and PostgreSQL, follow the [Docker guide](docs/docker.md)
+from the repository root. The instructions below are for native Python setup.
+
 Run all commands in this guide from `backend/`. From the repository root,
 run `cd backend` first.
 

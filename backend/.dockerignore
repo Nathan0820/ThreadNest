@@ -1,0 +1,19 @@
+# Only application code and migration files belong in the build context.
+**
+!Dockerfile
+!requirements.txt
+!alembic.ini
+!app/
+!app/**
+!migrations/
+!migrations/**
+!scripts/
+!scripts/**
+
+# Exclude private or generated files even inside allowed directories.
+**/.env
+**/.env.*
+**/__pycache__
+**/*.pyc
+**/*.pem
+**/*.key
