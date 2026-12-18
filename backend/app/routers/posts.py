@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from .. import models, schemas
 from ..database import get_db
@@ -12,7 +12,7 @@ router = APIRouter(prefix="/posts", tags=["Posts"])
 def visible_post(
     post_id: int, db: Session, user: models.User | None, *, lock: bool = False
 ) -> models.Post:
-    query = db.query(models.Post).filter(models.Post.id == post_id)
+    query = db.query(models.Post).options(selectinload(models.Post.author)).filter(models.Post.id == post_id)
     if lock:
         query = query.with_for_update()
     post = query.first()
@@ -32,10 +32,25 @@ def list_posts(
 ):
     return (
         db.query(models.Post)
+        .options(selectinload(models.Post.author))
         .filter(models.Post.published.is_(True))
         .order_by(models.Post.created_at.desc(), models.Post.id.desc())
         .all()
     )
+
+
+@router.get("/mine", response_model=list[schemas.PostResponse])
+def my_posts(
+    published: bool | None = None,
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    query = db.query(models.Post).options(selectinload(models.Post.author)).filter(
+        models.Post.author_id == user.id
+    )
+    if published is not None:
+        query = query.filter(models.Post.published.is_(published))
+    return query.order_by(models.Post.created_at.desc(), models.Post.id.desc()).all()
 
 
 @router.get("/latest", response_model=schemas.PostEnvelope)
@@ -44,6 +59,7 @@ def latest_post(
 ):
     post = (
         db.query(models.Post)
+        .options(selectinload(models.Post.author))
         .filter(models.Post.published.is_(True))
         .order_by(models.Post.created_at.desc(), models.Post.id.desc())
         .first()

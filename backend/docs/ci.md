@@ -21,6 +21,7 @@ same PR or ref. No path filters silently skip checks for documentation changes.
 |---|---|
 | Backend tests and PostgreSQL migrations | Python 3.12 dependency installation, all unit/API tests, opt-in PostgreSQL migration tests, fresh migration, and schema drift |
 | Docker build and Compose integration | Backend image build, registration/login, ownership, private drafts, persistent data, non-root runtime, and migration-failure startup gating |
+| Frontend checks and browser integration | Node.js 24 dependency installation, ESLint, production build, TypeScript, and Chromium tests against a migrated disposable SQLite backend |
 
 Jobs run in parallel on disposable Ubuntu 24.04 GitHub-hosted runners. The backend
 job uses a healthy PostgreSQL 18 service with CI-only credentials. It sets
@@ -31,7 +32,11 @@ The Docker job builds and loads `threadnest-backend:dev` into the runner's Docke
 engine; the Compose smoke script consumes that image without rebuilding it.
 Build layers use the GitHub Actions cache, and pip uses the dependency-file cache.
 The first run is expected to take longer than later cached runs. Jobs time out
-after 15 minutes (backend) and 20 minutes (Docker).
+after 15 minutes (backend) and 20 minutes (Docker and frontend).
+
+The frontend job uses the npm lockfile cache, installs Chromium and its Linux
+dependencies, and tests desktop and mobile flows against a separate local API.
+Its database and JWT signing key are generated for that run; no AWS service is used.
 
 No repository secrets, production database, native `.env`, Docker registry login,
 or image publishing are needed. Static database credentials in the workflow are
@@ -56,7 +61,7 @@ actual PR checks are green before merging. The first hosted run is only availabl
 after this branch is pushed and a matching event occurs.
 
 CI does not automatically enforce a merge restriction. To enforce the checks,
-configure a GitHub branch rule/ruleset for `main` and `sprint/*` requiring the two
+configure a GitHub branch rule/ruleset for `main` and `sprint/*` requiring the three
 check names above. Repository settings are not changed by this workflow.
 
 ## Reproduce locally

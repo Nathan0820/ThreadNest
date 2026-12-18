@@ -9,6 +9,10 @@ class Post(Base):
     id = Column(Integer, primary_key=True, nullable=False)
     author_id = Column(Integer, ForeignKey("users.id", name="fk_posts_author_id_users", ondelete="RESTRICT"), nullable=True, index=True)
     author = relationship("User", back_populates="posts")
+    @property
+    def author_username(self):
+        return self.author.username if self.author is not None else None
+
     title = Column(String, nullable=False)
     content = Column(String, nullable=False)
     published = Column(Boolean, server_default="TRUE", nullable=False)

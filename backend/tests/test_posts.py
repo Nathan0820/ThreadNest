@@ -112,3 +112,26 @@ class PostOwnershipTests(ApiTestCase):
         headers = {"Authorization": "Bearer invalid-token"}
         for path in ("/posts", "/posts/latest", f"/posts/{post['id']}"):
             self.assertEqual(self.client.get(path, headers=headers).status_code, 401)
+
+    def test_mine_requires_authentication_and_never_lists_another_authors_drafts(self):
+        own_public = self.create()
+        own_draft = self.create(published=False)
+        self.create(owner=1)
+        self.create(owner=1, published=False)
+        self.assertEqual(self.client.get("/posts/mine").status_code, 401)
+        mine = self.client.get("/posts/mine", headers=self.headers[0])
+        self.assertEqual(mine.status_code, 200)
+        self.assertEqual({p["id"] for p in mine.json()}, {own_public["id"], own_draft["id"]})
+        for published, expected in (("true", own_public), ("false", own_draft)):
+            response = self.client.get("/posts/mine?published=" + published, headers=self.headers[0])
+            self.assertEqual(response.json(), [expected])
+        self.assertEqual(self.client.get("/posts/mine", headers={"Authorization": "Bearer invalid"}).status_code, 401)
+
+    def test_post_authorship_contains_username_without_private_account_fields(self):
+        post = self.create()
+        self.assertEqual(post["author_username"], "alice")
+        for path in ("/posts", "/posts/latest", "/posts/" + str(post["id"]), "/posts/mine"):
+            response = self.client.get(path, headers=self.headers[0])
+            self.assertEqual(response.status_code, 200)
+            self.assertNotIn("alice@example.com", response.text)
+            self.assertNotIn("password_hash", response.text)
