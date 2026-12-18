@@ -13,6 +13,13 @@ cd = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cd)
 
 
+setup_spec = importlib.util.spec_from_file_location(
+    "configure_cd", ROOT / "scripts" / "configure_cd.py"
+)
+setup = importlib.util.module_from_spec(setup_spec)
+setup_spec.loader.exec_module(setup)
+
+
 class ReleaseSafetyTests(unittest.TestCase):
     def setUp(self):
         self.revision = "a" * 40
@@ -224,3 +231,39 @@ class ReleaseSafetyTests(unittest.TestCase):
         }
         with self.assertRaisesRegex(RuntimeError, "expected completed release"):
             self.release.update_service(self.service, "new-api")
+
+    def test_policy_preflight_requires_cloudformation_read_and_update_actions(self):
+        schema = {
+            "handlers": {
+                "read": {"permissions": ["ecs:DescribeServiceRevisions"]},
+                "update": {"permissions": ["ecs:ListServiceDeployments"]},
+            }
+        }
+        policy = {
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Action": [
+                        "ecs:ListServiceDeployments",
+                        "ecs:DescribeServiceRevisions",
+                    ],
+                }
+            ]
+        }
+        setup.require_provider_actions(policy, schema)
+        policy["Statement"][0]["Action"].remove("ecs:ListServiceDeployments")
+        with self.assertRaisesRegex(ValueError, "ecs:ListServiceDeployments"):
+            setup.require_provider_actions(policy, schema)
+
+    def test_policy_preflight_does_not_count_denied_provider_actions(self):
+        schema = {
+            "handlers": {
+                "read": {"permissions": []},
+                "update": {"permissions": ["ecs:ListServiceDeployments"]},
+            }
+        }
+        policy = {
+            "Statement": [{"Effect": "Deny", "Action": "ecs:ListServiceDeployments"}]
+        }
+        with self.assertRaisesRegex(ValueError, "ecs:ListServiceDeployments"):
+            setup.require_provider_actions(policy, schema)

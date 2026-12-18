@@ -107,7 +107,12 @@ repository's environment. Run from the repository root:
 ```
 
 The default operation renders complete policies into ignored `.memory/cd/` and
-validates both with IAM Access Analyzer. It does not attach them or change GitHub.
+validates both with IAM Access Analyzer. It also checks that the role covers the
+current CloudFormation Express service provider's read/update action requirements.
+This catches permissions used internally by the provider, such as rollout listing
+and deployment/revision reads, which are not visible in the release helper's SDK
+calls. Those reads are scoped to this service and its rollout/revision ARNs.
+The default operation does not attach policies or change GitHub.
 Inspect `trust.json` and `permissions.json`, then apply the validated configuration:
 
 ```powershell

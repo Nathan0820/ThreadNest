@@ -30,6 +30,24 @@ def github(path, method="GET", body=None):
     return json.loads(result.stdout) if result.stdout.strip() else None
 
 
+def require_provider_actions(policy, schema):
+    """Fail closed if CloudFormation needs an action absent from the release policy."""
+    granted = set()
+    for statement in policy["Statement"]:
+        if statement.get("Effect") == "Allow":
+            actions = statement.get("Action", [])
+            granted.update([actions] if isinstance(actions, str) else actions)
+    required = set()
+    for handler in ["read", "update"]:
+        required.update(schema["handlers"][handler]["permissions"])
+    missing = sorted(required - granted)
+    if missing:
+        raise ValueError(
+            "CloudFormation provider actions missing from deployment policy: "
+            + ", ".join(missing)
+        )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", default="threadnest")
@@ -83,6 +101,14 @@ def main():
         "ClusterArn": cluster,
         "ClusterTaskArn": cluster.replace(":cluster/", ":task/") + "/*",
         "ServiceArn": outputs["service"]["ServiceArn"],
+        "ServiceDeploymentArn": outputs["service"]["ServiceArn"].replace(
+            ":service/", ":service-deployment/"
+        )
+        + "/*",
+        "ServiceRevisionArn": outputs["service"]["ServiceArn"].replace(
+            ":service/", ":service-revision/"
+        )
+        + "/*",
         "ApiExecutionRoleArn": roles["Api"],
         "MigrationExecutionRoleArn": roles["Migration"],
         "InfrastructureRoleArn": "arn:aws:iam::"
@@ -99,6 +125,13 @@ def main():
                 (ROOT / "infra" / "aws" / ("cd-" + kind + ".json")).read_text()
             ).substitute(bindings)
         )
+        if kind == "permissions":
+            schema = json.loads(
+                cf.describe_type(
+                    Type="RESOURCE", TypeName="AWS::ECS::ExpressGatewayService"
+                )["Schema"]
+            )
+            require_provider_actions(document, schema)
         policies[kind] = document
         path = args.output_dir / (kind + ".json")
         path.write_text(json.dumps(document, indent=2) + "\n")
