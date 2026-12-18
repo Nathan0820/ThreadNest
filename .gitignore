@@ -42,3 +42,6 @@ coverage/
 
 # Local assistant memory
 /.memory/
+
+# Public AWS RDS trust anchors, required by the deployment image.
+!backend/certs/rds-ap-southeast-1-bundle.pem

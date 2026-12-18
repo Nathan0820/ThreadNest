@@ -17,3 +17,7 @@
 **/*.pyc
 **/*.pem
 **/*.key
+
+# Public AWS trust anchors; all other PEM files remain excluded.
+!certs/
+!certs/rds-ap-southeast-1-bundle.pem
