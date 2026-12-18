@@ -1,0 +1,158 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Threadnest public HTTPS API through ECS Express Mode; database jobs must succeed before this stack is deployed.",
+  "Metadata": {
+    "AWSToolsMetrics": {
+      "AWSAgentToolkit": "aws-cloudformation@3"
+    },
+    "com.aws.cloudformation.Context": {
+      "ref": [
+        {
+          "at": "infra/aws/README.md",
+          "has": "architecture, costs, rollout and cleanup constraints"
+        }
+      ]
+    }
+  },
+  "Resources": {
+    "InfrastructureRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ecs.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole",
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSInfrastructureRoleforExpressGatewayServices"
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "Threadnest"
+          },
+          {
+            "Key": "Environment",
+            "Value": "demo"
+          }
+        ]
+      },
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "AWS-managed policy required to maintain Express HTTPS and load balancing",
+          "must": [
+            "Role is infrastructure-only; never attach to the API task."
+          ]
+        }
+      }
+    },
+    "Service": {
+      "Type": "AWS::ECS::ExpressGatewayService",
+      "Properties": {
+        "ServiceName": {
+          "Fn::Sub": "${AWS::StackName}-api"
+        },
+        "Cluster": {
+          "Fn::ImportValue": {
+            "Fn::Sub": "${FoundationStack}-ClusterArn"
+          }
+        },
+        "InfrastructureRoleArn": {
+          "Fn::GetAtt": [
+            "InfrastructureRole",
+            "Arn"
+          ]
+        },
+        "TaskDefinitionArn": {
+          "Ref": "ApiTaskArn"
+        },
+        "HealthCheckPath": "/health/ready",
+        "NetworkConfiguration": {
+          "Subnets": {
+            "Fn::Split": [
+              ",",
+              {
+                "Fn::ImportValue": {
+                  "Fn::Sub": "${FoundationStack}-PublicSubnets"
+                }
+              }
+            ]
+          },
+          "SecurityGroups": [
+            {
+              "Fn::ImportValue": {
+                "Fn::Sub": "${FoundationStack}-TaskSecurityGroup"
+              }
+            }
+          ]
+        },
+        "ScalingTarget": {
+          "MinTaskCount": 1,
+          "MaxTaskCount": 1
+        },
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "Threadnest"
+          },
+          {
+            "Key": "Environment",
+            "Value": "demo"
+          }
+        ]
+      },
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "AWS supplies HTTPS hostname without buying a domain",
+          "must": [
+            "Run bootstrap and migrations before first service creation.",
+            "One steady task; canary deployments temporarily run additional tasks.",
+            "Express owns ALB ingress; additional task group has no ingress."
+          ]
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "Endpoint": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Service",
+          "Endpoint"
+        ]
+      }
+    },
+    "ServiceArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Service",
+          "ServiceArn"
+        ]
+      }
+    }
+  },
+  "Parameters": {
+    "FoundationStack": {
+      "Type": "String"
+    },
+    "ApiTaskArn": {
+      "Type": "String"
+    }
+  }
+}

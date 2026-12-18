@@ -66,6 +66,11 @@ On PowerShell for macOS, prefix the command with `& ./`. On Windows, use
 integration checks on PRs into `sprint/1` or `main`, and on pushes to integration
 branches. Open the PR Checks tab to view results. No repository secrets are needed.
 
+## AWS deployment
+
+See the [AWS demo deployment guide](infra/aws/README.md) for Singapore ECS/Fargate,
+private RDS, migration jobs, validation, costs, and cleanup.
+
 ## Frontend
 
 The [frontend directory](frontend/README.md) is ready for the future UI. No frontend
