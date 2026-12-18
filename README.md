@@ -60,6 +60,12 @@ backend/venv/bin/python -m unittest discover -s backend/tests -t backend -v
 On PowerShell for macOS, prefix the command with `& ./`. On Windows, use
 `backend/venv/Scripts/python.exe` for the interpreter.
 
+## Continuous integration
+
+[GitHub Actions CI](backend/docs/ci.md) runs backend/PostgreSQL tests and Docker
+integration checks on PRs into `sprint/1` or `main`, and on pushes to integration
+branches. Open the PR Checks tab to view results. No repository secrets are needed.
+
 ## Frontend
 
 The [frontend directory](frontend/README.md) is ready for the future UI. No frontend
