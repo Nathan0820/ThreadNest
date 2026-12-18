@@ -27,7 +27,7 @@ export default defineConfig({
       timeout: 90_000,
       env: {
         API_BASE_URL: "http://127.0.0.1:8012",
-        APP_ORIGIN: "http://127.0.0.1:3100",
+        APP_ORIGIN: "",
         NEXT_TELEMETRY_DISABLED: "1",
       },
     },

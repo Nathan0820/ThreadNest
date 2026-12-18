@@ -270,3 +270,42 @@ test("mobile navigation, unsaved changes and responsive content work", async ({
     page.getByRole("button", { name: "Sign out of account", exact: true }),
   ).toBeEnabled();
 });
+
+test("same-origin local registration accepts both hostnames and rejects forged origins", async ({
+  request,
+}) => {
+  for (const host of ["127.0.0.1:3100", "localhost:3100"]) {
+    const response = await request.post("/api/auth/register", {
+      headers: {
+        Host: host,
+        Origin: `http://${host}`,
+        "Sec-Fetch-Site": "same-origin",
+      },
+      data: {},
+    });
+    // Reaching body validation proves the origin check passed without creating an account.
+    expect(response.status(), host).toBe(422);
+  }
+  for (const origin of [
+    "https://attacker.example",
+    "http://localhost:3100",
+    "null",
+  ]) {
+    const response = await request.post("/api/auth/register", {
+      headers: {
+        Host: "127.0.0.1:3100",
+        Origin: origin,
+        "X-Forwarded-Host": "attacker.example",
+      },
+      data: {},
+    });
+    expect(response.status(), origin).toBe(403);
+  }
+  const crossSite = await request.post("/api/auth/register", {
+    headers: { Origin: origin, "Sec-Fetch-Site": "cross-site" },
+    data: {},
+  });
+  expect(crossSite.status()).toBe(403);
+  const missingOrigin = await request.post("/api/auth/register", { data: {} });
+  expect(missingOrigin.status()).toBe(403);
+});
