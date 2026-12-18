@@ -21,6 +21,7 @@ same PR or ref. No path filters silently skip checks for documentation changes.
 |---|---|
 | Backend tests and PostgreSQL migrations | Python 3.12 dependency installation, all unit/API tests, opt-in PostgreSQL migration tests, fresh migration, and schema drift |
 | Docker build and Compose integration | Backend image build, registration/login, ownership, private drafts, persistent data, non-root runtime, and migration-failure startup gating |
+| AWS infrastructure validation | CloudFormation schemas and infrastructure security rules |
 | Frontend checks and browser integration | Node.js 24 dependency installation, ESLint, production build, TypeScript, and Chromium tests against a migrated disposable SQLite backend |
 
 Jobs run in parallel on disposable Ubuntu 24.04 GitHub-hosted runners. The backend
@@ -61,7 +62,7 @@ actual PR checks are green before merging. The first hosted run is only availabl
 after this branch is pushed and a matching event occurs.
 
 CI does not automatically enforce a merge restriction. To enforce the checks,
-configure a GitHub branch rule/ruleset for `main` and `sprint/*` requiring the three
+configure a GitHub branch rule/ruleset for `main` and `sprint/*` requiring the four
 check names above. Repository settings are not changed by this workflow.
 
 ## Reproduce locally

@@ -63,8 +63,15 @@ On PowerShell for macOS, prefix the command with `& ./`. On Windows, use
 ## Continuous integration
 
 [GitHub Actions CI](backend/docs/ci.md) runs backend/PostgreSQL tests, Docker
-integration checks, and frontend lint, types, production build, and browser tests on PRs into `sprint/1` or `main`, and on pushes to integration
-branches. Open the PR Checks tab to view results. No repository secrets are needed.
+integration checks, AWS infrastructure validation, and frontend lint, types,
+production build, and browser tests on PRs into `sprint/1` or `main`, and on pushes
+to integration branches. Open the PR Checks tab to view results. No repository
+secrets are needed.
+
+## AWS deployment
+
+See the [AWS demo deployment guide](infra/aws/README.md) for Singapore ECS/Fargate,
+private RDS, migration jobs, validation, costs, and cleanup.
 
 ## Frontend
 

@@ -58,8 +58,8 @@ until its expiry (up to 30 minutes); server-side revocation is future work.
 
 This branch adds `GET /posts/mine?published=true|false` and public
 `author_username` fields to FastAPI. Deploy those backend changes before pointing
-the full frontend at AWS. The currently deployed API and open AWS deployment PR
-are unaffected by local frontend development. This frontend has not been deployed.
+the full frontend at AWS. The currently deployed API is unaffected by local
+frontend development. This frontend has not been deployed.
 
 ## Validation
 

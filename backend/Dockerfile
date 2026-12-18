@@ -16,6 +16,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /app
 RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends libpq5 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 threadnest \
@@ -23,6 +24,7 @@ RUN apt-get update \
 COPY --from=builder /wheels /wheels
 RUN python -m pip install --no-cache-dir --no-index /wheels/* \
     && rm -rf /wheels
+COPY certs ./certs
 COPY app ./app
 COPY migrations ./migrations
 COPY scripts ./scripts
