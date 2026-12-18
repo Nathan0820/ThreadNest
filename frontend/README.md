@@ -60,7 +60,17 @@ until its expiry (up to 30 minutes); server-side revocation is future work.
 The frontend uses `GET /posts/mine?published=true|false` and public
 `author_username` fields from FastAPI. Deploy those backend changes before pointing
 the full frontend at AWS. The currently deployed API is unaffected by local
-frontend development. This frontend has not been deployed.
+frontend development. Hosting is configured in Tokyo Amplify Gen 3; the first
+website deployment runs after the CD changes are merged into `sprint/1`. See the
+[hosting and deployment guide](../infra/aws/frontend-deployment.md).
+
+## Hosting build
+
+`npm run build:hosting` uses the pinned Amplify Next.js adapter and produces
+`.amplify/` from the normal production build. CI tests the source and promotes
+that packaged output only after the backend release succeeds. The hosting app
+uses the existing FastAPI API and authentication; it does not create an Amplify
+database or sign-in service.
 
 ## Validation
 

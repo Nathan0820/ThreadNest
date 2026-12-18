@@ -1,0 +1,193 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadExistingStacks",
+      "Effect": "Allow",
+      "Action": "cloudformation:DescribeStacks",
+      "Resource": [
+        "${FoundationStackArn}",
+        "${TasksStackArn}",
+        "${ServiceStackArn}"
+      ]
+    },
+    {
+      "Sid": "UpdateExistingServiceOnly",
+      "Effect": "Allow",
+      "Action": "cloudformation:UpdateStack",
+      "Resource": "${ServiceStackArn}",
+      "Condition": {
+        "Null": {
+          "cloudformation:RoleArn": "true"
+        }
+      }
+    },
+    {
+      "Sid": "RegistryAuthentication",
+      "Effect": "Allow",
+      "Action": "ecr:GetAuthorizationToken",
+      "Resource": "*"
+    },
+    {
+      "Sid": "PublishToAppRepository",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:BatchCheckLayerAvailability",
+        "ecr:BatchGetImage",
+        "ecr:GetDownloadUrlForLayer",
+        "ecr:InitiateLayerUpload",
+        "ecr:UploadLayerPart",
+        "ecr:CompleteLayerUpload",
+        "ecr:PutImage",
+        "ecr:DescribeImages"
+      ],
+      "Resource": "${RepositoryArn}"
+    },
+    {
+      "Sid": "ReadBaselineDefinitions",
+      "Effect": "Allow",
+      "Action": "ecs:DescribeTaskDefinition",
+      "Resource": "*"
+    },
+    {
+      "Sid": "RegisterReleaseDefinitions",
+      "Effect": "Allow",
+      "Action": "ecs:RegisterTaskDefinition",
+      "Resource": [
+        "arn:aws:ecs:ap-southeast-1:${AccountId}:task-definition/threadnest-demo-cd-api:*",
+        "arn:aws:ecs:ap-southeast-1:${AccountId}:task-definition/threadnest-demo-cd-migrate:*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/Project": "Threadnest"
+        },
+        "NumericEquals": {
+          "ecs:task-cpu": "256",
+          "ecs:task-memory": "512"
+        }
+      }
+    },
+    {
+      "Sid": "TagReleaseDefinitions",
+      "Effect": "Allow",
+      "Action": "ecs:TagResource",
+      "Resource": [
+        "arn:aws:ecs:ap-southeast-1:${AccountId}:task-definition/threadnest-demo-cd-api:*",
+        "arn:aws:ecs:ap-southeast-1:${AccountId}:task-definition/threadnest-demo-cd-migrate:*"
+      ]
+    },
+    {
+      "Sid": "RunMigrationOnly",
+      "Effect": "Allow",
+      "Action": "ecs:RunTask",
+      "Resource": "arn:aws:ecs:ap-southeast-1:${AccountId}:task-definition/threadnest-demo-cd-migrate:*",
+      "Condition": {
+        "ArnEquals": {
+          "ecs:cluster": "${ClusterArn}"
+        }
+      }
+    },
+    {
+      "Sid": "ObserveAndStopClusterTasks",
+      "Effect": "Allow",
+      "Action": [
+        "ecs:DescribeTasks",
+        "ecs:StopTask"
+      ],
+      "Resource": "${ClusterTaskArn}",
+      "Condition": {
+        "ArnEquals": {
+          "ecs:cluster": "${ClusterArn}"
+        }
+      }
+    },
+    {
+      "Sid": "UpdateExpressService",
+      "Effect": "Allow",
+      "Action": [
+        "ecs:DescribeExpressGatewayService",
+        "ecs:UpdateExpressGatewayService",
+        "ecs:DescribeServices",
+        "ecs:ListTagsForResource",
+        "ecs:TagResource",
+        "ecs:UntagResource"
+      ],
+      "Resource": "${ServiceArn}"
+    },
+    {
+      "Sid": "PassAppExecutionRoles",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": [
+        "${ApiExecutionRoleArn}",
+        "${MigrationExecutionRoleArn}"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": "ecs-tasks.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "PassExpressInfrastructureRole",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "${InfrastructureRoleArn}",
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": "ecs.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "ReadExpressRole",
+      "Effect": "Allow",
+      "Action": "iam:GetRole",
+      "Resource": "${InfrastructureRoleArn}"
+    },
+    {
+      "Sid": "VerifyAccount",
+      "Effect": "Allow",
+      "Action": "sts:GetCallerIdentity",
+      "Resource": "*"
+    },
+    {
+      "Sid": "ReadFrontendApp",
+      "Effect": "Allow",
+      "Action": "amplifygen3:GetApp",
+      "Resource": "arn:aws:amplifygen3:ap-northeast-1:${AccountId}:app/threadnest"
+    },
+    {
+      "Sid": "ReleaseFrontendPreview",
+      "Effect": "Allow",
+      "Action": [
+        "amplifygen3:CreateDeployment",
+        "amplifygen3:GetEnvironment",
+        "amplifygen3:ListAliases",
+        "amplifygen3:PutEnvironmentVariables"
+      ],
+      "Resource": "arn:aws:amplifygen3:ap-northeast-1:${AccountId}:app/threadnest/environment/preview"
+    },
+    {
+      "Sid": "ReadFrontendDeployments",
+      "Effect": "Allow",
+      "Action": "amplifygen3:GetDeployment",
+      "Resource": "arn:aws:amplifygen3:ap-northeast-1:${AccountId}:app/threadnest/environment/preview/deployment/*"
+    },
+    {
+      "Sid": "TagFrontendDeployment",
+      "Effect": "Allow",
+      "Action": "amplifygen3:TagResource",
+      "Resource": [
+        "arn:aws:amplifygen3:ap-northeast-1:${AccountId}:app/threadnest/environment/preview",
+        "arn:aws:amplifygen3:ap-northeast-1:${AccountId}:app/threadnest/environment/preview/deployment/*"
+      ]
+    },
+    {
+      "Sid": "UploadFrontendArtifact",
+      "Effect": "Allow",
+      "Action": "amplifygen3:CreateSourceUpload",
+      "Resource": "*"
+    }
+  ]
+}

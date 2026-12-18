@@ -50,6 +50,7 @@ microservices, message queues, or Redis services in the current implementation.
 | Persistence | PostgreSQL, SQLAlchemy, Alembic | Relational data, constraints, and versioned migrations |
 | Local runtime | Docker Compose | API, PostgreSQL, and a migration job |
 | Cloud backend | ECS Fargate, RDS, ECR, Secrets Manager, CloudWatch | Container hosting, private database, secrets, and logs |
+| Cloud frontend | Amplify Gen 3 in Tokyo | Next.js SSR hosting with HTTPS and tested-artifact releases |
 | Infrastructure and CI | CloudFormation, GitHub Actions | Repeatable AWS configuration and automated validation |
 
 ### Authentication and data visibility
@@ -228,12 +229,22 @@ These checks use disposable resources on the runner and require no production
 AWS credentials. See the [CI guide](backend/docs/ci.md) for exact triggers and
 local reproduction commands.
 
-**Deployment is currently manual.** Merging a branch runs CI; it does not publish
-an image or update AWS. The backend has been deployed to Singapore
-(`ap-southeast-1`) using ECS Fargate with a private RDS PostgreSQL database. The
-frontend is not deployed, and repository changes can be ahead of the cloud API.
-Deploy the own-post endpoint and author-username response changes before using
-the full frontend against AWS.
+**Backend and frontend CD target `sprint/1`.** Once the CD workflow is merged into that
+branch, each push or PR merge runs all four checks, then promotes the exact tested
+Docker image to ECR, runs migrations, updates the existing ECS service, and checks
+HTTPS readiness. The frontend job then deploys the tested Next.js artifact to
+Amplify in Tokyo and verifies its commit, API connection, and origin validation.
+GitHub OIDC provides temporary AWS credentials. PR validation,
+`main` pushes, and manual CI dispatch do not deploy. See the
+[continuous deployment guide](infra/aws/continuous-deployment.md) for access setup,
+release ordering, verification, and rollback.
+
+The backend demo is in Singapore (`ap-southeast-1`) on ECS Fargate with a private
+RDS PostgreSQL database. Initial infrastructure provisioning remains manual. The
+frontend hosting app is provisioned in Tokyo (`ap-northeast-1`), with its first
+website deployment performed by the merged workflow. Repository changes can be
+ahead of the hosted app/API until a release succeeds. Deploy the own-post endpoint and author-username
+response changes before using the full frontend against AWS.
 
 The AWS setup uses separate bootstrap, migration, and application database
 identities, verified database TLS, immutable image digests, and health checks.
@@ -267,7 +278,7 @@ threadnest/
 
 ## Next development areas
 
-- Frontend hosting and CI-gated deployments using GitHub OIDC.
+- Verify the first hosted full-stack release and refine release observability.
 - Feed pagination and stronger API-level post validation.
 - Rate limiting, account verification/recovery, and session renewal/revocation.
 - Replies, likes, following, and user profiles.
