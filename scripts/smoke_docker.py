@@ -104,6 +104,15 @@ def main():
             rows = json.loads(raw) if raw.startswith("[") else [json.loads(line) for line in raw.splitlines() if line]
             assert not any(row.get("Service") == "backend" and row.get("State") == "running" for row in rows)
             print("A failed migration correctly blocked API startup.", flush=True)
+        except Exception:
+            print("Unexpected smoke-test failure; recent service logs follow.", flush=True)
+            diagnostics = run(
+                "logs", "--no-color", "--tail", "60", "db", "migrate", "backend", check=False
+            )
+            print(diagnostics.stdout[-16000:], flush=True)
+            if diagnostics.stderr:
+                print(diagnostics.stderr[-2000:], flush=True)
+            raise
         finally:
             run("down", "--volumes", "--remove-orphans")
             print("Removed only this smoke project's containers, network, and volume.", flush=True)

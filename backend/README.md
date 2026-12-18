@@ -239,3 +239,8 @@ Remove-Item Env:TEST_POSTGRES_MIGRATIONS
 These opt-in tests require permission to create/drop schemas and create disposable
 schemas named `threadnest_test_*`, removed after each test. They do not change
 existing application tables or rows.
+
+## CI checks
+
+See the [CI guide](docs/ci.md) for GitHub Actions triggers, check names, disposable
+PostgreSQL/Compose testing, and how to reproduce failures locally.
