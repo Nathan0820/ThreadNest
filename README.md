@@ -12,7 +12,7 @@ threadnest/
 │   ├── .env.example
 │   ├── requirements.txt
 │   └── requirements-dev.txt
-├── frontend/            # Reserved for the frontend application
+├── frontend/            # Next.js, TypeScript, Tailwind CSS, shadcn/ui
 ├── compose.yaml         # API, database, and migrations
 ├── scripts/             # Docker environment setup and smoke checks
 ├── .env.example         # Docker configuration template
@@ -62,9 +62,11 @@ On PowerShell for macOS, prefix the command with `& ./`. On Windows, use
 
 ## Continuous integration
 
-[GitHub Actions CI](backend/docs/ci.md) runs backend/PostgreSQL tests and Docker
-integration checks on PRs into `sprint/1` or `main`, and on pushes to integration
-branches. Open the PR Checks tab to view results. No repository secrets are needed.
+[GitHub Actions CI](backend/docs/ci.md) runs backend/PostgreSQL tests, Docker
+integration checks, AWS infrastructure validation, and frontend lint, types,
+production build, and browser tests on PRs into `sprint/1` or `main`, and on pushes
+to integration branches. Open the PR Checks tab to view results. No repository
+secrets are needed.
 
 ## AWS deployment
 
@@ -73,5 +75,15 @@ private RDS, migration jobs, validation, costs, and cleanup.
 
 ## Frontend
 
-The [frontend directory](frontend/README.md) is ready for the future UI. No frontend
-framework has been selected or installed yet.
+The [Next.js frontend](frontend/README.md) includes a responsive monochrome feed,
+registration and login, post editing, private drafts, and your account.
+
+With the updated Docker backend running on port 8001, start the frontend:
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+Open **http://localhost:3000**. See the frontend guide for configuration and tests.

@@ -1,6 +1,84 @@
-# Threadnest Frontend
+# Threadnest frontend
 
-This directory is reserved for the Threadnest user interface. The frontend
-framework and application setup will be chosen when frontend development starts.
+A minimal monochrome interface built with Next.js App Router, TypeScript,
+Tailwind CSS, and shadcn/ui (Radix). Manrope is self-hosted, and the interface
+supports desktop, tablet, and mobile navigation.
 
-Backend source and setup instructions are in [`../backend/`](../backend/README.md).
+## Run locally
+
+Use Node.js 24 LTS and npm. From the repository root, start the updated backend:
+
+```powershell
+& ./backend/venv/bin/python ./scripts/setup_docker_env.py
+docker compose up --build --detach --wait
+```
+
+Then, in another terminal:
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+Open **http://localhost:3000**. The default backend address is
+`http://127.0.0.1:8001`, matching Docker. Register an account in this database;
+it is separate from the native and AWS databases.
+
+For a native backend on port 8000, copy `.env.example` to `.env.local` and set
+`API_BASE_URL=http://127.0.0.1:8000`. Restart Next.js after changing environment
+variables. `API_BASE_URL` is server-only; never put secrets in `NEXT_PUBLIC_*`.
+
+## Features
+
+- Register, sign in, and sign out.
+- Read the public feed and individual posts.
+- Create, edit, delete, and publish posts, or move a published post to drafts.
+- Browse your published posts and private drafts.
+- View your account details and post counts.
+- Retry failed requests and confirm deletion or discarding unsaved text.
+
+Likes, replies, following, profile editing, and pagination are future work.
+
+## API and sessions
+
+The browser calls same-origin Next.js route handlers under `/api`. Those handlers
+call FastAPI and keep the JWT in an HttpOnly, SameSite=Lax cookie, marked Secure
+in production. Tokens are never returned to browser JavaScript or stored in
+localStorage. Mutation requests must have a matching Origin. Requests and session
+responses use `no-store`; cached client data is cleared on sign-in and sign-out.
+
+No browser-to-FastAPI CORS configuration is needed for this arrangement. With a
+production reverse proxy, set `APP_ORIGIN` to the exact public HTTPS frontend
+origin and set `API_BASE_URL` to the backend origin. Serve the production frontend
+over HTTPS so its Secure session cookie works.
+
+Sign-out clears the browser cookie. An already copied backend JWT remains valid
+until its expiry (up to 30 minutes); server-side revocation is future work.
+
+This branch adds `GET /posts/mine?published=true|false` and public
+`author_username` fields to FastAPI. Deploy those backend changes before pointing
+the full frontend at AWS. The currently deployed API is unaffected by local
+frontend development. This frontend has not been deployed.
+
+## Validation
+
+```powershell
+npm run lint
+npm run typecheck
+npm run build
+npx playwright install chromium
+npm run test:e2e
+```
+
+The browser suite starts a separate FastAPI process with a temporary SQLite
+database, random JWT key, and migrated schema, plus Next.js on port 3100.
+It covers two-account draft privacy, ownership, publishing/deleting, sessions,
+cross-origin mutation rejection, request retries, and mobile unsaved-change flows.
+Neither the normal local database nor AWS is used. Install backend development
+dependencies first; the runner uses `../backend/venv/bin/python`, or
+`BACKEND_PYTHON` when set, or the invoking Python otherwise. Ports 8012 and 3100
+must be free. CI installs Chromium with its required Linux system dependencies.
+
+A production build uses standalone output. `npm run start` also serves a normal
+local build; production hosting must supply environment variables and HTTPS.

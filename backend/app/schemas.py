@@ -20,6 +20,7 @@ class PostResponse(PostBase):
 
     id: int
     author_id: int | None
+    author_username: str | None = None
     created_at: datetime
 
 
