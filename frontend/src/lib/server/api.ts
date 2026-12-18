@@ -56,7 +56,12 @@ export async function requiredToken() {
   return value;
 }
 export function assertSameOrigin(request: Request) {
-  const expected = new URL(process.env.APP_ORIGIN || request.url).origin;
+  const incoming = new URL(request.url);
+  // Next.js normalizes loopback URLs to localhost; Host preserves the browser origin.
+  // Public reverse proxies must use APP_ORIGIN, never forwarded host headers.
+  const host = request.headers.get("host");
+  if (host) incoming.host = host;
+  const expected = new URL(process.env.APP_ORIGIN || incoming.origin).origin;
   if (
     request.headers.get("origin") !== expected ||
     request.headers.get("sec-fetch-site") === "cross-site"

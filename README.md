@@ -1,89 +1,276 @@
 # Threadnest
 
-A social network for short posts and conversations. This repository contains
-separate backend and frontend directories.
+Threadnest is a full-stack social app for short posts and conversations, inspired
+by Threads. It combines a responsive monochrome web interface with a FastAPI
+backend, PostgreSQL persistence, and an AWS deployment defined in code.
 
-```text
-threadnest/
-├── backend/             # FastAPI application, tests, docs, and Python dependencies
-│   ├── app/
-│   ├── tests/
-│   ├── docs/
-│   ├── .env.example
-│   ├── requirements.txt
-│   └── requirements-dev.txt
-├── frontend/            # Next.js, TypeScript, Tailwind CSS, shadcn/ui
-├── compose.yaml         # API, database, and migrations
-├── scripts/             # Docker environment setup and smoke checks
-├── .env.example         # Docker configuration template
-├── .gitignore
-└── README.md
+The current version supports accounts, a public feed, author-owned posts, and
+private drafts. The focus is on making those flows work end to end, including
+authorization, database migrations, automated checks, and deployment boundaries.
+
+## Current capabilities
+
+- **Accounts:** register, sign in, sign out, and view your account details.
+- **Public feed:** read published posts from all accounts and open individual posts.
+- **Post management:** create, edit, delete, and publish your own posts.
+- **Private drafts:** save unfinished posts, publish them later, or move a published
+  post back to drafts. Other accounts cannot read your drafts.
+- **Responsive interface:** desktop and mobile navigation, loading and empty
+  states, recoverable errors, and confirmation before deleting or discarding work.
+- **Backend operations:** explicit Alembic migrations, process/database health
+  endpoints, Docker development, and a manually deployed AWS backend.
+
+Likes, replies, following, search, profile editing, and media uploads are not
+implemented. The public feed currently lists all published posts without pagination.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser[Browser] -->|Same-origin requests| Web[Next.js web app and API gateway]
+    Web -->|Bearer token for authenticated requests| API[FastAPI application]
+    API -->|SQLAlchemy| DB[(PostgreSQL)]
+    Client[Swagger or API client] -->|Direct API requests| API
 ```
 
-The backend is a monolith using PostgreSQL, with registration, login, current-user
-lookup, and post CRUD protected by author ownership. Adding a frontend does not turn it into microservices.
+The backend is a **monolith**: access control, posts, and health checks belong to
+one FastAPI application and share one database. Routers organize responsibilities
+inside that application. The Next.js web app is a separate presentation layer;
+its `/api` handlers forward a defined set of operations to FastAPI.
 
-## Run with Docker
+This keeps business rules and authorization in the backend while letting the web
+app manage browser sessions. There are no independently deployed business
+microservices, message queues, or Redis services in the current implementation.
 
-From the repository root in PowerShell on macOS:
+| Layer | Technology | Responsibility |
+| --- | --- | --- |
+| Web interface | Next.js App Router, React, TypeScript | Pages, navigation, forms, and browser session gateway |
+| UI | Tailwind CSS, shadcn/ui with Radix, self-hosted Manrope | Responsive styling and interactive components |
+| API | FastAPI, Pydantic | Request validation, access control, and post operations |
+| Persistence | PostgreSQL, SQLAlchemy, Alembic | Relational data, constraints, and versioned migrations |
+| Local runtime | Docker Compose | API, PostgreSQL, and a migration job |
+| Cloud backend | ECS Fargate, RDS, ECR, Secrets Manager, CloudWatch | Container hosting, private database, secrets, and logs |
+| Infrastructure and CI | CloudFormation, GitHub Actions | Repeatable AWS configuration and automated validation |
 
-```powershell
-& ./backend/venv/bin/python ./scripts/setup_docker_env.py
+### Authentication and data visibility
+
+1. A registration or sign-in form calls the Next.js gateway on the same origin.
+2. FastAPI hashes passwords with Argon2id and issues a signed, 30-minute JWT after
+   successful authentication.
+3. The gateway stores the JWT in an **HttpOnly, SameSite=Lax cookie**, marked
+   Secure in production. It does not return the token to browser JavaScript or
+   store it in localStorage.
+4. For authenticated API requests, the gateway forwards the token to FastAPI.
+   The backend validates the token, resolves the user, and enforces ownership.
+
+Published posts are publicly readable. Drafts are visible only to their author;
+a request by another account receives 404. Only the author can edit or delete a
+post. Public post responses expose the author's username, not their email.
+
+Browser mutation requests must have a matching Origin. Local checks use the
+actual request host so both `localhost` and `127.0.0.1` work; production reverse
+proxies use an explicit `APP_ORIGIN`. Session and gateway responses disable
+caching, and client data is cleared on sign-in and sign-out.
+
+Sign-out removes the browser cookie. It does **not** revoke an already copied API
+token; that token remains valid until expiry. Refresh tokens, email verification,
+password recovery, and rate limiting are still future work.
+
+## Run locally
+
+### Prerequisites
+
+- Git, Docker with Compose, Node.js 24, and npm.
+- Python 3.12 for the setup script and backend tests.
+
+The commands below work in PowerShell on macOS as well as zsh/bash. On Windows,
+use your installed Python command and the Windows virtual-environment interpreter
+path where needed.
+
+### 1. Start the API and database
+
+From the repository root:
+
+```sh
+python3 scripts/setup_docker_env.py
 docker compose up --build --detach --wait
 ```
 
-The setup script only uses Python's standard library; `python3 scripts/setup_docker_env.py`
-works without a virtual environment too. It creates an ignored root `.env` with
-random credentials and preserves an existing file.
+The setup script creates an ignored root `.env` with random local credentials
+and preserves an existing file. Compose starts PostgreSQL, runs Alembic
+migrations, then starts the API after migrations succeed. You do not need a
+Python virtual environment just to run this setup script.
 
-Open **http://127.0.0.1:8001/docs**. Docker uses a separate, initially empty database;
-register a new account there. Your native backend and database remain unchanged.
-Migrations run before the API starts. The frontend is not containerized yet.
+### 2. Start the frontend
 
-Stop the containers with `docker compose down`; database records remain in the
-named volume. See the [Docker development guide](backend/docs/docker.md) for
-configuration, logs, updates, and isolated smoke tests.
-
-## Backend
-
-See the [backend setup and API guide](backend/README.md) for installation,
-environment configuration, PowerShell commands, and endpoint examples. Run its
-commands from `backend/`; local settings and the virtual environment live there.
-The PostgreSQL database remains named `threadnest`.
-
-To run the backend tests from the repository root:
+In a second terminal, from the repository root:
 
 ```sh
-backend/venv/bin/python -m unittest discover -s backend/tests -t backend -v
-```
-
-On PowerShell for macOS, prefix the command with `& ./`. On Windows, use
-`backend/venv/Scripts/python.exe` for the interpreter.
-
-## Continuous integration
-
-[GitHub Actions CI](backend/docs/ci.md) runs backend/PostgreSQL tests, Docker
-integration checks, AWS infrastructure validation, and frontend lint, types,
-production build, and browser tests on PRs into `sprint/1` or `main`, and on pushes
-to integration branches. Open the PR Checks tab to view results. No repository
-secrets are needed.
-
-## AWS deployment
-
-See the [AWS demo deployment guide](infra/aws/README.md) for Singapore ECS/Fargate,
-private RDS, migration jobs, validation, costs, and cleanup.
-
-## Frontend
-
-The [Next.js frontend](frontend/README.md) includes a responsive monochrome feed,
-registration and login, post editing, private drafts, and your account.
-
-With the updated Docker backend running on port 8001, start the frontend:
-
-```powershell
 cd frontend
 npm ci
 npm run dev
 ```
 
-Open **http://localhost:3000**. See the frontend guide for configuration and tests.
+| Local address | Purpose |
+| --- | --- |
+| http://localhost:3000 | Web app |
+| http://127.0.0.1:8001/docs | Docker API Swagger documentation |
+| http://127.0.0.1:8001/health/live | API process health |
+| http://127.0.0.1:8001/health/ready | Database connectivity check |
+
+Register an account in the web app, then create a post or save a draft. There are
+no seeded accounts or posts. Docker, native PostgreSQL, and AWS use **separate
+databases**; an account created in one is not automatically available in another.
+
+You can also open the frontend at `http://127.0.0.1:3000`. Keep using the same
+hostname during a session because cookies belong to that hostname.
+
+### Configuration
+
+| File or variable | Used by | Meaning |
+| --- | --- | --- |
+| Root `.env` | Docker Compose | Local database password, JWT key, and optional API port; generated by the setup script |
+| `backend/.env` | Native Python API | Native database connection and JWT key; see the backend guide |
+| `frontend/.env.local` | Next.js server | Optional frontend overrides; start from `frontend/.env.example` |
+| `API_BASE_URL` | Next.js server | Backend origin; defaults to `http://127.0.0.1:8001` |
+| `APP_ORIGIN` | Next.js server | Exact public HTTPS frontend origin behind a production reverse proxy; leave unset for normal local development |
+
+The frontend works with the Docker defaults without creating `.env.local`. For a
+native API on port 8000, set `API_BASE_URL=http://127.0.0.1:8000` in that file.
+Restart Next.js after changing its environment settings. Keep credentials out of
+Git and out of `NEXT_PUBLIC_*` variables.
+
+See the [frontend guide](frontend/README.md), [native backend guide](backend/README.md),
+and [Docker guide](backend/docs/docker.md) for alternative setups and diagnostics.
+
+### Stop and restart
+
+Stop the frontend with `Ctrl+C`. From the repository root, stop Compose with:
+
+```sh
+docker compose down
+```
+
+The database remains in its named volume. Run the startup commands again to
+restart, including `--build` when backend source changes. Removing the database
+volume deletes local records; normal shutdown does not require removing it.
+
+## Verify the main flows
+
+1. Register and sign in, then publish a post and confirm it appears on Home.
+2. Save another post as a draft and confirm it appears under Drafts.
+3. Use an incognito window with a second account. The published post should be
+   visible; the first account's draft and editing controls should be unavailable.
+4. Edit, publish, move to drafts, and delete posts as their author.
+5. Sign out and confirm private pages require sign-in again.
+
+For direct API testing, register through `POST /users`, sign in through
+`POST /login`, and paste the returned token alone into Swagger's **Authorize**
+field. The web app manages its own cookie; Swagger uses the bearer token.
+
+## Automated validation
+
+Install backend test dependencies once, from the repository root:
+
+```sh
+python3 -m venv backend/venv
+backend/venv/bin/python -m pip install -r backend/requirements-dev.txt
+```
+
+In PowerShell on macOS, prefix the second command with `& ./`. On Windows, use
+`backend/venv/Scripts/python.exe` for that interpreter. Installing the PostgreSQL
+driver may require local PostgreSQL client build tools.
+
+Run backend tests:
+
+```sh
+backend/venv/bin/python -m unittest discover -s backend/tests -t backend -v
+```
+
+Default API/migration tests use isolated SQLite databases. PostgreSQL migration
+integration is opt-in and uses disposable schemas; see the
+[backend testing instructions](backend/README.md#tests).
+
+From `frontend/`, run:
+
+```sh
+npm run lint
+npm run build
+npm run typecheck
+npm run format:check
+npx playwright install chromium
+npm run test:e2e
+```
+
+Stop an existing `npm run dev` process before running browser tests. Playwright
+starts its own Next.js server on port 3100 and a separate migrated FastAPI server
+on port 8012. It generates a temporary database and JWT key and cleans up test
+data afterward; it does not use your normal local database or AWS.
+
+Coverage includes two-account draft privacy, ownership, registration/login,
+publishing/deleting, session handling, rejected cross-site requests, both local
+hostnames, request retries, and mobile navigation/unsaved changes. Restart your
+normal frontend with `npm run dev` after testing.
+
+## CI and deployment
+
+GitHub Actions runs four jobs on pull requests into `main` or `sprint/**`, and on
+pushes to those integration branches:
+
+| Check | What it verifies |
+| --- | --- |
+| Backend tests and PostgreSQL migrations | API behavior, migration regressions, fresh migrations, and schema drift |
+| Docker build and Compose integration | Container startup, API flows, persistence, migration failure handling, and cloud database-role isolation |
+| AWS infrastructure validation | CloudFormation schemas and project-specific security rules |
+| Frontend checks and browser integration | Lint, production build, TypeScript, and Chromium integration flows |
+
+These checks use disposable resources on the runner and require no production
+AWS credentials. See the [CI guide](backend/docs/ci.md) for exact triggers and
+local reproduction commands.
+
+**Deployment is currently manual.** Merging a branch runs CI; it does not publish
+an image or update AWS. The backend has been deployed to Singapore
+(`ap-southeast-1`) using ECS Fargate with a private RDS PostgreSQL database. The
+frontend is not deployed, and repository changes can be ahead of the cloud API.
+Deploy the own-post endpoint and author-username response changes before using
+the full frontend against AWS.
+
+The AWS setup uses separate bootstrap, migration, and application database
+identities, verified database TLS, immutable image digests, and health checks.
+It is a demo configuration with one API task and a Single-AZ database, rather
+than a high-availability production deployment. See the
+[AWS deployment guide](infra/aws/README.md) for architecture, release steps,
+recorded image-scan findings, costs, rollback, and cleanup.
+
+## Repository layout
+
+```text
+threadnest/
+├── backend/
+│   ├── app/              # API routers, models, schemas, security, database
+│   ├── migrations/       # Versioned Alembic schema changes
+│   ├── tests/            # API, authorization, health, and migration coverage
+│   ├── scripts/          # Database adoption, bootstrap, and migration tasks
+│   ├── certs/            # Public RDS trust anchors
+│   └── docs/             # Docker, CI, and rollout guides
+├── frontend/
+│   ├── src/app/          # Pages and explicit server-side API gateway routes
+│   ├── src/components/   # App screens and shadcn/ui components
+│   ├── src/lib/          # Validation, types, and API/session helpers
+│   ├── tests/            # Playwright integration scenarios
+│   └── scripts/          # Isolated browser-test backend runner
+├── infra/aws/            # CloudFormation templates and security rules
+├── scripts/              # Docker setup, deployment, validation, smoke checks
+├── .github/workflows/    # Continuous integration
+└── compose.yaml          # Local database, migration, and API services
+```
+
+## Next development areas
+
+- Frontend hosting and CI-gated deployments using GitHub OIDC.
+- Feed pagination and stronger API-level post validation.
+- Rate limiting, account verification/recovery, and session renewal/revocation.
+- Replies, likes, following, and user profiles.
+- Redis when a defined caching or rate-limiting use case needs it.
+
+These are planned areas, not capabilities of the current release.

@@ -1,7 +1,7 @@
 # Threadnest API
 
 A social network backend for short posts and conversations, built with FastAPI
-and PostgreSQL as a backend learning project.
+and PostgreSQL, providing the API for the Threadnest web app.
 
 ## Architecture
 
@@ -27,10 +27,12 @@ backend/
 │   └── routers/
 │       ├── auth.py      # Login
 │       ├── users.py     # Registration and current-user lookup
-│       └── posts.py     # Post reads and author-protected writes
+│       ├── posts.py     # Public/personal feeds and author-protected writes
+│       └── health.py    # Process and database health checks
 ├── tests/               # Authentication, post authorization, and migration tests
 ├── migrations/          # Alembic schema history
-├── scripts/             # Verified adoption of pre-migration databases
+├── scripts/             # Legacy adoption and cloud database bootstrap/migration
+├── certs/               # Public RDS CA bundle for verified database TLS
 ├── alembic.ini
 ├── docs/                # Feature designs and implementation plans
 ├── .env.example         # Configuration template, without real credentials
@@ -188,9 +190,10 @@ the signature, algorithm, expiration, issuer, audience, token type, and user ID.
 Deleted accounts cannot use existing tokens. Other invalid tokens return
 HTTP 401 with a Bearer authentication challenge.
 
-Refresh tokens, logout/revocation, email verification, recovery, and rate limits
-are not implemented yet. Tokens expire after 30 minutes; log in again to obtain
-a new token.
+The frontend signs out by clearing its HttpOnly session cookie. The API has no
+server-side token revocation or logout endpoint; a copied token remains valid
+until expiry. Refresh tokens, email verification, recovery, and rate limits are
+not implemented yet. Tokens expire after 30 minutes; log in again to obtain one.
 
 ## Posts and ownership
 
@@ -213,12 +216,27 @@ Public list/latest endpoints return published posts only, newest first, using
 ID as a tie-breaker. `/posts/latest` now queries the database. An author can read
 their draft through `GET /posts/{id}` with a token; everyone else receives 404.
 Missing posts return 404, invalid credentials return 401, and attempts to edit or
-delete another user's published post return 403. Responses include `author_id`;
+delete another user's published post return 403. Responses include `author_id`
+and `author_username`; the username may be null for legacy posts without an author.
+Responses do not include the author's email or password hash;
 list responses are arrays, while individual/create/update/latest responses use
 `{"data": ...}`. Lists are not paginated yet.
 
+For your own collection, call authenticated `GET /posts/mine`. It returns only
+your posts, including drafts. Filter with `?published=true` for published posts or
+`?published=false` for drafts. Neither filter returns another account's posts.
+
 Try two different accounts: create a post as the first, then authorize as the
 second and try PUT/DELETE on its ID. Both requests should return 403.
+
+## Health checks
+
+- `GET /health/live` checks the API process without requiring a database query.
+- `GET /health/ready` checks database connectivity with `SELECT 1`; a database
+  failure returns a sanitized HTTP 503 without connection details.
+
+See the [AWS guide](../infra/aws/README.md) for separate database roles, verified
+TLS, and the manual ECS deployment process.
 
 ## Tests
 

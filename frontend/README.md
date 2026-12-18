@@ -9,7 +9,7 @@ supports desktop, tablet, and mobile navigation.
 Use Node.js 24 LTS and npm. From the repository root, start the updated backend:
 
 ```powershell
-& ./backend/venv/bin/python ./scripts/setup_docker_env.py
+python3 scripts/setup_docker_env.py
 docker compose up --build --detach --wait
 ```
 
@@ -21,8 +21,9 @@ npm ci
 npm run dev
 ```
 
-Open **http://localhost:3000**. The default backend address is
-`http://127.0.0.1:8001`, matching Docker. Register an account in this database;
+Open **http://localhost:3000** (or **http://127.0.0.1:3000**). Keep the same
+hostname during a session because cookies are scoped to that hostname. The default
+backend address is `http://127.0.0.1:8001`, matching Docker. Register an account in this database;
 it is separate from the native and AWS databases.
 
 For a native backend on port 8000, copy `.env.example` to `.env.local` and set
@@ -56,17 +57,22 @@ over HTTPS so its Secure session cookie works.
 Sign-out clears the browser cookie. An already copied backend JWT remains valid
 until its expiry (up to 30 minutes); server-side revocation is future work.
 
-This branch adds `GET /posts/mine?published=true|false` and public
-`author_username` fields to FastAPI. Deploy those backend changes before pointing
+The frontend uses `GET /posts/mine?published=true|false` and public
+`author_username` fields from FastAPI. Deploy those backend changes before pointing
 the full frontend at AWS. The currently deployed API is unaffected by local
 frontend development. This frontend has not been deployed.
 
 ## Validation
 
+Stop an existing `npm run dev` process before starting browser tests, then restart
+it afterward. Install backend development dependencies as described in the
+[root testing guide](../README.md#automated-validation).
+
 ```powershell
 npm run lint
-npm run typecheck
 npm run build
+npm run typecheck
+npm run format:check
 npx playwright install chromium
 npm run test:e2e
 ```
@@ -74,7 +80,8 @@ npm run test:e2e
 The browser suite starts a separate FastAPI process with a temporary SQLite
 database, random JWT key, and migrated schema, plus Next.js on port 3100.
 It covers two-account draft privacy, ownership, publishing/deleting, sessions,
-cross-origin mutation rejection, request retries, and mobile unsaved-change flows.
+cross-origin mutation rejection, both local hostnames without an origin override,
+request retries, and mobile unsaved-change flows.
 Neither the normal local database nor AWS is used. Install backend development
 dependencies first; the runner uses `../backend/venv/bin/python`, or
 `BACKEND_PYTHON` when set, or the invoking Python otherwise. Ports 8012 and 3100
