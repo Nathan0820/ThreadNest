@@ -39,3 +39,6 @@ htmlcov/
 # Frontend dependencies and generated files
 node_modules/
 coverage/
+
+# Local assistant memory
+/.memory/

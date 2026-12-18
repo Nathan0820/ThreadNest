@@ -18,7 +18,7 @@ threadnest/
 ```
 
 The backend is a monolith using PostgreSQL, with registration, login, current-user
-lookup, and basic post CRUD. Adding a frontend does not turn it into microservices.
+lookup, and post CRUD protected by author ownership. Adding a frontend does not turn it into microservices.
 
 ## Backend
 

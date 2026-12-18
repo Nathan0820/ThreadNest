@@ -157,7 +157,7 @@ class SigningConfigurationTests(unittest.TestCase):
     def test_startup_rejects_missing_short_or_blank_key_before_connecting_to_db(self):
         for environment in ({}, {"JWT_SECRET_KEY": "too-short"}, {"JWT_SECRET_KEY": " " * 40}):
             with self.subTest(environment=environment):
-                with patch.dict(os.environ, environment, clear=True), patch("app.main.models.Base.metadata.create_all") as create_tables:
+                with patch.dict(os.environ, environment, clear=True), patch("app.database.engine.connect") as create_tables:
                     with self.assertRaisesRegex(RuntimeError, "JWT_SECRET_KEY"):
                         with TestClient(app):
                             pass

@@ -12,7 +12,19 @@ class PostBase(BaseModel):
 
 
 class PostCreate(PostBase):
-    pass
+    model_config = ConfigDict(extra="forbid")
+
+
+class PostResponse(PostBase):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    author_id: int | None
+    created_at: datetime
+
+
+class PostEnvelope(BaseModel):
+    data: PostResponse
 
 
 class UserCreate(BaseModel):
