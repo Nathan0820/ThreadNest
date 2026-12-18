@@ -1,9 +1,10 @@
-# Backend continuous deployment
+# Continuous deployment
 
 Threadnest releases the existing AWS demo backend after a successful push to
 `sprint/1`, including a feature PR merge. This workflow becomes active when its
 changes are merged into that branch. It does not require the workflow to be on
-`main`, and it does not deploy the frontend.
+`main`. A frontend deployment job follows a successful backend release; see the
+[Tokyo frontend hosting guide](frontend-deployment.md).
 
 ## Release flow
 
@@ -62,8 +63,8 @@ operator-controlled in `scripts/deploy_aws.py`.
 ## Deployment identity
 
 The GitHub environment is `sprint-1-demo`, with a custom branch rule allowing only
-`sprint/1` and no deployment tags. The environment contains two **non-secret**
-variables: `AWS_ROLE_ARN` and `AWS_ACCOUNT_ID`. It stores no permanent AWS keys,
+`sprint/1` and no deployment tags. The environment contains **non-secret**
+variables for the AWS role/account and the frontend target region/app/environment. It stores no permanent AWS keys,
 database passwords, or JWT secret.
 
 The IAM role is `threadnest-demo-github-cd`. Its trust policy requires:
@@ -79,6 +80,7 @@ Do not remove the environment branch rule while retaining the environment trust.
 
 The permissions policy is scoped to the existing ECR repository, service stack,
 cluster, CD task families, and three existing execution/infrastructure role ARNs.
+Frontend permissions are restricted to the Tokyo app's `preview` environment.
 It cannot read Secrets Manager values, run the bootstrap task, change IAM policies,
 or update the foundation/task stacks. `DescribeTaskDefinition` and ECR registry
 login use wildcard resources because those operations do not support narrower
@@ -182,9 +184,10 @@ revisions and ECR images are retained for explicit review and cleanup.
 
 ## Scope
 
-This pipeline releases the backend to the existing demo. It does not host Next.js,
-provision Redis, create infrastructure, rotate secrets, or promise production
-availability. Continue tracking the image findings and operational limitations in
+The backend stage releases the existing ECS demo; the frontend stage publishes
+Next.js to Tokyo Amplify `preview` after it succeeds. Initial infrastructure and
+hosting setup remain administrative operations. The pipeline does not provision
+Redis, rotate secrets, or promise production availability. Continue tracking the image findings and operational limitations in
 the [AWS guide](README.md). GitHub artifact retention is one day; ECR images and
 registered task-definition revisions have their own lifecycle.
 

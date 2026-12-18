@@ -309,3 +309,12 @@ test("same-origin local registration accepts both hostnames and rejects forged o
   const missingOrigin = await request.post("/api/auth/register", { data: {} });
   expect(missingOrigin.status()).toBe(403);
 });
+
+test("release health verifies the frontend gateway and backend readiness", async ({
+  request,
+}) => {
+  const response = await request.get("/api/health");
+  expect(response.status()).toBe(200);
+  expect(response.headers()["cache-control"]).toContain("no-store");
+  expect(await response.json()).toEqual({ status: "ok", revision: "local" });
+});

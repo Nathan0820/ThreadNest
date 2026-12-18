@@ -2,7 +2,8 @@
 
 This deploys the modular monolith to Singapore (`ap-southeast-1`) using ECS
 Express Mode on Fargate and private RDS PostgreSQL. AWS supplies an HTTPS hostname;
-a domain is optional. The frontend and Redis are not deployed in this iteration.
+a domain is optional. Frontend hosting and deployment use
+[Amplify Gen 3 in Tokyo](frontend-deployment.md); Redis is not provisioned.
 
 ## Current demo
 

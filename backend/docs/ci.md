@@ -67,6 +67,12 @@ See the [CD guide](../../infra/aws/continuous-deployment.md) for setup, first-ru
 verification, and rollback. The four validation checks remain appropriate for
 PR branch rules; do not require the deployment job on PRs where it is skipped.
 
+A sixth job, **Deploy sprint 1 frontend**, follows a successful backend release.
+It promotes the tested Amplify artifact to Tokyo, configures the canonical HTTPS
+origin, and verifies the frontend revision, API readiness, and registration origin
+checks. The frontend validation job builds the adapter output; only a sprint push
+packages and uploads it. See the [frontend hosting guide](../../infra/aws/frontend-deployment.md).
+
 ## Read results
 
 After pushing the CI branch, open its PR into `sprint/1`. Open the PR's Checks tab

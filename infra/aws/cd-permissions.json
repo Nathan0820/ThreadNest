@@ -150,6 +150,44 @@
       "Effect": "Allow",
       "Action": "sts:GetCallerIdentity",
       "Resource": "*"
+    },
+    {
+      "Sid": "ReadFrontendApp",
+      "Effect": "Allow",
+      "Action": "amplifygen3:GetApp",
+      "Resource": "arn:aws:amplifygen3:ap-northeast-1:${AccountId}:app/threadnest"
+    },
+    {
+      "Sid": "ReleaseFrontendPreview",
+      "Effect": "Allow",
+      "Action": [
+        "amplifygen3:CreateDeployment",
+        "amplifygen3:GetEnvironment",
+        "amplifygen3:ListAliases",
+        "amplifygen3:PutEnvironmentVariables"
+      ],
+      "Resource": "arn:aws:amplifygen3:ap-northeast-1:${AccountId}:app/threadnest/environment/preview"
+    },
+    {
+      "Sid": "ReadFrontendDeployments",
+      "Effect": "Allow",
+      "Action": "amplifygen3:GetDeployment",
+      "Resource": "arn:aws:amplifygen3:ap-northeast-1:${AccountId}:app/threadnest/environment/preview/deployment/*"
+    },
+    {
+      "Sid": "TagFrontendDeployment",
+      "Effect": "Allow",
+      "Action": "amplifygen3:TagResource",
+      "Resource": [
+        "arn:aws:amplifygen3:ap-northeast-1:${AccountId}:app/threadnest/environment/preview",
+        "arn:aws:amplifygen3:ap-northeast-1:${AccountId}:app/threadnest/environment/preview/deployment/*"
+      ]
+    },
+    {
+      "Sid": "UploadFrontendArtifact",
+      "Effect": "Allow",
+      "Action": "amplifygen3:CreateSourceUpload",
+      "Resource": "*"
     }
   ]
 }
