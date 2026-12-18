@@ -147,9 +147,11 @@ The API starts with an empty AWS database. Local accounts and data are not uploa
 Open the endpoint's `/docs`, register a new test account, log in, and authorize with
 the token alone. Check two users cannot edit each other's posts or see private drafts.
 
-This first deployment is manual. A later GitHub deployment workflow should use
-OIDC, an approved environment and the exact CI-tested image digest. Do not grant
-AWS deployment access to untrusted pull requests or store permanent AWS keys.
+Initial infrastructure deployment remains manual. For routine releases, the
+[continuous deployment workflow](continuous-deployment.md) promotes the tested
+image after successful `sprint/1` push checks, using a branch-restricted GitHub
+environment and OIDC. It becomes active when merged into that branch. PRs never
+receive deployment credentials; no permanent AWS keys are stored in GitHub.
 
 ## Costs and lifecycle
 

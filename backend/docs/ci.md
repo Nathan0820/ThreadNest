@@ -13,7 +13,8 @@ Workflow: `.github/workflows/ci.yml`, displayed as **CI** in GitHub Actions.
 Pushing an unmerged feature branch alone does not trigger CI; open a PR targeting
 `sprint/1` to run the checks. This avoids running the same expensive Docker check
 on both a feature push and its PR event. New runs cancel outdated runs for the
-same PR or ref. No path filters silently skip checks for documentation changes.
+same PR or ref, except `sprint/1` push runs finish serially to avoid interrupting
+migrations or deployment. No path filters silently skip checks for documentation changes.
 
 ## Checks
 
@@ -39,8 +40,9 @@ The frontend job uses the npm lockfile cache, installs Chromium and its Linux
 dependencies, and tests desktop and mobile flows against a separate local API.
 Its database and JWT signing key are generated for that run; no AWS service is used.
 
-No repository secrets, production database, native `.env`, Docker registry login,
-or image publishing are needed. Static database credentials in the workflow are
+The four validation jobs need no repository secrets, production database, native
+`.env`, Docker registry login, or image publishing. Backend CD uses temporary
+OIDC credentials and the configured deployment environment. Static database credentials in the workflow are
 for the disposable CI service only. Docker smoke credentials are generated per
 run and do not enter the image. The workflow uses `pull_request`, not privileged
 `pull_request_target`; checkout does not persist its token. Action revisions are
@@ -49,6 +51,21 @@ SHA-pinned, and the workflow token has only `contents: read` permission.
 The scripts clean up uniquely named test schemas/projects and print bounded
 service logs on unexpected Docker failure before removing test resources.
 GitHub-hosted runners are discarded after jobs, including cancelled runs.
+
+## Backend deployment after CI
+
+A fifth job, **Deploy sprint 1 backend**, depends on all four validation jobs and
+runs only for pushes to `sprint/1`. It downloads the exact smoke-tested Docker
+image, authenticates with AWS through OIDC, publishes by digest, runs migrations,
+updates the existing service, and verifies readiness. The job times out after
+45 minutes. Pull requests and manual CI dispatch never deploy.
+
+This job becomes active after the workflow changes are merged into `sprint/1`.
+Its `sprint-1-demo` environment must restrict deployment to that branch; the
+non-secret role/account variables are configured during administrative setup.
+See the [CD guide](../../infra/aws/continuous-deployment.md) for setup, first-run
+verification, and rollback. The four validation checks remain appropriate for
+PR branch rules; do not require the deployment job on PRs where it is skipped.
 
 ## Read results
 
