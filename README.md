@@ -13,12 +13,36 @@ threadnest/
 │   ├── requirements.txt
 │   └── requirements-dev.txt
 ├── frontend/            # Reserved for the frontend application
+├── compose.yaml         # API, database, and migrations
+├── scripts/             # Docker environment setup and smoke checks
+├── .env.example         # Docker configuration template
 ├── .gitignore
 └── README.md
 ```
 
 The backend is a monolith using PostgreSQL, with registration, login, current-user
 lookup, and post CRUD protected by author ownership. Adding a frontend does not turn it into microservices.
+
+## Run with Docker
+
+From the repository root in PowerShell on macOS:
+
+```powershell
+& ./backend/venv/bin/python ./scripts/setup_docker_env.py
+docker compose up --build --detach --wait
+```
+
+The setup script only uses Python's standard library; `python3 scripts/setup_docker_env.py`
+works without a virtual environment too. It creates an ignored root `.env` with
+random credentials and preserves an existing file.
+
+Open **http://127.0.0.1:8001/docs**. Docker uses a separate, initially empty database;
+register a new account there. Your native backend and database remain unchanged.
+Migrations run before the API starts. The frontend is not containerized yet.
+
+Stop the containers with `docker compose down`; database records remain in the
+named volume. See the [Docker development guide](backend/docs/docker.md) for
+configuration, logs, updates, and isolated smoke tests.
 
 ## Backend
 
