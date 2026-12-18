@@ -20,6 +20,19 @@ class FrontendReleaseTests(unittest.TestCase):
     def setUp(self):
         self.directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.revision = "a" * 40
+        # Packaging exercises a valid release; never inherit the runner's PR or push context.
+        self.enterContext(
+            patch.dict(
+                frontend.os.environ,
+                {
+                    "GITHUB_ACTIONS": "true",
+                    "GITHUB_EVENT_NAME": "push",
+                    "GITHUB_REF": "refs/heads/sprint/1",
+                    "GITHUB_REPOSITORY": "Nathan0820/ThreadNest",
+                    "GITHUB_SHA": self.revision,
+                },
+            )
+        )
         self.archive = self.directory / "web.zip"
         self.release = frontend.FrontendRelease(
             Mock(), "712723095486", sleep=lambda _: None
@@ -43,6 +56,23 @@ class FrontendReleaseTests(unittest.TestCase):
             if extra:
                 archive.writestr(extra, "must not publish")
         return self.archive
+
+    def test_frontend_release_context_guards_reject_untrusted_events_and_commits(self):
+        frontend.validate_revision(self.revision)
+        for key, value in [
+            ("GITHUB_EVENT_NAME", "pull_request"),
+            ("GITHUB_REF", "refs/heads/main"),
+            ("GITHUB_REPOSITORY", "attacker/ThreadNest"),
+            ("GITHUB_SHA", "b" * 40),
+        ]:
+            with (
+                self.subTest(key=key),
+                patch.dict(frontend.os.environ, {key: value}),
+                self.assertRaisesRegex(ValueError, "matching sprint/1 push"),
+            ):
+                frontend.validate_revision(self.revision)
+        with self.assertRaisesRegex(ValueError, "full Git commit"):
+            frontend.validate_revision("invalid-sha")
 
     def test_wrong_revision_is_rejected_before_aws_configuration(self):
         self.artifact(revision="b" * 40)
