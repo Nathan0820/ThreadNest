@@ -9,7 +9,7 @@ from sqlalchemy.orm import sessionmaker
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 SQLALCHEMY_DATABASE_URL = os.environ.get(
-    "DATABASE_URL", "postgresql+psycopg2://localhost/fastapi"
+    "DATABASE_URL", "postgresql+psycopg2://localhost/threadnest"
 )
 
 engine = create_engine(SQLALCHEMY_DATABASE_URL)

@@ -35,3 +35,7 @@ htmlcov/
 .codex/
 .agents/
 .superpowers/
+
+# Frontend dependencies and generated files
+node_modules/
+coverage/
