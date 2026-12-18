@@ -54,3 +54,11 @@ Preserve legacy rows without inventing authors. Authentication is required for w
 - Applied migration 0002 to the verified local baseline in a transaction, comparing every original user and post value before commit. Existing posts remain unassigned; no rows were removed or ownership invented.
 - Read-only API smoke checks and Alembic schema-drift validation run after migration.
 - Ruling: Published legacy posts remain readable but uneditable; unpublished legacy posts have no authenticated author and remain inaccessible through public reads. This preserves data without exposing drafts or guessing authors.
+
+## CodeRabbit follow-up
+
+- Confirmed Alembic metadata comparison misses absent/incorrect primary keys on both legacy tables. Added explicit reflected-key comparison before stamping or upgrading.
+- Regression coverage includes absent, wrong-column, and composite keys on users and posts, with assertions that rejection preserves rows and does not stamp, upgrade, or add author_id.
+- Added a cutover/recovery guide requiring all old handlers to stay off traffic, revision and build verification, author/draft checks, fail-closed recovery, and current backups for ownership mappings before any destructive downgrade.
+- No changes to the already-applied migration history or development database are required for these fixes.
+- Review-fix validation: default suite discovered 52 tests, with 40 passed and 12 opt-in PostgreSQL tests skipped; all 12 PostgreSQL tests passed separately in disposable schemas. Four primary-key cases were observed failing before the validation fix. Existing application data and applied migrations were not changed.

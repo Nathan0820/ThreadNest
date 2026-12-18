@@ -113,7 +113,8 @@ run this once for a database created by the earlier version of Threadnest:
 & ./venv/bin/python -m scripts.adopt_legacy_database
 ```
 
-The script verifies tables, columns, types, defaults, and constraints against the
+The script explicitly compares both tables' primary-key columns and verifies
+tables, columns, types, defaults, and other supported constraints against the
 previous schema before recording the baseline and applying the ownership migration.
 It refuses incompatible or already-versioned databases. On PostgreSQL it locks
 users/posts during the transition and applies the change in one transaction.
@@ -124,7 +125,15 @@ For subsequent updates, run `venv/bin/python -m alembic upgrade head` (prefix wi
 `& ./` in PowerShell). Inspect the current version with `venv/bin/python -m alembic current`.
 See the [Alembic tutorial](https://alembic.sqlalchemy.org/en/latest/tutorial.html)
 for background. Downgrading the ownership migration removes author relationships;
-it is intended for controlled rollback, not normal operation.
+it is intended for controlled rollback, not normal operation. Re-upgrading does
+not recover removed author mappings.
+
+Before enabling traffic, follow the [post-ownership rollout and recovery
+procedure](docs/post-ownership-rollout.md). Every instance serving post traffic
+must enforce draft visibility and authenticated author-only writes. Do not run
+pre-ownership API versions against the live database after cutover, including
+during rollback: they can expose drafts and allow unauthenticated edits/deletes.
+If an ownership-aware build cannot be restored, keep post traffic disabled.
 
 ## Register an account
 

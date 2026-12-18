@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from alembic import command
 from alembic.autogenerate import compare_metadata
@@ -84,3 +85,54 @@ class MigrationTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "refusing to stamp"):
                 adopt_database(connection)
             self.assertFalse(inspect(connection).has_table("alembic_version"))
+
+    def assert_rejects_changed_primary_key(self, table_name, replacement_columns):
+        from alembic.operations import Operations
+        with self.engine.begin() as connection:
+            command.upgrade(migration_config(connection), "0001")
+            connection.exec_driver_sql("DROP TABLE alembic_version")
+            reflected = inspect(connection).get_pk_constraint(table_name)
+            constraint_name = reflected["name"] or f"pk_{table_name}"
+            operations = Operations(MigrationContext.configure(connection))
+            with operations.batch_alter_table(
+                table_name, naming_convention={"pk": "pk_%(table_name)s"}
+            ) as batch:
+                batch.drop_constraint(constraint_name, type_="primary")
+                if replacement_columns:
+                    batch.create_primary_key(constraint_name, replacement_columns)
+            self.assertEqual(
+                inspect(connection).get_pk_constraint(table_name)["constrained_columns"],
+                replacement_columns,
+            )
+            connection.execute(text("INSERT INTO users (id, username, email, password_hash) VALUES (10, 'alice', 'alice@example.com', 'existing-hash')"))
+            connection.execute(text("INSERT INTO posts (id, title, content) VALUES (20, 'legacy', 'unchanged')"))
+            users_before = connection.execute(text("SELECT * FROM users")).all()
+            posts_before = connection.execute(text("SELECT * FROM posts")).all()
+            with patch("scripts.adopt_legacy_database.command.stamp") as stamp:
+                with patch("scripts.adopt_legacy_database.command.upgrade") as upgrade:
+                    with self.assertRaisesRegex(RuntimeError, "primary key.*refusing to stamp"):
+                        adopt_database(connection)
+                    stamp.assert_not_called()
+                    upgrade.assert_not_called()
+            self.assertFalse(inspect(connection).has_table("alembic_version"))
+            self.assertNotIn("author_id", {column["name"] for column in inspect(connection).get_columns("posts")})
+            self.assertEqual(connection.execute(text("SELECT * FROM users")).all(), users_before)
+            self.assertEqual(connection.execute(text("SELECT * FROM posts")).all(), posts_before)
+
+    def test_refuses_missing_posts_primary_key(self):
+        self.assert_rejects_changed_primary_key("posts", [])
+
+    def test_refuses_missing_users_primary_key(self):
+        self.assert_rejects_changed_primary_key("users", [])
+
+    def test_refuses_wrong_posts_primary_key(self):
+        self.assert_rejects_changed_primary_key("posts", ["title"])
+
+    def test_refuses_wrong_users_primary_key(self):
+        self.assert_rejects_changed_primary_key("users", ["username"])
+
+    def test_refuses_composite_posts_primary_key(self):
+        self.assert_rejects_changed_primary_key("posts", ["id", "title"])
+
+    def test_refuses_composite_users_primary_key(self):
+        self.assert_rejects_changed_primary_key("users", ["id", "username"])
