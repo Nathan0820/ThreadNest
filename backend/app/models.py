@@ -1,17 +1,19 @@
 from .database import Base
-from sqlalchemy import TIMESTAMP, Column, Integer, String, Boolean, func
-from sqlalchemy.sql.expression import text
+from sqlalchemy import TIMESTAMP, Column, Integer, String, Boolean, ForeignKey, func
+from sqlalchemy.orm import relationship
 
 
 class Post(Base):
     __tablename__ = "posts"
 
     id = Column(Integer, primary_key=True, nullable=False)
+    author_id = Column(Integer, ForeignKey("users.id", name="fk_posts_author_id_users", ondelete="RESTRICT"), nullable=True, index=True)
+    author = relationship("User", back_populates="posts")
     title = Column(String, nullable=False)
     content = Column(String, nullable=False)
     published = Column(Boolean, server_default="TRUE", nullable=False)
     created_at = Column(
-        TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")
+        TIMESTAMP(timezone=True), nullable=False, server_default=func.now()
     )
 
 
@@ -21,6 +23,7 @@ class User(Base):
     id = Column(Integer, primary_key=True, nullable=False)
     username = Column(String(30), nullable=False, unique=True)
     email = Column(String(254), nullable=False, unique=True)
+    posts = relationship("Post", back_populates="author", passive_deletes="all")
     password_hash = Column(String, nullable=False)
     created_at = Column(
         TIMESTAMP(timezone=True), nullable=False, server_default=func.now()

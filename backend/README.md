@@ -11,14 +11,14 @@ independently deployed microservices.
 
 Registration (`POST /users`), login (`POST /login`), and current-user lookup
 (`GET /users/me`) appear together under **Access Control** in the API docs.
-Access control will also cover post ownership when that feature is added.
+Post writes require authentication, and only the author can edit or delete a post.
 
 ## Project structure
 
 ```text
 backend/
 ├── app/
-│   ├── main.py          # Application setup and current post endpoints
+│   ├── main.py          # Application setup and router registration
 │   ├── database.py      # Database engine and session dependency
 │   ├── models.py        # User and Post database models
 │   ├── schemas.py       # Request and response validation
@@ -26,18 +26,20 @@ backend/
 │   ├── dependencies.py  # Authenticated-user dependency
 │   └── routers/
 │       ├── auth.py      # Login
-│       └── users.py     # Registration and current-user lookup
-├── tests/               # Isolated registration and authentication tests
+│       ├── users.py     # Registration and current-user lookup
+│       └── posts.py     # Post reads and author-protected writes
+├── tests/               # Authentication, post authorization, and migration tests
+├── migrations/          # Alembic schema history
+├── scripts/             # Verified adoption of pre-migration databases
+├── alembic.ini
 ├── docs/                # Feature designs and implementation plans
 ├── .env.example         # Configuration template, without real credentials
 ├── requirements.txt
 └── requirements-dev.txt
 ```
 
-The next structural improvement is to move post endpoints out of `main.py` into
-`app/routers/posts.py`. Shared models and schemas are small enough to keep in
-their current files for now. Database migrations should replace startup table
-creation before changes such as adding post ownership to existing data.
+Shared models and schemas remain small and live in their current files. Database
+schema changes are managed explicitly through Alembic.
 
 ## Run locally
 
@@ -58,7 +60,14 @@ Edit `.env` and set `DATABASE_URL` to your local PostgreSQL connection URL.
 The project database is named `threadnest`; create it in PostgreSQL for a fresh
 installation. Changing the database name in a URL alone does not rename an
 existing database or transfer its data.
-Then generate your signing key and start the API in the same terminal:
+For a **fresh, empty database**, apply the migrations first:
+
+```sh
+venv/bin/python -m alembic upgrade head
+```
+
+For an **existing database created before Alembic**, use the adoption command
+below instead. Then generate your signing key and start the API in the same terminal:
 
 ```sh
 export JWT_SECRET_KEY="$(venv/bin/python -c 'import secrets; print(secrets.token_hex(32))')"
@@ -71,6 +80,8 @@ Using PowerShell on macOS, the equivalent commands are:
 & ./venv/bin/python -m pip install -r requirements-dev.txt
 Copy-Item .env.example .env
 # Edit DATABASE_URL in .env before starting the API.
+# For a fresh empty database (see below for an existing database):
+& ./venv/bin/python -m alembic upgrade head
 $env:JWT_SECRET_KEY = (& ./venv/bin/python -c "import secrets; print(secrets.token_hex(32))")
 & ./venv/bin/python -m uvicorn app.main:app --reload
 ```
@@ -82,7 +93,8 @@ PostgreSQL must be running with the connection settings in `.env` or the
 `DATABASE_URL` environment variable. Environment variables take precedence.
 The app loads `.env` from the `backend/` directory automatically; real `.env` files
 are ignored by Git.
-Application startup creates missing tables without resetting existing data.
+Application startup does not create or alter tables. Run migrations before
+starting the server after schema changes.
 Interactive API documentation is available at `http://127.0.0.1:8000/docs`.
 
 The signing key must be randomly generated and at least 32 bytes. Generate it
@@ -91,6 +103,28 @@ invalidates existing tokens. The export above sets it for the current shell.
 Alternatively, store the generated value in the ignored `.env` file as
 `JWT_SECRET_KEY=your-generated-value` to retain it across terminal sessions.
 The API refuses to start without a valid `JWT_SECRET_KEY`; no real key is committed.
+
+## Migrate an existing pre-Alembic database
+
+Stop the API first and back up the database before schema changes. From `backend/`,
+run this once for a database created by the earlier version of Threadnest:
+
+```powershell
+& ./venv/bin/python -m scripts.adopt_legacy_database
+```
+
+The script verifies tables, columns, types, defaults, and constraints against the
+previous schema before recording the baseline and applying the ownership migration.
+It refuses incompatible or already-versioned databases. On PostgreSQL it locks
+users/posts during the transition and applies the change in one transaction.
+Existing rows retain their values; historical posts get `author_id: null`.
+Those posts cannot be claimed, edited, or deleted through the API.
+
+For subsequent updates, run `venv/bin/python -m alembic upgrade head` (prefix with
+`& ./` in PowerShell). Inspect the current version with `venv/bin/python -m alembic current`.
+See the [Alembic tutorial](https://alembic.sqlalchemy.org/en/latest/tutorial.html)
+for background. Downgrading the ownership migration removes author relationships;
+it is intended for controlled rollback, not normal operation.
 
 ## Register an account
 
@@ -142,9 +176,37 @@ the signature, algorithm, expiration, issuer, audience, token type, and user ID.
 Deleted accounts cannot use existing tokens. Other invalid tokens return
 HTTP 401 with a Bearer authentication challenge.
 
-Refresh tokens, logout/revocation, email verification, recovery, rate limits,
-and post ownership are not implemented yet. Tokens expire after 30 minutes;
-log in again to obtain a new token. Existing post writes remain public.
+Refresh tokens, logout/revocation, email verification, recovery, and rate limits
+are not implemented yet. Tokens expire after 30 minutes; log in again to obtain
+a new token.
+
+## Posts and ownership
+
+Authorize with your login token in `/docs`, then call `POST /posts` with:
+
+```json
+{
+  "title": "My first post",
+  "content": "Hello Threadnest!",
+  "published": true
+}
+```
+
+The server assigns `author_id` from the signed-in user. Do not send `author_id`
+or `owner_id`; unexpected fields return 422. You must be logged in to create,
+replace (`PUT`), or delete a post. Only its author can update/delete it. PUT
+replaces the editable fields, and DELETE returns an empty 204 response.
+
+Public list/latest endpoints return published posts only, newest first, using
+ID as a tie-breaker. `/posts/latest` now queries the database. An author can read
+their draft through `GET /posts/{id}` with a token; everyone else receives 404.
+Missing posts return 404, invalid credentials return 401, and attempts to edit or
+delete another user's published post return 403. Responses include `author_id`;
+list responses are arrays, while individual/create/update/latest responses use
+`{"data": ...}`. Lists are not paginated yet.
+
+Try two different accounts: create a post as the first, then authorize as the
+second and try PUT/DELETE on its ID. Both requests should return 403.
 
 ## Tests
 
@@ -152,6 +214,16 @@ log in again to obtain a new token. Existing post writes remain public.
 venv/bin/python -m unittest discover -s tests -v
 ```
 
-Tests use a fresh in-memory SQLite database per test and do not modify the local
-PostgreSQL database. A separate test-only signing key is supplied automatically.
-PostgreSQL-specific behavior still needs integration testing.
+Default tests migrate fresh isolated SQLite databases and use a test-only signing
+key. PostgreSQL integration tests are skipped by default. To test migrations
+against the configured PostgreSQL server, run from PowerShell:
+
+```powershell
+$env:TEST_POSTGRES_MIGRATIONS = "1"
+& ./venv/bin/python -m unittest tests.test_postgres_migrations -v
+Remove-Item Env:TEST_POSTGRES_MIGRATIONS
+```
+
+These opt-in tests require permission to create/drop schemas and create disposable
+schemas named `threadnest_test_*`, removed after each test. They do not change
+existing application tables or rows.
