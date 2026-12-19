@@ -1,9 +1,7 @@
 """S2-01: the feed page contract (backend/docs/feed-pagination.md).
 
-Tests marked expectedFailure describe behaviour not built yet:
-MemberFeedPageTests for S2-02 (/posts) and OwnerPageTests for S2-03
-(/posts/mine). Remove each class's marks with its item; an unexpected pass
-fails the suite.
+MemberFeedPageTests cover S2-02 (/posts) and OwnerPageTests cover S2-03
+(/posts/mine). Both are built, so no expectedFailure marks remain.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -175,39 +173,31 @@ class MemberFeedPageTests(FeedFixture):
 
 
 class OwnerPageTests(FeedFixture):
-    # Validation on /posts/mine lands with S2-03, separately from the member feed.
-    @unittest.expectedFailure
     def test_owner_out_of_range_limits_are_rejected(self):
         self.check_limits_rejected("/posts/mine")
 
-    @unittest.expectedFailure
     def test_owner_invalid_cursors_are_rejected(self):
         self.check_cursors_rejected("/posts/mine")
 
-    @unittest.expectedFailure
     def test_owner_page_parameters_need_paged_true(self):
         self.check_paged_required("/posts/mine")
 
-    @unittest.expectedFailure
     def test_owner_draft_pages_list_all_their_drafts(self):
         sizes, ids = self.walk("/posts/mine", user="alice", published="false")
         self.assertEqual(sizes, [20, 3])
         self.assertEqual(ids, self.draft_ids["alice"])
 
-    @unittest.expectedFailure
     def test_owner_pages_without_a_filter_mix_drafts_and_published(self):
         # The account page lists everything the owner wrote, with no published filter.
         sizes, ids = self.walk("/posts/mine", user="alice")
         self.assertEqual(sizes, [20, 20, 20, 8])
         self.assertEqual(ids, self.own_ids["alice"])
 
-    @unittest.expectedFailure
     def test_owner_published_pages_are_20_20_5(self):
         sizes, ids = self.walk("/posts/mine", user="alice", published="true")
         self.assertEqual(sizes, [20, 20, 5])
         self.assertEqual(ids, self.own_published_ids["alice"])
 
-    @unittest.expectedFailure
     def test_owner_pages_report_both_totals_for_every_filter(self):
         for published in ("true", "false", None):
             params = {} if published is None else {"published": published}
@@ -217,7 +207,6 @@ class OwnerPageTests(FeedFixture):
         bobby = self.page("/posts/mine", user="bobby").json()
         self.assertEqual((bobby["published_total"], bobby["draft_total"]), (10, 2))
 
-    @unittest.expectedFailure
     def test_a_reused_cursor_never_reveals_another_members_drafts(self):
         alice_first = self.page("/posts/mine", user="alice", published="false").json()
         stolen = self.page("/posts/mine", user="bobby", published="false", cursor=alice_first["next_cursor"])
@@ -226,7 +215,6 @@ class OwnerPageTests(FeedFixture):
         self.assertFalse(ids & set(self.draft_ids["alice"]))
         body = stolen.json()
         self.assertEqual((body["published_total"], body["draft_total"]), (10, 2))
-    @unittest.expectedFailure
     def test_a_drafts_cursor_reused_on_the_member_feed_shows_no_drafts(self):
         alice_first = self.page("/posts/mine", user="alice", published="false").json()
         _, ids = self.walk(user="bobby", cursor=alice_first["next_cursor"])
