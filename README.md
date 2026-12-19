@@ -27,7 +27,7 @@ authorization, database migrations, automated checks, and deployment boundaries.
   endpoints, Docker development, and automated sprint-branch releases to AWS.
 
 Likes, replies, following, search, profile bios, and post attachments are not
-implemented. The members-only feed currently lists all published posts without pagination.
+implemented. Feeds load 20 posts at a time with Load more.
 
 ## Architecture
 
