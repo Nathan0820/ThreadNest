@@ -1,7 +1,7 @@
 # Continuous deployment
 
 Threadnest releases the existing AWS demo backend after a successful push to
-`sprint/2`, including a feature PR merge. A frontend deployment job follows a
+`sprint/3`, including a feature PR merge. A frontend deployment job follows a
 successful backend release. See the
 [Tokyo frontend hosting guide](frontend-deployment.md).
 
@@ -9,7 +9,7 @@ successful backend release. See the
 
 ```mermaid
 flowchart LR
-    Merge[Push or merge into sprint/2] --> Checks[Four CI checks]
+    Merge[Push or merge into sprint/3] --> Checks[Four CI checks]
     Checks --> Artifact[Exact tested Docker image]
     Artifact --> Identity[Temporary AWS credentials via OIDC]
     Identity --> ECR[Publish image and resolve digest]
@@ -23,7 +23,7 @@ flowchart LR
 2. The Docker job labels the image with the commit SHA, runs both smoke suites,
    and uploads that image as a one-day artifact. Failed smoke tests do not produce
    a release artifact.
-3. The deployment job verifies that the commit is still the head of `sprint/2`.
+3. The deployment job verifies that the commit is still the head of `sprint/3`.
    Superseded commits are skipped before obtaining AWS credentials.
 4. The job downloads and loads the tested image. It checks Linux/amd64 and the
    revision label before publishing; it does not rebuild the image.
@@ -43,15 +43,15 @@ flowchart LR
 The GitHub run summary records the commit, image digest, previous API task ARN,
 new API and migration task ARNs, and the resulting endpoint. A green unit test
 or policy simulation is not evidence that this hosted release succeeded: verify
-the first `sprint/2` run and its readiness result after merging.
+the first `sprint/3` run and its readiness result after merging.
 
 ## Triggers and ordering
 
 - Pull requests run validation only. They never receive the deployment role.
 - Pushes to `main` and other sprint branches run validation without deploying.
-- Only a **push to `refs/heads/sprint/2`** can enter the deployment job.
+- Only a **push to `refs/heads/sprint/3`** can enter the deployment job.
 - Manual CI dispatch remains validation-only.
-- In-flight `sprint/2` workflows are not cancelled by a newer push. This avoids
+- In-flight `sprint/3` workflows are not cancelled by a newer push. This avoids
   interrupting migrations or CloudFormation updates; queued obsolete releases are
   skipped. GitHub can replace an older pending workflow with a newer one.
 - Required CI checks should remain the four validation checks, not the deployment
@@ -64,7 +64,7 @@ operator-controlled in `scripts/deploy_aws.py`.
 ## Deployment identity
 
 The GitHub environment is `sprint-1-demo`, with a custom branch rule allowing only
-`sprint/2` and no deployment tags. The environment contains **non-secret**
+`sprint/3` and no deployment tags. The environment contains **non-secret**
 variables for the AWS role/account and the frontend target region/app/environment. It stores no permanent AWS keys,
 database passwords, or JWT secret.
 
@@ -177,8 +177,8 @@ image, register a task, run migrations, or change traffic. Release safety tests
 replace the AWS/Docker boundaries and cover account/revision guards, failed
 migrations, timeout cleanup, image identity, and preservation of service parameters.
 
-After review and merge into `sprint/2`, open GitHub Actions, select the **CI** push
-run, and follow **Deploy sprint 2 backend**. Expect migration/startup and the
+After review and merge into `sprint/3`, open GitHub Actions, select the **CI** push
+run, and follow **Deploy sprint 3 backend**. Expect migration/startup and the
 managed rollout to take several minutes. The first hosted run verifies actual
 OIDC trust and all runtime permissions; do not substitute a local dry run for it.
 
