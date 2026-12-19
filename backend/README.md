@@ -187,13 +187,22 @@ The response contains your ID, username, email, and account creation time.
 Tokens are signed with HS256 using
 [PyJWT](https://pyjwt.readthedocs.io/en/stable/usage.html). Verification checks
 the signature, algorithm, expiration, issuer, audience, token type, and user ID.
-Deleted accounts cannot use existing tokens. Other invalid tokens return
+An account binding ties the token to the original salted password hash.
+Deleted accounts cannot use existing tokens, even if an ID is reused. Other invalid tokens return
 HTTP 401 with a Bearer authentication challenge.
 
 The frontend signs out by clearing its HttpOnly session cookie. The API has no
 server-side token revocation or logout endpoint; a copied token remains valid
 until expiry. Refresh tokens, email verification, recovery, and rate limits are
 not implemented yet. Tokens expire after 30 minutes; log in again to obtain one.
+
+### Account deletion
+
+Send an authenticated `POST /users/me/delete` with the current username and
+password as JSON. The session selects the account. A username mismatch returns
+409 to guard against a stale browser tab. Incorrect passwords return 403.
+Success returns 204 after removing owned posts, drafts and the account together.
+Deploying the new token format requires one sign-in for existing sessions.
 
 ## Posts and ownership
 

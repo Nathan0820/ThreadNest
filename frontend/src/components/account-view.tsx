@@ -1,4 +1,5 @@
 "use client";
+import { DeleteAccount } from "@/components/delete-account";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ErrorState } from "@/components/feed-view";
@@ -128,6 +129,7 @@ export function AccountView() {
           Write something new
           <ArrowUpRight size={16} />
         </Button>
+        <DeleteAccount username={user.username} />
       </section>
     </>
   );

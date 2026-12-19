@@ -318,3 +318,44 @@ test("release health verifies the frontend gateway and backend readiness", async
   expect(response.headers()["cache-control"]).toContain("no-store");
   expect(await response.json()).toEqual({ status: "ok", revision: "local" });
 });
+
+test("account removal requires confirmation and clears the session", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const user = await register(page, credentials("remove"));
+  await page.goto("/account");
+  const blocked = await page.request.post("/api/account/delete", {
+    headers: { Origin: "https://unrelated.example" },
+    data: { username: user.username, password: user.password },
+  });
+  expect(blocked.status()).toBe(403);
+  const remove = page.getByRole("button", {
+    name: "Delete account",
+    exact: true,
+  });
+  await remove.click();
+  const dialog = page.getByRole("alertdialog");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).not.toBeVisible();
+  await remove.click();
+  const password = dialog.getByLabel("Current password");
+  const confirm = dialog.getByRole("button", { name: "Permanently delete" });
+  await password.fill("incorrect-password");
+  await confirm.click();
+  await expect(dialog.getByRole("alert")).toContainText("password");
+  await password.fill(user.password);
+  await confirm.click();
+  await expect(page).toHaveURL(origin + "/");
+  expect((await page.request.get("/api/posts/mine")).status()).toBe(401);
+  expect(
+    (await page.context().cookies()).some(
+      (c) => c.name === "threadnest_session",
+    ),
+  ).toBe(false);
+  const login = await page.request.post("/api/auth/login", {
+    headers: { Origin: origin },
+    data: { email: user.email, password: user.password },
+  });
+  expect(login.status()).toBe(401);
+});

@@ -38,7 +38,7 @@ def login(
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
     return schemas.TokenResponse(
-        access_token=create_access_token(user.id),
+        access_token=create_access_token(user.id, user.password_hash),
         token_type="bearer",
         expires_in=ACCESS_TOKEN_EXPIRE_SECONDS,
     )

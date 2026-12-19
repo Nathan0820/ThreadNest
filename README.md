@@ -10,7 +10,7 @@ authorization, database migrations, automated checks, and deployment boundaries.
 
 ## Current capabilities
 
-- **Accounts:** register, sign in, sign out, and view your account details.
+- **Accounts:** register, sign in, sign out, view account details, and delete your account.
 - **Public feed:** read published posts from all accounts and open individual posts.
 - **Post management:** create, edit, delete, and publish your own posts.
 - **Private drafts:** save unfinished posts, publish them later, or move a published
@@ -18,7 +18,7 @@ authorization, database migrations, automated checks, and deployment boundaries.
 - **Responsive interface:** desktop and mobile navigation, loading and empty
   states, recoverable errors, and confirmation before deleting or discarding work.
 - **Backend operations:** explicit Alembic migrations, process/database health
-  endpoints, Docker development, and a manually deployed AWS backend.
+  endpoints, Docker development, and automated Sprint 1 releases to AWS.
 
 Likes, replies, following, search, profile editing, and media uploads are not
 implemented. The public feed currently lists all published posts without pagination.
@@ -76,6 +76,18 @@ caching, and client data is cleared on sign-in and sign-out.
 Sign-out removes the browser cookie. It does **not** revoke an already copied API
 token; that token remains valid until expiry. Refresh tokens, email verification,
 password recovery, and rate limiting are still future work.
+
+### Deleting an account
+
+On the Account page, select **Delete account**, enter the current password and
+confirm. The browser sends the displayed username and password to the same-origin
+gateway. FastAPI checks the active session and credentials at `POST /users/me/delete`.
+It removes the account, published posts and drafts in one transaction. Other
+accounts remain intact. Existing backups follow their normal retention schedule.
+
+Deletion invalidates existing sessions. The first deployment of this change
+also requires everyone to sign in again because older tokens lack the account
+binding used to prevent access after a numeric user ID is reused.
 
 ## Run locally
 
@@ -229,8 +241,8 @@ These checks use disposable resources on the runner and require no production
 AWS credentials. See the [CI guide](backend/docs/ci.md) for exact triggers and
 local reproduction commands.
 
-**Backend and frontend CD target `sprint/1`.** Once the CD workflow is merged into that
-branch, each push or PR merge runs all four checks, then promotes the exact tested
+**Backend and frontend CD target `sprint/1`.** Each push or PR merge into that
+branch runs all four checks, then promotes the exact tested
 Docker image to ECR, runs migrations, updates the existing ECS service, and checks
 HTTPS readiness. The frontend job then deploys the tested Next.js artifact to
 Amplify in Tokyo and verifies its commit, API connection, and origin validation.
@@ -241,10 +253,11 @@ release ordering, verification, and rollback.
 
 The backend demo is in Singapore (`ap-southeast-1`) on ECS Fargate with a private
 RDS PostgreSQL database. Initial infrastructure provisioning remains manual. The
-frontend hosting app is provisioned in Tokyo (`ap-northeast-1`), with its first
-website deployment performed by the merged workflow. Repository changes can be
-ahead of the hosted app/API until a release succeeds. Deploy the own-post endpoint and author-username
-response changes before using the full frontend against AWS.
+[Sprint 1 preview](https://preview-ocfh--threadnest.amplify.app) runs on Amplify
+in Tokyo (`ap-northeast-1`). See the [Sprint 1 release audit](infra/aws/sprint-1-audit.md)
+for the CI/CD diagram, live browser results, and remaining verification work.
+The [operations guide](infra/aws/operations.md) covers branch rules, monitoring,
+and the AWS cost estimate.
 
 The AWS setup uses separate bootstrap, migration, and application database
 identities, verified database TLS, immutable image digests, and health checks.
@@ -278,7 +291,7 @@ threadnest/
 
 ## Next development areas
 
-- Verify the first hosted full-stack release and refine release observability.
+- Check a controlled private draft across the next hosted deployment.
 - Feed pagination and stronger API-level post validation.
 - Rate limiting, account verification/recovery, and session renewal/revocation.
 - Replies, likes, following, and user profiles.

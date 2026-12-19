@@ -23,6 +23,34 @@ class PostOwnershipTests(ApiTestCase):
         self.assertEqual(response.status_code, 201, response.text)
         return response.json()["data"]
 
+    def test_account_removal_requires_password_and_only_deletes_owned_content(self):
+        self.create(owner=1)
+        self.create(owner=1, published=False)
+        other = self.create()
+        path = "/users/me/delete"
+        auth = self.headers[1]
+        body = {"username": "bobby", "password": "long-test-password"}
+        self.assertEqual(self.client.post(path, json=body).status_code, 401)
+        stale = self.client.post(path, headers=self.headers[0], json=body)
+        self.assertEqual(stale.status_code, 409)
+        bad = self.client.post(path, headers=auth, json={**body, "password": "wrong"})
+        self.assertEqual(bad.status_code, 403)
+        invalid = self.client.post(path, headers=auth, json={**body, "id": self.users[0]})
+        self.assertEqual(invalid.status_code, 422)
+        self.assertNotIn(body["password"], invalid.text)
+        self.assertEqual(len(self.client.get("/posts/mine", headers=auth).json()), 2)
+        self.assertEqual(self.client.post(path, headers=auth, json=body).status_code, 204)
+        self.assertEqual(self.client.get("/users/me", headers=auth).status_code, 401)
+        self.assertEqual(self.client.get("/posts/mine", headers=self.headers[0]).json(), [other])
+        with self.session_factory() as session:
+            self.assertEqual(session.query(models.Post).count(), 1)
+        # SQLite can assign the deleted numeric ID to the next registration.
+        signup = self.client.post("/users", json={
+            **body, "email": "bobby@example.com"
+        })
+        self.assertEqual(signup.status_code, 201)
+        self.assertEqual(self.client.get("/users/me", headers=auth).status_code, 401)
+
     def test_anonymous_writes_require_authentication(self):
         for method, path, body in (("POST", "/posts", self.payload), ("PUT", "/posts/1", self.payload), ("DELETE", "/posts/1", None)):
             with self.subTest(method=method):
