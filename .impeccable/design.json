@@ -1,0 +1,631 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-19T09:56:36.159217+00:00",
+  "title": "Design System: Threadnest",
+  "extensions": {
+    "colorMeta": {
+      "ink-black": {
+        "role": "primary",
+        "displayName": "Ink Black",
+        "canonical": "#171717",
+        "tonalRamp": [
+          "#262626",
+          "#424242",
+          "#5e5e5e",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#fafafa",
+        "tonalRamp": [
+          "#262626",
+          "#424242",
+          "#5e5e5e",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ]
+      },
+      "card-white": {
+        "role": "neutral",
+        "displayName": "Card White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#262626",
+          "#424242",
+          "#5e5e5e",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ]
+      },
+      "body-graphite": {
+        "role": "neutral",
+        "displayName": "Body Graphite",
+        "canonical": "#3e3e3e",
+        "tonalRamp": [
+          "#262626",
+          "#424242",
+          "#5e5e5e",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ]
+      },
+      "soft-graphite": {
+        "role": "neutral",
+        "displayName": "Soft Graphite",
+        "canonical": "#555555",
+        "tonalRamp": [
+          "#262626",
+          "#424242",
+          "#5e5e5e",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ]
+      },
+      "muted-graphite": {
+        "role": "neutral",
+        "displayName": "Muted Graphite",
+        "canonical": "#707070",
+        "tonalRamp": [
+          "#262626",
+          "#424242",
+          "#5e5e5e",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ]
+      },
+      "input-edge": {
+        "role": "neutral",
+        "displayName": "Input Edge",
+        "canonical": "#909090",
+        "tonalRamp": [
+          "#262626",
+          "#424242",
+          "#5e5e5e",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#e9e9e9",
+        "tonalRamp": [
+          "#262626",
+          "#424242",
+          "#5e5e5e",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ]
+      },
+      "selected-fill": {
+        "role": "neutral",
+        "displayName": "Selected Fill",
+        "canonical": "#ededed",
+        "tonalRamp": [
+          "#262626",
+          "#424242",
+          "#5e5e5e",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ]
+      },
+      "soft-fill": {
+        "role": "neutral",
+        "displayName": "Soft Fill",
+        "canonical": "#f1f1f1",
+        "tonalRamp": [
+          "#262626",
+          "#424242",
+          "#5e5e5e",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ]
+      },
+      "subtle-fill": {
+        "role": "neutral",
+        "displayName": "Subtle Fill",
+        "canonical": "#f6f6f6",
+        "tonalRamp": [
+          "#262626",
+          "#424242",
+          "#5e5e5e",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ]
+      },
+      "error-red": {
+        "role": "error",
+        "displayName": "Error Red",
+        "canonical": "#a62525",
+        "tonalRamp": [
+          "#351818",
+          "#6c1818",
+          "#9a2222",
+          "#c82d2d",
+          "#da5858",
+          "#e58a8a",
+          "#f0bcbc",
+          "#f7eded"
+        ]
+      },
+      "error-wash": {
+        "role": "error",
+        "displayName": "Error Wash",
+        "canonical": "#fbf1f1",
+        "tonalRamp": [
+          "#331a1a",
+          "#671d1d",
+          "#932a2a",
+          "#be3636",
+          "#d26060",
+          "#df9090",
+          "#edc0c0",
+          "#f6eeee"
+        ]
+      },
+      "lake-ink": {
+        "role": "primary",
+        "displayName": "Lake Ink",
+        "canonical": "#163d39",
+        "tonalRamp": [
+          "#1b312f",
+          "#23615b",
+          "#328b82",
+          "#41b4a8",
+          "#69c9bf",
+          "#96d9d2",
+          "#c3e9e5",
+          "#eff6f5"
+        ]
+      },
+      "lake-teal": {
+        "role": "primary",
+        "displayName": "Lake Teal",
+        "canonical": "#287269",
+        "tonalRamp": [
+          "#1b312f",
+          "#22625a",
+          "#318c81",
+          "#40b5a7",
+          "#68cabe",
+          "#95dad2",
+          "#c3eae5",
+          "#eff6f5"
+        ]
+      },
+      "morning-sky": {
+        "role": "tertiary",
+        "displayName": "Morning Sky",
+        "canonical": "#e0f1f0",
+        "tonalRamp": [
+          "#1e2f2e",
+          "#295b58",
+          "#3b827e",
+          "#4ca9a3",
+          "#72c0bb",
+          "#9dd3cf",
+          "#c7e6e4",
+          "#eff5f5"
+        ]
+      },
+      "mist-cream": {
+        "role": "tertiary",
+        "displayName": "Mist Cream",
+        "canonical": "#fff6df",
+        "tonalRamp": [
+          "#3d300f",
+          "#855f00",
+          "#bd8800",
+          "#f5b000",
+          "#ffc633",
+          "#ffd770",
+          "#ffe8ad",
+          "#faf6eb"
+        ]
+      },
+      "sunrise": {
+        "role": "tertiary",
+        "displayName": "Sunrise",
+        "canonical": "#ffac70",
+        "tonalRamp": [
+          "#3d230f",
+          "#853800",
+          "#bd4f00",
+          "#f56700",
+          "#ff8933",
+          "#ffac70",
+          "#ffd0ad",
+          "#faf1eb"
+        ]
+      },
+      "far-ridge": {
+        "role": "tertiary",
+        "displayName": "Far Ridge",
+        "canonical": "#c4d5c2",
+        "tonalRamp": [
+          "#232a22",
+          "#394f36",
+          "#51704d",
+          "#699164",
+          "#8aac86",
+          "#adc5aa",
+          "#d0decf",
+          "#f1f4f1"
+        ]
+      },
+      "mid-ridge": {
+        "role": "tertiary",
+        "displayName": "Mid Ridge",
+        "canonical": "#88b2a5",
+        "tonalRamp": [
+          "#212b28",
+          "#345148",
+          "#4a7366",
+          "#609584",
+          "#83afa1",
+          "#a8c7bd",
+          "#cddfda",
+          "#f1f4f3"
+        ]
+      },
+      "near-ridge": {
+        "role": "tertiary",
+        "displayName": "Near Ridge",
+        "canonical": "#518c84",
+        "tonalRamp": [
+          "#202c2b",
+          "#31544f",
+          "#457871",
+          "#5a9b92",
+          "#7eb4ad",
+          "#a5cbc5",
+          "#cbe1de",
+          "#f0f4f4"
+        ]
+      },
+      "pine": {
+        "role": "tertiary",
+        "displayName": "Pine",
+        "canonical": "#225f5b",
+        "tonalRamp": [
+          "#1b3130",
+          "#23625e",
+          "#328b85",
+          "#41b4ad",
+          "#69c9c3",
+          "#96d9d5",
+          "#c3e9e7",
+          "#eff6f5"
+        ]
+      },
+      "shore": {
+        "role": "tertiary",
+        "displayName": "Shore",
+        "canonical": "#103f40",
+        "tonalRamp": [
+          "#183334",
+          "#1b686a",
+          "#269597",
+          "#31c1c4",
+          "#5cd4d6",
+          "#8de1e2",
+          "#beeeef",
+          "#eef7f7"
+        ]
+      },
+      "water": {
+        "role": "tertiary",
+        "displayName": "Water",
+        "canonical": "#64a9a6",
+        "tonalRamp": [
+          "#202d2c",
+          "#2f5554",
+          "#437977",
+          "#579d9a",
+          "#7cb6b4",
+          "#a3ccca",
+          "#cbe2e1",
+          "#f0f4f4"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Landing hero only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Landing section headings."
+      },
+      "auth-title": {
+        "displayName": "Auth Title",
+        "purpose": "Sign-in and register headings."
+      },
+      "page-title": {
+        "displayName": "Page Title",
+        "purpose": "Feed headers and sidebar headings."
+      },
+      "post-title": {
+        "displayName": "Post Title",
+        "purpose": "Post titles in lists."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Post content."
+      },
+      "ui": {
+        "displayName": "UI",
+        "purpose": "Navigation and controls."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Timestamps, meta rows, badges, footers; 11px floor."
+      }
+    },
+    "darkColors": {
+      "ink-black": "#f5f5f5",
+      "paper": "#101011",
+      "card-white": "#19191b",
+      "body-graphite": "#dbdbdf",
+      "soft-graphite": "#c5c5ca",
+      "muted-graphite": "#ababaf",
+      "input-edge": "#76767b",
+      "hairline": "#363639",
+      "selected-fill": "#333337",
+      "soft-fill": "#29292d",
+      "subtle-fill": "#212124",
+      "error-red": "#ff9696",
+      "error-wash": "#3d2226",
+      "lake-ink": "#eefafa",
+      "lake-teal": "#ace5da",
+      "morning-sky": "#101f38",
+      "mist-cream": "#516781",
+      "sunrise": "#ffefc1",
+      "far-ridge": "#465e7a",
+      "mid-ridge": "#314e65",
+      "near-ridge": "#234258",
+      "pine": "#132d3c",
+      "shore": "#0a1e2a",
+      "water": "#234861"
+    },
+    "shadows": [
+      {
+        "name": "panel-ambient",
+        "value": "0 5px 28px #00000002",
+        "purpose": "Main panel edge only."
+      },
+      {
+        "name": "float-card",
+        "value": "0 16px 44px #102e3530, 0 2px 5px #102e3512",
+        "purpose": "Landing writing card over the lake."
+      },
+      {
+        "name": "tour-paper",
+        "value": "0 12px 28px #103f4020, -10px 8px var(--sky), -18px 16px var(--mist)",
+        "purpose": "Stacked paper in the landing tour."
+      },
+      {
+        "name": "switch-knob",
+        "value": "0 1px 2px rgb(0 0 0 / 0.2)",
+        "purpose": "Appearance switch knob."
+      },
+      {
+        "name": "focus-wash",
+        "value": "0 0 0 3px color-mix(in srgb, var(--foreground) 9%, transparent)",
+        "purpose": "Focused textarea."
+      }
+    ],
+    "motion": [
+      {
+        "name": "settle",
+        "value": "cubic-bezier(0.2, 0.78, 0.22, 1)",
+        "purpose": "Landing arrivals, hovers, tour transitions."
+      },
+      {
+        "name": "arrive",
+        "value": "0.85s settle",
+        "purpose": "Landing hero entrance, staggered 0–0.42s."
+      },
+      {
+        "name": "ui-fast",
+        "value": "0.15s",
+        "purpose": "Nav background and colour."
+      },
+      {
+        "name": "switch",
+        "value": "180ms ease-out",
+        "purpose": "Appearance switch track and knob."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "prefers-reduced-motion: reduce → 0.01ms",
+        "purpose": "All motion disabled globally."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "mobile",
+        "value": "640px"
+      },
+      {
+        "name": "tablet",
+        "value": "820px"
+      },
+      {
+        "name": "icon-rail",
+        "value": "1150px"
+      },
+      {
+        "name": "wide",
+        "value": "1500px"
+      },
+      {
+        "name": "landing-xs",
+        "value": "365px"
+      },
+      {
+        "name": "landing-sm",
+        "value": "600px"
+      },
+      {
+        "name": "landing-tour",
+        "value": "760px"
+      },
+      {
+        "name": "landing-md",
+        "value": "850px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main action in the rail and auth forms.",
+      "html": "<button class=\"ds-btn-primary\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><path d=\"M12 5v14M5 12h14\"/></svg>New post</button>",
+      "css": ".ds-btn-primary{font-family:\"Manrope Variable\",Manrope,system-ui,sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:9px;height:46px;padding:0 20px;border:1px solid transparent;border-radius:12px;background:#171717;color:#fff;font-size:13px;font-weight:600;cursor:pointer;transition:background .15s,transform .1s}.ds-btn-primary:hover{background:rgb(23 23 23/.8)}.ds-btn-primary:focus-visible{outline:2px solid #171717;outline-offset:4px}.ds-btn-primary:active{transform:translateY(1px)}.ds-btn-primary:disabled{opacity:.5;pointer-events:none}"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Secondary actions such as Post, Try again, Write a post.",
+      "html": "<button class=\"ds-btn-outline\">Post</button>",
+      "css": ".ds-btn-outline{font-family:\"Manrope Variable\",Manrope,system-ui,sans-serif;height:33px;min-width:60px;padding:0 12px;border:1px solid #e9e9e9;border-radius:9px;background:#fff;color:#171717;font-size:12px;font-weight:700;cursor:pointer;transition:background .15s}.ds-btn-outline:hover{background:#f6f6f6}.ds-btn-outline:focus-visible{outline:2px solid #171717;outline-offset:4px}.ds-btn-outline:active{transform:translateY(1px)}"
+    },
+    {
+      "name": "Landing Join Pill",
+      "kind": "button",
+      "refersTo": "landing-join",
+      "description": "Landing-only call to join.",
+      "html": "<a class=\"ds-join\" href=\"#\">Join Threadnest <svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><path d=\"M5 12h14M13 6l6 6-6 6\"/></svg></a>",
+      "css": ".ds-join{font-family:\"Manrope Variable\",Manrope,system-ui,sans-serif;display:inline-flex;align-items:center;gap:9px;padding:16px 26px;border-radius:40px;background:#163d39;color:#e0f1f0;font-size:15px;font-weight:750;text-decoration:none;transition:transform .38s cubic-bezier(.2,.78,.22,1)}.ds-join svg{transition:transform .38s cubic-bezier(.2,.78,.22,1)}.ds-join:hover{transform:translateY(-2px)}.ds-join:hover svg{transform:translateX(3px)}.ds-join:active{transform:scale(.97)}.ds-join:focus-visible{outline:2px solid #163d39;outline-offset:4px}"
+    },
+    {
+      "name": "Rail Navigation",
+      "kind": "nav",
+      "refersTo": "nav-link",
+      "description": "Desktop left-rail links with active state.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-link ds-active\" href=\"#\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z\"/></svg>Home</a><a class=\"ds-nav-link\" href=\"#\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z\"/></svg>Drafts</a></nav>",
+      "css": ".ds-nav{display:grid;gap:9px;width:194px}.ds-nav-link{font-family:\"Manrope Variable\",Manrope,system-ui,sans-serif;display:flex;align-items:center;gap:15px;min-height:50px;padding:0 16px;border-radius:12px;color:#707070;font-size:14px;font-weight:600;text-decoration:none;transition:background .15s,color .15s}.ds-nav-link:hover{background:#f1f1f1;color:#171717}.ds-nav-link.ds-active{background:#ededed;color:#171717;font-weight:750}.ds-nav-link:focus-visible{outline:2px solid #171717;outline-offset:4px}"
+    },
+    {
+      "name": "Post Card",
+      "kind": "card",
+      "refersTo": "post-card",
+      "description": "Signature feed item: byline, title, body, audience row.",
+      "html": "<article class=\"ds-post\"><span class=\"ds-avatar\">M</span><div class=\"ds-post-main\"><div class=\"ds-byline\"><strong>maya</strong><time>2h</time></div><h2 class=\"ds-post-title\">A small win</h2><p class=\"ds-post-body\">Finally fixed the squeaky door.</p><div class=\"ds-post-meta\"><span>Members</span><a href=\"#\">View post ↗</a></div></div></article>",
+      "css": ".ds-post{font-family:\"Manrope Variable\",Manrope,system-ui,sans-serif;display:flex;gap:13px;padding:25px 28px 19px;background:#fff;border-bottom:1px solid #e9e9e9;max-width:640px}.ds-avatar{display:grid;place-items:center;flex-shrink:0;width:38px;height:38px;border-radius:50%;border:1px solid #e9e9e9;background:#f1f1f1;color:#555;font-weight:650}.ds-post-main{flex:1;min-width:0}.ds-byline{display:flex;gap:9px;align-items:center}.ds-byline strong{font-size:13px;font-weight:750;color:#171717}.ds-byline time,.ds-post-meta{font-size:11px;color:#707070}.ds-post-title{margin:7px 0 6px;font-size:16px;line-height:1.5;font-weight:750;color:#171717}.ds-post-body{margin:0;font-size:15px;line-height:1.8;color:#3e3e3e}.ds-post-meta{display:flex;justify-content:space-between;margin-top:17px}.ds-post-meta a{color:inherit;text-decoration:none}.ds-post-meta a:hover{color:#171717}.ds-post-meta a:focus-visible{outline:2px solid #171717;outline-offset:4px}"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Form field with label.",
+      "html": "<label class=\"ds-field\"><span>Email</span><input class=\"ds-input\" placeholder=\"you@example.com\"></label>",
+      "css": ".ds-field{font-family:\"Manrope Variable\",Manrope,system-ui,sans-serif;display:grid;gap:8px;max-width:340px;font-size:12px;font-weight:650;color:#171717}.ds-input{font-family:\"Manrope Variable\",Manrope,system-ui,sans-serif;min-height:43px;padding:10px 13px;border:1px solid #909090;border-radius:.75rem;background:#fff;color:#171717;font-size:14px;outline:none;transition:border-color .15s,box-shadow .15s}.ds-input::placeholder{color:#707070}.ds-input:hover{border-color:#555}.ds-input:focus-visible{border-color:#171717;box-shadow:0 0 0 3px rgb(23 23 23/.09)}"
+    },
+    {
+      "name": "Draft Badge",
+      "kind": "chip",
+      "refersTo": "draft-badge",
+      "description": "Marks a private draft.",
+      "html": "<span class=\"ds-badge\"><svg width=\"11\" height=\"11\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\"><rect x=\"4\" y=\"11\" width=\"16\" height=\"10\" rx=\"2\"/><path d=\"M8 11V7a4 4 0 0 1 8 0v4\"/></svg>Draft</span>",
+      "css": ".ds-badge{font-family:\"Manrope Variable\",Manrope,system-ui,sans-serif;display:inline-flex;align-items:center;gap:4px;padding:2px 6px;border-radius:5px;background:#f1f1f1;color:#171717;font-size:11px;font-weight:550}"
+    },
+    {
+      "name": "Appearance Switch",
+      "kind": "custom",
+      "description": "One switch for dark mode; follows the device until flipped.",
+      "html": "<button class=\"ds-switch\" role=\"switch\" aria-checked=\"false\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><path d=\"M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z\"/></svg><span>Dark mode</span><i></i></button>",
+      "css": ".ds-switch{font-family:\"Manrope Variable\",Manrope,system-ui,sans-serif;display:flex;align-items:center;gap:12px;min-height:40px;width:190px;padding:0 10px;border:0;border-radius:10px;background:none;color:#555;font-size:13px;font-weight:600;cursor:pointer}.ds-switch:hover{background:#f1f1f1;color:#171717}.ds-switch:focus-visible{outline:2px solid #171717;outline-offset:4px}.ds-switch i{position:relative;width:30px;height:18px;margin-left:auto;border-radius:999px;background:#707070;transition:background-color 180ms ease-out}.ds-switch i::after{content:\"\";position:absolute;top:3px;left:3px;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgb(0 0 0/.2);transition:transform 180ms ease-out}.ds-switch[aria-checked=true] i{background:#171717}.ds-switch[aria-checked=true] i::after{transform:translateX(12px)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Lakeside Notebook",
+    "overview": "Threadnest is two places that belong together: a view and a notebook. The landing page is the view. It's a layered lakeside landscape with ridges, pines, birds, a rising sun (a moon at night) and a serif headline, and it tells a visitor what kind of place this is before they read a word. The app is the notebook you carry inside: plain paper, graphite ink, hairline rules and nothing competing with what people wrote.\n\nThe notebook stays quiet on purpose. Members come for a short thought from someone they know, so the chrome is monochrome, flat and predictable, and the only things with weight are the author's name, the post title and the words. Colour and illustration are spent where a visitor decides whether to join. Inside the app, hierarchy comes from weight and spacing, never from decoration.\n\nBoth places follow the light. Light mode is a morning window seat and dark mode is midnight on the same lake. Each browser remembers the choice made with one switch.",
+    "keyCharacteristics": [
+      "Monochrome app surfaces (graphite on paper) with tonal layering instead of shadows.",
+      "A single illustrated world, the lakeside landscape, used on the landing page.",
+      "Serif display type (Georgia) only in the landing page's big moments. Manrope everywhere else.",
+      "Every visibility state is labelled in words: Only you, Members.",
+      "Gentle, rounded geometry: 9–12px controls, 16–20px panels, pill CTAs on the landing page.",
+      "Motion settles in (exponential ease-out) and is fully disabled under reduced motion."
+    ],
+    "rules": [
+      {
+        "name": "The Paper Stays Grey Rule",
+        "body": "Inside the signed-in app, no hue appears except Error Red. If a screen needs emphasis, use weight, size or a fill step, not a colour.",
+        "section": "colors"
+      },
+      {
+        "name": "The Landscape Owns the Palette Rule",
+        "body": "Lakeside colours are scoped to `.welcome` (the landing page). Using them in the app is a deliberate design change, not a polish detail.",
+        "section": "colors"
+      },
+      {
+        "name": "The Eleven-Pixel Floor Rule",
+        "body": "No text in the app is smaller than 11px.",
+        "section": "typography"
+      },
+      {
+        "name": "The Things That Float Rule",
+        "body": "Only things that genuinely float (dialogs, menus, the landing writing card, the switch knob) get a real shadow. Cards and panels that sit on the page never do.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** keep app surfaces graphite on paper: Ink Black (#171717) text, Card White (#ffffff) panels and Hairline (#e9e9e9) dividers, with the dark equivalents.",
+      "**Do** separate content with 1px hairlines and fill steps (Subtle #f6f6f6 → Selected #ededed) instead of shadows.",
+      "**Do** label visibility in words, with a lock or people icon: \"Only you\", \"Members\".",
+      "**Do** use Georgia only for landing display and headline moments, with the second phrase in italic Lake Teal (#287269 / #ace5da).",
+      "**Do** keep app text at 11px or larger, and post bodies at 15px with 1.8 line-height.",
+      "**Do** wrap all motion in `prefers-reduced-motion: no-preference` and ease out with `cubic-bezier(0.2, 0.78, 0.22, 1)`."
+    ],
+    "donts": [
+      "**Don't** bring lakeside colours or the landscape into the signed-in app without deciding to change the design system first.",
+      "**Don't** add shadows to post cards, the main panel or sidebar notes.",
+      "**Don't** put small all-caps labels above headings.",
+      "**Don't** use colour as the only signal for state. Pair it with text or an icon.",
+      "**Don't** use emoji or Unicode symbols as icons. Use Lucide icons at 1.7–2.2 stroke."
+    ]
+  }
+}
