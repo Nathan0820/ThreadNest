@@ -36,8 +36,10 @@ flowchart LR
 7. CloudFormation updates only the existing service stack's `ApiTaskArn`, reusing
    its template and other parameter values. Express Mode manages traffic rollout.
 8. The workflow waits for stack completion, confirms the expected API task
-   parameter and the ECS primary deployment actually running that revision, then
-   checks the public HTTPS `/health/ready` response.
+   parameter and polls ECS every 10 seconds for up to 13 observations. The
+   primary deployment can lag behind CloudFormation. It must report `COMPLETED`
+   with the expected task definition and at least one running task before the
+   workflow checks the public HTTPS `/health/ready` response.
 
 The GitHub run summary records the commit, image digest, previous API task ARN,
 new API and migration task ARNs, and the resulting endpoint. A green unit test

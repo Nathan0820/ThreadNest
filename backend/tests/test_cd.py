@@ -199,6 +199,49 @@ class ReleaseSafetyTests(unittest.TestCase):
             ],
         )
 
+    def test_rollout_waits_for_ecs_after_stack_completion(self):
+        self.release.sleep = Mock()
+        describe = self.release.ecs.describe_services
+
+        def snapshot(state, running):
+            return {
+                "services": [
+                    {
+                        "deployments": [
+                            {
+                                "status": "PRIMARY",
+                                "taskDefinition": "new-api",
+                                "rolloutState": state,
+                                "runningCount": running,
+                            }
+                        ]
+                    }
+                ]
+            }
+
+        describe.side_effect = [
+            snapshot("IN_PROGRESS", 1),
+            snapshot("COMPLETED", 0),
+            snapshot("COMPLETED", 1),
+        ]
+        self.release.wait_for_rollout("cluster", "service", "new-api")
+        self.assertEqual(describe.call_count, 3)
+        self.assertEqual(self.release.sleep.call_count, 2)
+
+        describe.side_effect = None
+        describe.return_value = snapshot("IN_PROGRESS", 1)
+        describe.reset_mock()
+        with self.assertRaisesRegex(RuntimeError, "IN_PROGRESS"):
+            self.release.wait_for_rollout("cluster", "service", "new-api")
+        self.assertEqual(describe.call_count, 13)
+
+        for response in (snapshot("FAILED", 1), {"failures": [{"reason": "MISSING"}]}):
+            describe.return_value = response
+            self.release.sleep.reset_mock()
+            with self.assertRaises(RuntimeError):
+                self.release.wait_for_rollout("cluster", "service", "new-api")
+            self.release.sleep.assert_not_called()
+
     def test_service_rollback_cannot_pass_as_a_new_release(self):
         updated = {
             **self.service,
