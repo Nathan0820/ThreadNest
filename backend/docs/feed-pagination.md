@@ -70,7 +70,7 @@ ID alone gives the wrong feed, as it can on Postgres where a transaction's
 boundaries, so ordering by `created_at` alone fails too. A fixture test keeps
 both true. The member feed pages as
 20, 20, 20 (and 7 × 8 + 4 with `limit=7`), alice's published posts as 20, 20, 5,
-and her drafts as 20, 3. The sprint demo's 20, 20, 5 member feed is the same
+her drafts as 20, 3, and her unfiltered list (the account page) as 20, 20, 20, 8. The sprint demo's 20, 20, 5 member feed is the same
 contract with 45 posts.
 
 ## Baseline before pagination (recorded 19 December 2026)

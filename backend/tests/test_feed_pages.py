@@ -64,6 +64,10 @@ class FeedFixture(ApiTestCase):
                 name: [p.id for p in order if p.published and p.author_id == uid]
                 for name, uid in self.user_ids.items()
             }
+            self.own_ids = {
+                name: [p.id for p in order if p.author_id == uid]
+                for name, uid in self.user_ids.items()
+            }
 
     def page(self, path="/posts", user="bobby", **params):
         return self.client.get(path, params={"paged": "true", **params}, headers=self.headers[user])
@@ -172,6 +176,13 @@ class OwnerPageTests(FeedFixture):
         sizes, ids = self.walk("/posts/mine", user="alice", published="false")
         self.assertEqual(sizes, [20, 3])
         self.assertEqual(ids, self.draft_ids["alice"])
+
+    @unittest.expectedFailure
+    def test_owner_pages_without_a_filter_mix_drafts_and_published(self):
+        # The account page lists everything the owner wrote, with no published filter.
+        sizes, ids = self.walk("/posts/mine", user="alice")
+        self.assertEqual(sizes, [20, 20, 20, 8])
+        self.assertEqual(ids, self.own_ids["alice"])
 
     @unittest.expectedFailure
     def test_owner_published_pages_are_20_20_5(self):
