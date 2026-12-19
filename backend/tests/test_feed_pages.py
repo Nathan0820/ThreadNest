@@ -48,7 +48,8 @@ class FeedFixture(ApiTestCase):
                     content=f"Body {index}",
                     published=published,
                     author_id=self.user_ids[author] if author else None,
-                    created_at=BASE_TIME + timedelta(minutes=index // 3),
+                    # Older timestamps get higher IDs, so ID order alone can't reproduce feed order.
+                    created_at=BASE_TIME - timedelta(minutes=index // 3),
                 ))
             session.commit()
             rows = session.query(models.Post).all()
@@ -93,6 +94,8 @@ class FixtureTests(FeedFixture):
         # Ties straddle both default page boundaries, so a cursor without the ID tie-breaker fails.
         for boundary in (20, 40):
             self.assertEqual(stamps[self.published_ids[boundary - 1]], stamps[self.published_ids[boundary]])
+        # An ID-only cursor must fail: newest-first by ID differs from feed order.
+        self.assertNotEqual(sorted(self.published_ids, reverse=True), self.published_ids)
 
     def test_legacy_array_response_is_unchanged(self):
         # Existing frontends keep working until every reader moves to pages.

@@ -59,8 +59,11 @@ member's complete counts, whichever `published` filter is used (S2-03).
 - 5 legacy published posts with no author
 
 Every three posts share one `created_at`, and the authors are interleaved, so
-ID order differs from author order. Ties fall across both default page
-boundaries, and a fixture test keeps it that way. The member feed pages as
+ID order differs from author order. Timestamps fall as IDs rise, so ordering by
+ID alone gives the wrong feed, as it can on Postgres where a transaction's
+`now()` doesn't follow ID order. Ties fall across both default page
+boundaries, so ordering by `created_at` alone fails too. A fixture test keeps
+both true. The member feed pages as
 20, 20, 20 (and 7 × 8 + 4 with `limit=7`), alice's published posts as 20, 20, 5,
 and her drafts as 20, 3. The sprint demo's 20, 20, 5 member feed is the same
 contract with 45 posts.
