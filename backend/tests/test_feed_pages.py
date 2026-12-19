@@ -87,7 +87,8 @@ class FeedFixture(ApiTestCase):
     def check_paged_required(self, path):
         # A caller that drops paged=true must not silently get the whole array.
         # A real cursor, so a 422 can't come from cursor parsing instead of the paged rule.
-        cursor = self.page(path).json()["next_cursor"]
+        cursor = self.page(path, limit="1").json()["next_cursor"]
+        self.assertIsNotNone(cursor)
         for params in ({"limit": "5"}, {"cursor": cursor}, {"paged": "false"}, {"paged": "1"}):
             with self.subTest(params=params):
                 response = self.client.get(path, params=params, headers=self.headers["bobby"])
