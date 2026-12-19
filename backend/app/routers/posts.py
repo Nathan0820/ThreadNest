@@ -1,4 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
+import base64
+import binascii
+from datetime import datetime
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response, status
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session, selectinload
 
 from .. import models, schemas
@@ -26,17 +32,55 @@ def require_author(post: models.Post, user: models.User) -> None:
         raise HTTPException(status_code=403, detail="Only the author can modify this post")
 
 
-@router.get("", response_model=list[schemas.PostResponse])
+def encode_cursor(post: models.Post) -> str:
+    # Full isoformat keeps microseconds, so tied or close timestamps never skip posts.
+    raw = f"{post.created_at.isoformat()}|{post.id}".encode()
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
+def decode_cursor(cursor: str) -> tuple[datetime, int]:
+    try:
+        raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)).decode()
+        stamp, post_id = raw.split("|")
+        position = datetime.fromisoformat(stamp), int(post_id)
+    except (binascii.Error, UnicodeDecodeError, ValueError):
+        position = None
+    if position is None or not 1 <= position[1] <= 2147483647:
+        raise HTTPException(status_code=422, detail="Invalid cursor")
+    return position
+
+
+def page_of(query, limit: int | None, cursor: str | None) -> dict:
+    """Page an already filtered query newest first, starting strictly after the cursor."""
+    limit = limit or 20
+    if cursor is not None:
+        created_at, post_id = decode_cursor(cursor)
+        query = query.filter(or_(
+            models.Post.created_at < created_at,
+            and_(models.Post.created_at == created_at, models.Post.id < post_id),
+        ))
+    rows = query.order_by(models.Post.created_at.desc(), models.Post.id.desc()).limit(limit + 1).all()
+    items = rows[:limit]
+    return {"items": items, "next_cursor": encode_cursor(items[-1]) if len(rows) > limit else None}
+
+
+@router.get("", response_model=list[schemas.PostResponse] | schemas.PostPage)
 def list_posts(
-    db: Session = Depends(get_db), user=Depends(get_current_user)
+    paged: Literal["true"] | None = None,
+    limit: int | None = Query(None, ge=1, le=50),
+    cursor: str | None = Query(None, max_length=200),
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
 ):
-    return (
-        db.query(models.Post)
-        .options(selectinload(models.Post.author))
-        .filter(models.Post.published.is_(True))
-        .order_by(models.Post.created_at.desc(), models.Post.id.desc())
-        .all()
+    query = db.query(models.Post).options(selectinload(models.Post.author)).filter(
+        models.Post.published.is_(True)
     )
+    if paged:
+        return page_of(query, limit, cursor)
+    if limit is not None or cursor is not None:
+        # A caller that drops paged=true must not silently get every post.
+        raise HTTPException(status_code=422, detail="limit and cursor need paged=true")
+    return query.order_by(models.Post.created_at.desc(), models.Post.id.desc()).all()
 
 
 @router.get("/mine", response_model=list[schemas.PostResponse])

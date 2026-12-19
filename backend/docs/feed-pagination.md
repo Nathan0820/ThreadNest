@@ -5,7 +5,7 @@ This is the contract S2-02 and S2-03 build. The tests in
 built yet are marked `expectedFailure`, split by item so each mark comes off
 with exactly one of them:
 
-- `MemberFeedPageTests`: S2-02, `GET /posts` only.
+- `MemberFeedPageTests`: S2-02, `GET /posts` only. Built; its marks are gone.
 - `OwnerPageTests`: S2-03, `GET /posts/mine`, including cursor reuse across
   lists, which needs an owner page.
 
