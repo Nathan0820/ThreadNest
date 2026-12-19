@@ -1,8 +1,8 @@
 from datetime import datetime
 import re
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, StringConstraints, field_validator
 
 
 class PostBase(BaseModel):
@@ -12,7 +12,11 @@ class PostBase(BaseModel):
 
 
 class PostCreate(PostBase):
+    # Limits live here, not in PostBase, so responses for older posts still serialize.
     model_config = ConfigDict(extra="forbid")
+
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 
 
 class PostResponse(PostBase):

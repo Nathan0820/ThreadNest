@@ -1,12 +1,17 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import os
+import threading
+import time
 import unittest
 from unittest.mock import patch
 
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 import jwt
 
-from app import models
+from app import models, security
+from app.database import get_db
 from app.main import app
 from app.security import account_binding, verify_password
 from tests.base import ApiTestCase, TEST_SIGNING_KEY
@@ -169,3 +174,73 @@ class SigningConfigurationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PasswordHashConcurrencyTests(unittest.TestCase):
+    def test_argon2_calls_are_capped_to_protect_task_memory(self):
+        lock = threading.Lock()
+        active = peak = 0
+
+        def slow(*_args):
+            nonlocal active, peak
+            with lock:
+                active += 1
+                peak = max(peak, active)
+            time.sleep(0.05)
+            with lock:
+                active -= 1
+            return True
+
+        with patch.object(security._password_hash, "verify", side_effect=slow), \
+                patch.object(security._password_hash, "hash", side_effect=slow):
+            with ThreadPoolExecutor(max_workers=12) as pool:
+                calls = [pool.submit(security.verify_password, "p", "h") for _ in range(6)]
+                calls += [pool.submit(security.hash_password, "p") for _ in range(6)]
+                self.assertTrue(all(call.result() for call in calls))
+        self.assertEqual(peak, 2)
+
+    def test_waiting_too_long_for_a_slot_returns_503(self):
+        busy = threading.BoundedSemaphore(1)
+        busy.acquire()
+        with patch.object(security, "_hash_slots", busy), \
+                patch.object(security, "HASH_WAIT_SECONDS", 0.01):
+            with self.assertRaises(HTTPException) as caught:
+                security.verify_password("p", security.DUMMY_PASSWORD_HASH)
+        self.assertEqual(caught.exception.status_code, 503)
+
+
+class PasswordCheckConnectionTests(ApiTestCase):
+    """Queued Argon2 checks must not hold a pooled database connection."""
+
+    def setUp(self):
+        super().setUp()
+        self.body = {"username": "alice", "email": "alice@example.com", "password": "long-test-password"}
+        self.assertEqual(self.client.post("/users", json=self.body).status_code, 201)
+        self.sessions = []
+
+        def tracked_db():
+            with self.session_factory() as session:
+                self.sessions.append(session)
+                yield session
+
+        app.dependency_overrides[get_db] = tracked_db
+        real_verify = security._password_hash.verify
+        self.open_during_check = []
+
+        def checking_verify(*args):
+            self.open_during_check.append(any(s.in_transaction() for s in self.sessions))
+            return real_verify(*args)
+
+        self.enterContext(patch.object(security._password_hash, "verify", side_effect=checking_verify))
+
+    def test_login_and_account_deletion_release_the_connection_before_hashing(self):
+        login = {"email": self.body["email"], "password": self.body["password"]}
+        self.assertEqual(self.client.post("/login", json={**login, "email": "nobody@example.com"}).status_code, 401)
+        token = self.client.post("/login", json=login).json()["access_token"]
+        deleted = self.client.post(
+            "/users/me/delete",
+            json={"username": "alice", "password": self.body["password"]},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        self.assertEqual(deleted.status_code, 204, deleted.text)
+        self.assertEqual(self.open_during_check, [False, False, False])

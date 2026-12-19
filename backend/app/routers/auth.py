@@ -24,7 +24,13 @@ def login(
     response: Response,
     db: Session = Depends(get_db),
 ):
-    user = db.query(models.User).filter(models.User.email == str(credentials.email)).first()
+    user = (
+        db.query(models.User.id, models.User.password_hash)
+        .filter(models.User.email == str(credentials.email))
+        .first()
+    )
+    # Return the pooled connection before a possibly queued Argon2 check.
+    db.rollback()
     password_valid = verify_password(
         credentials.password.get_secret_value(),
         user.password_hash if user is not None else DUMMY_PASSWORD_HASH,

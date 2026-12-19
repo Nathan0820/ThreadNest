@@ -72,6 +72,23 @@ class PostOwnershipTests(ApiTestCase):
         self.assertEqual(deleted.content, b"")
         self.assertEqual(self.client.get(path, headers=self.headers[1]).status_code, 404)
 
+    def test_post_text_limits_are_enforced_by_the_api(self):
+        post = self.create(title="  " + "t" * 120 + "  ", content="c" * 2000)
+        self.assertEqual(post["title"], "t" * 120)
+        invalid = (
+            {"title": "t" * 121}, {"content": "c" * 2001},
+            {"title": "   "}, {"content": "\n\t "}, {"title": ""},
+        )
+        path = f"/posts/{post['id']}"
+        for change in invalid:
+            body = {**self.payload, **change}
+            with self.subTest(change=change):
+                created = self.client.post("/posts", json=body, headers=self.headers[0])
+                self.assertEqual(created.status_code, 422, created.text)
+                replaced = self.client.put(path, json=body, headers=self.headers[0])
+                self.assertEqual(replaced.status_code, 422, replaced.text)
+        self.assertEqual(len(self.client.get("/posts", headers=self.headers[0]).json()), 1)
+
     def test_other_user_cannot_change_post(self):
         post = self.create()
         path = f"/posts/{post['id']}"
