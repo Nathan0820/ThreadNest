@@ -17,7 +17,7 @@ from botocore.config import Config
 
 REGION = "ap-southeast-1"
 REPOSITORY = "Nathan0820/ThreadNest"
-BRANCH = "refs/heads/sprint/1"
+BRANCH = "refs/heads/sprint/2"
 
 
 def verify_context(revision, environment=None):
@@ -31,7 +31,7 @@ def verify_context(revision, environment=None):
         or environment.get("GITHUB_SHA") != revision
     ):
         raise ValueError(
-            "Only the matching sprint/1 push may release from GitHub Actions"
+            "Only the matching sprint/2 push may release from GitHub Actions"
         )
 
 
