@@ -86,12 +86,14 @@ bound to that name. Renaming it would require an IAM trust update. To release
 from a new sprint branch instead:
 
 1. Change the branch in `ci.yml`, `scripts/release_aws.py`,
-   `scripts/release_frontend.py` and `scripts/configure_cd.py`, and merge that PR.
-2. Just before merging, add the new branch to the environment's deployment
-   branch rules (**Settings → Environments → sprint-1-demo**), so the merge's
-   own push can deploy.
-3. After that first release succeeds, remove the old branch rule. Only one
-   sprint branch may deploy at a time.
+   `scripts/release_frontend.py`, `scripts/configure_cd.py` and
+   `backend/tests/test_frontend_cd.py`, and open a PR into the new branch.
+2. Before merging, add the new branch to the environment's deployment branch
+   rules (**Settings → Environments → sprint-1-demo**), so the merge's own push
+   can deploy.
+3. Merge the PR and watch the first release from the new branch.
+4. After it succeeds, remove the old branch rule. Only one sprint branch may
+   deploy at a time.
 
 The permissions policy is scoped to the existing ECR repository, service stack,
 cluster, CD task families, and three existing execution/infrastructure role ARNs.
