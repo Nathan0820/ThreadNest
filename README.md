@@ -14,8 +14,9 @@ authorization, database migrations, automated checks, and deployment boundaries.
 - **Profile pictures:** select the camera on Account to preview, replace or remove
   a public photo. The app accepts JPG, PNG and WebP files up to 5 MB and saves
   only a center-cropped 256 × 256 JPEG thumbnail. Initials appear by default.
-- **Appearance:** choose Light, Dark or System from the desktop sidebar or the
-  sun or moon button in the mobile header. Each browser remembers its choice.
+- **Appearance:** the app follows the device’s light or dark setting until you
+  flip the Dark mode switch in the desktop sidebar or the sun or moon button in
+  the mobile header. Each browser then remembers that choice.
 - **Members-only feed:** sign in to read published posts from all accounts and open individual posts.
 - **Post management:** create, edit, delete, and publish your own posts.
 - **Private drafts:** save unfinished posts, publish them later, or move a published
