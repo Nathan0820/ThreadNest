@@ -1,0 +1,266 @@
+"""S2-01: the feed page contract (backend/docs/feed-pagination.md).
+
+Tests marked expectedFailure describe behaviour not built yet:
+MemberFeedPageTests for S2-02 (/posts) and OwnerPageTests for S2-03
+(/posts/mine). Remove each class's marks with its item; an unexpected pass
+fails the suite.
+"""
+
+from datetime import datetime, timedelta, timezone
+import unittest
+
+from app import models
+from tests.base import ApiTestCase
+
+BASE_TIME = datetime(2026, 12, 1, tzinfo=timezone.utc)
+PASSWORD = "long-test-password"
+
+
+class FeedFixture(ApiTestCase):
+    """Deterministic feed: 60 published posts and 25 drafts.
+
+    alice: 45 published, 23 drafts (the S2-03 case). bobby: 10 published,
+    2 drafts. Legacy posts without an author: 5 published. Every three consecutive posts
+    share one created_at, so ordering must fall back to the ID tie-breaker.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.headers = {}
+        self.user_ids = {}
+        for name in ("alice", "bobby"):
+            credentials = {"email": f"{name}@example.com", "password": PASSWORD}
+            response = self.client.post("/users", json={"username": name, **credentials})
+            self.assertEqual(response.status_code, 201, response.text)
+            self.user_ids[name] = response.json()["id"]
+            token = self.client.post("/login", json=credentials).json()["access_token"]
+            self.headers[name] = {"Authorization": f"Bearer {token}"}
+
+        plan = (
+            [("alice", True)] * 45 + [("alice", False)] * 23
+            + [("bobby", True)] * 10 + [("bobby", False)] * 2
+            + [(None, True)] * 5
+        )
+        # Interleave authors so ID order differs from author grouping.
+        plan = plan[0::3] + plan[1::3] + plan[2::3]
+        with self.session_factory() as session:
+            for index, (author, published) in enumerate(plan):
+                session.add(models.Post(
+                    title=f"Post {index}",
+                    content=f"Body {index}",
+                    published=published,
+                    author_id=self.user_ids[author] if author else None,
+                    # Older timestamps get higher IDs, so ID order alone can't reproduce feed order.
+                    # Sub-second steps catch a cursor that drops microseconds (Postgres now() keeps them).
+                    created_at=BASE_TIME - timedelta(microseconds=123_457 * (index // 3)),
+                ))
+            session.commit()
+            rows = session.query(models.Post).all()
+            order = sorted(rows, key=lambda post: (post.created_at, post.id), reverse=True)
+            self.published_ids = [post.id for post in order if post.published]
+            self.draft_ids = {
+                name: [p.id for p in order if not p.published and p.author_id == uid]
+                for name, uid in self.user_ids.items()
+            }
+            self.own_published_ids = {
+                name: [p.id for p in order if p.published and p.author_id == uid]
+                for name, uid in self.user_ids.items()
+            }
+            self.own_ids = {
+                name: [p.id for p in order if p.author_id == uid]
+                for name, uid in self.user_ids.items()
+            }
+
+    def page(self, path="/posts", user="bobby", **params):
+        return self.client.get(path, params={"paged": "true", **params}, headers=self.headers[user])
+
+    def check_limits_rejected(self, path):
+        for limit in ("0", "51", "-1", "ten"):
+            with self.subTest(limit=limit):
+                self.assertEqual(self.page(path, limit=limit).status_code, 422)
+
+    def check_cursors_rejected(self, path):
+        for cursor in ("", "garbage", "eyJ0IjoxfQ", "a" * 500):
+            with self.subTest(cursor=cursor):
+                self.assertEqual(self.page(path, cursor=cursor).status_code, 422)
+
+    def check_paged_required(self, path):
+        # A caller that drops paged=true must not silently get the whole array.
+        # A real cursor, so a 422 can't come from cursor parsing instead of the paged rule.
+        cursor = self.page(path, limit="1").json()["next_cursor"]
+        self.assertIsNotNone(cursor)
+        for params in ({"limit": "5"}, {"cursor": cursor}, {"paged": "false"}, {"paged": "1"}):
+            with self.subTest(params=params):
+                response = self.client.get(path, params=params, headers=self.headers["bobby"])
+                self.assertEqual(response.status_code, 422, response.text)
+
+    def walk(self, path="/posts", user="bobby", **params):
+        """Follow next_cursor to the end; return the page sizes and every item ID."""
+        sizes, ids, cursor = [], [], None
+        for _ in range(20):
+            query = dict(params, **({"cursor": cursor} if cursor else {}))
+            response = self.page(path, user, **query)
+            self.assertEqual(response.status_code, 200, response.text)
+            body = response.json()
+            self.assertLessEqual({"items", "next_cursor"}, set(body))
+            sizes.append(len(body["items"]))
+            ids += [item["id"] for item in body["items"]]
+            cursor = body["next_cursor"]
+            if cursor is None:
+                return sizes, ids
+        self.fail("next_cursor never ended")
+
+
+class FixtureTests(FeedFixture):
+    def test_fixture_has_ties_drafts_and_legacy_posts(self):
+        self.assertEqual(len(self.published_ids), 60)
+        self.assertEqual(len(self.own_published_ids["alice"]), 45)
+        self.assertEqual(len(self.draft_ids["alice"]), 23)
+        with self.session_factory() as session:
+            self.assertEqual(session.query(models.Post).filter(models.Post.author_id.is_(None)).count(), 5)
+            stamps = dict(session.query(models.Post.id, models.Post.created_at))
+        # Ties straddle both default page boundaries, so a cursor without the ID tie-breaker fails.
+        for boundary in (20, 40):
+            self.assertEqual(stamps[self.published_ids[boundary - 1]], stamps[self.published_ids[boundary]])
+        # An ID-only cursor must fail: newest-first by ID differs from feed order.
+        self.assertNotEqual(sorted(self.published_ids, reverse=True), self.published_ids)
+
+    def test_legacy_array_response_is_unchanged(self):
+        # Existing frontends keep working until every reader moves to pages.
+        response = self.client.get("/posts", headers=self.headers["bobby"])
+        self.assertEqual([post["id"] for post in response.json()], self.published_ids)
+
+
+class MemberFeedPageTests(FeedFixture):
+    @unittest.expectedFailure
+    def test_default_pages_are_20_in_feed_order(self):
+        sizes, ids = self.walk()
+        self.assertEqual(sizes, [20, 20, 20])
+        self.assertEqual(ids, self.published_ids)
+
+    @unittest.expectedFailure
+    def test_limit_is_honoured_up_to_50(self):
+        self.assertEqual(self.walk(limit=7)[0], [7] * 8 + [4])
+        self.assertEqual(self.walk(limit=50)[0], [50, 10])
+
+    @unittest.expectedFailure
+    def test_out_of_range_limits_are_rejected(self):
+        self.check_limits_rejected("/posts")
+
+    @unittest.expectedFailure
+    def test_invalid_cursors_are_rejected(self):
+        self.check_cursors_rejected("/posts")
+
+    @unittest.expectedFailure
+    def test_page_parameters_need_paged_true(self):
+        self.check_paged_required("/posts")
+
+    @unittest.expectedFailure
+    def test_every_post_appears_once_despite_an_insert_between_pages(self):
+        first = self.page().json()
+        created = self.client.post(
+            "/posts", json={"title": "New", "content": "Fresh", "published": True},
+            headers=self.headers["alice"],
+        )
+        self.assertEqual(created.status_code, 201, created.text)
+        _, rest = self.walk(cursor=first["next_cursor"])
+        ids = [item["id"] for item in first["items"]] + rest
+        self.assertEqual(ids, self.published_ids)
+        # The new post shows up after a refresh, on the first page.
+        self.assertEqual(self.page().json()["items"][0]["id"], created.json()["data"]["id"])
+
+    @unittest.expectedFailure
+    def test_member_pages_never_include_drafts(self):
+        _, ids = self.walk(user="alice")
+        drafts = set(self.draft_ids["alice"]) | set(self.draft_ids["bobby"])
+        self.assertFalse(drafts & set(ids))
+        self.assertEqual(len(ids), 60)
+
+    def test_guests_cannot_page(self):
+        response = self.client.get("/posts", params={"paged": "true"})
+        self.assertEqual(response.status_code, 401)
+
+
+class OwnerPageTests(FeedFixture):
+    # Validation on /posts/mine lands with S2-03, separately from the member feed.
+    @unittest.expectedFailure
+    def test_owner_out_of_range_limits_are_rejected(self):
+        self.check_limits_rejected("/posts/mine")
+
+    @unittest.expectedFailure
+    def test_owner_invalid_cursors_are_rejected(self):
+        self.check_cursors_rejected("/posts/mine")
+
+    @unittest.expectedFailure
+    def test_owner_page_parameters_need_paged_true(self):
+        self.check_paged_required("/posts/mine")
+
+    @unittest.expectedFailure
+    def test_owner_draft_pages_list_all_their_drafts(self):
+        sizes, ids = self.walk("/posts/mine", user="alice", published="false")
+        self.assertEqual(sizes, [20, 3])
+        self.assertEqual(ids, self.draft_ids["alice"])
+
+    @unittest.expectedFailure
+    def test_owner_pages_without_a_filter_mix_drafts_and_published(self):
+        # The account page lists everything the owner wrote, with no published filter.
+        sizes, ids = self.walk("/posts/mine", user="alice")
+        self.assertEqual(sizes, [20, 20, 20, 8])
+        self.assertEqual(ids, self.own_ids["alice"])
+
+    @unittest.expectedFailure
+    def test_owner_published_pages_are_20_20_5(self):
+        sizes, ids = self.walk("/posts/mine", user="alice", published="true")
+        self.assertEqual(sizes, [20, 20, 5])
+        self.assertEqual(ids, self.own_published_ids["alice"])
+
+    @unittest.expectedFailure
+    def test_owner_pages_report_both_totals_for_every_filter(self):
+        for published in ("true", "false", None):
+            params = {} if published is None else {"published": published}
+            with self.subTest(published=published):
+                body = self.page("/posts/mine", user="alice", **params).json()
+                self.assertEqual((body["published_total"], body["draft_total"]), (45, 23))
+        bobby = self.page("/posts/mine", user="bobby").json()
+        self.assertEqual((bobby["published_total"], bobby["draft_total"]), (10, 2))
+
+    @unittest.expectedFailure
+    def test_a_reused_cursor_never_reveals_another_members_drafts(self):
+        alice_first = self.page("/posts/mine", user="alice", published="false").json()
+        stolen = self.page("/posts/mine", user="bobby", published="false", cursor=alice_first["next_cursor"])
+        self.assertEqual(stolen.status_code, 200, stolen.text)
+        ids = {item["id"] for item in stolen.json()["items"]}
+        self.assertFalse(ids & set(self.draft_ids["alice"]))
+        body = stolen.json()
+        self.assertEqual((body["published_total"], body["draft_total"]), (10, 2))
+    @unittest.expectedFailure
+    def test_a_drafts_cursor_reused_on_the_member_feed_shows_no_drafts(self):
+        alice_first = self.page("/posts/mine", user="alice", published="false").json()
+        _, ids = self.walk(user="bobby", cursor=alice_first["next_cursor"])
+        drafts = set(self.draft_ids["alice"]) | set(self.draft_ids["bobby"])
+        self.assertFalse(drafts & set(ids))
+
+
+class FeedBaselineTests(FeedFixture):
+    """Today's unbounded feed: every read sends all 60 posts (recorded in the doc)."""
+
+    def test_current_feed_sends_everything_in_three_statements(self):
+        from sqlalchemy import event
+
+        statements = []
+        listener = lambda *args: statements.append(args[2])  # noqa: E731
+        response = None
+        event.listen(self.engine, "before_cursor_execute", listener)
+        try:
+            response = self.client.get("/posts", headers=self.headers["bobby"])
+        finally:
+            event.remove(self.engine, "before_cursor_execute", listener)
+        posts = [s for s in statements if "FROM posts" in s]
+        self.assertEqual(len(response.json()), 60)
+        # One query for posts plus one batched author load (no N+1), after auth's user lookup.
+        self.assertEqual(len(posts), 1)
+        self.assertEqual(len(statements), 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
