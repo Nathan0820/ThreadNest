@@ -13,6 +13,13 @@ cd = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cd)
 
 
+setup_spec = importlib.util.spec_from_file_location(
+    "configure_cd", ROOT / "scripts" / "configure_cd.py"
+)
+setup = importlib.util.module_from_spec(setup_spec)
+setup_spec.loader.exec_module(setup)
+
+
 class ReleaseSafetyTests(unittest.TestCase):
     def setUp(self):
         self.revision = "a" * 40
@@ -192,6 +199,49 @@ class ReleaseSafetyTests(unittest.TestCase):
             ],
         )
 
+    def test_rollout_waits_for_ecs_after_stack_completion(self):
+        self.release.sleep = Mock()
+        describe = self.release.ecs.describe_services
+
+        def snapshot(state, running):
+            return {
+                "services": [
+                    {
+                        "deployments": [
+                            {
+                                "status": "PRIMARY",
+                                "taskDefinition": "new-api",
+                                "rolloutState": state,
+                                "runningCount": running,
+                            }
+                        ]
+                    }
+                ]
+            }
+
+        describe.side_effect = [
+            snapshot("IN_PROGRESS", 1),
+            snapshot("COMPLETED", 0),
+            snapshot("COMPLETED", 1),
+        ]
+        self.release.wait_for_rollout("cluster", "service", "new-api")
+        self.assertEqual(describe.call_count, 3)
+        self.assertEqual(self.release.sleep.call_count, 2)
+
+        describe.side_effect = None
+        describe.return_value = snapshot("IN_PROGRESS", 1)
+        describe.reset_mock()
+        with self.assertRaisesRegex(RuntimeError, "IN_PROGRESS"):
+            self.release.wait_for_rollout("cluster", "service", "new-api")
+        self.assertEqual(describe.call_count, 13)
+
+        for response in (snapshot("FAILED", 1), {"failures": [{"reason": "MISSING"}]}):
+            describe.return_value = response
+            self.release.sleep.reset_mock()
+            with self.assertRaises(RuntimeError):
+                self.release.wait_for_rollout("cluster", "service", "new-api")
+            self.release.sleep.assert_not_called()
+
     def test_service_rollback_cannot_pass_as_a_new_release(self):
         updated = {
             **self.service,
@@ -224,3 +274,39 @@ class ReleaseSafetyTests(unittest.TestCase):
         }
         with self.assertRaisesRegex(RuntimeError, "expected completed release"):
             self.release.update_service(self.service, "new-api")
+
+    def test_policy_preflight_requires_cloudformation_read_and_update_actions(self):
+        schema = {
+            "handlers": {
+                "read": {"permissions": ["ecs:DescribeServiceRevisions"]},
+                "update": {"permissions": ["ecs:ListServiceDeployments"]},
+            }
+        }
+        policy = {
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Action": [
+                        "ecs:ListServiceDeployments",
+                        "ecs:DescribeServiceRevisions",
+                    ],
+                }
+            ]
+        }
+        setup.require_provider_actions(policy, schema)
+        policy["Statement"][0]["Action"].remove("ecs:ListServiceDeployments")
+        with self.assertRaisesRegex(ValueError, "ecs:ListServiceDeployments"):
+            setup.require_provider_actions(policy, schema)
+
+    def test_policy_preflight_does_not_count_denied_provider_actions(self):
+        schema = {
+            "handlers": {
+                "read": {"permissions": []},
+                "update": {"permissions": ["ecs:ListServiceDeployments"]},
+            }
+        }
+        policy = {
+            "Statement": [{"Effect": "Deny", "Action": "ecs:ListServiceDeployments"}]
+        }
+        with self.assertRaisesRegex(ValueError, "ecs:ListServiceDeployments"):
+            setup.require_provider_actions(policy, schema)

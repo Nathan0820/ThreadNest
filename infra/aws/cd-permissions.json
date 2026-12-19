@@ -188,6 +188,20 @@
       "Effect": "Allow",
       "Action": "amplifygen3:CreateSourceUpload",
       "Resource": "*"
+    },
+    {
+      "Sid": "ReadExpressRollout",
+      "Effect": "Allow",
+      "Action": [
+        "ecs:ListServiceDeployments",
+        "ecs:DescribeServiceDeployments",
+        "ecs:DescribeServiceRevisions"
+      ],
+      "Resource": [
+        "${ServiceArn}",
+        "${ServiceDeploymentArn}",
+        "${ServiceRevisionArn}"
+      ]
     }
   ]
 }

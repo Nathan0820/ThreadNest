@@ -244,25 +244,39 @@ class Release:
         outputs = self.outputs(updated)
         service_arn = outputs["ServiceArn"]
         cluster_arn = service_arn.rsplit("/", 1)[0].replace(":service/", ":cluster/")
-        observed = self.ecs.describe_services(
-            cluster=cluster_arn, services=[service_arn]
-        )
-        services = observed.get("services", [])
-        if observed.get("failures") or len(services) != 1:
-            raise RuntimeError("Could not verify the deployed ECS service")
-        primary = [
-            item
-            for item in services[0].get("deployments", [])
-            if item.get("status") == "PRIMARY"
-        ]
-        if (
-            len(primary) != 1
-            or primary[0].get("taskDefinition") != api_arn
-            or primary[0].get("rolloutState") != "COMPLETED"
-            or primary[0].get("runningCount", 0) < 1
-        ):
-            raise RuntimeError("ECS is not running the expected completed release")
+        self.wait_for_rollout(cluster_arn, service_arn, api_arn)
         return outputs["Endpoint"]
+
+    def wait_for_rollout(self, cluster_arn, service_arn, api_arn):
+        # Express can finish the stack update before DescribeServices catches up.
+        for attempt in range(13):
+            if attempt:
+                self.sleep(10)
+            observed = self.ecs.describe_services(
+                cluster=cluster_arn, services=[service_arn]
+            )
+            services = observed.get("services", [])
+            if observed.get("failures") or len(services) != 1:
+                raise RuntimeError("Could not verify the deployed ECS service")
+            primary = [
+                item
+                for item in services[0].get("deployments", [])
+                if item.get("status") == "PRIMARY"
+            ]
+            if len(primary) != 1:
+                detail = f"primary deployments={len(primary)}"
+                continue
+            task = primary[0].get("taskDefinition")
+            state = primary[0].get("rolloutState")
+            running = primary[0].get("runningCount", 0)
+            detail = f"task={task}, rolloutState={state}, runningCount={running}"
+            if task == api_arn and state == "COMPLETED" and running > 0:
+                return
+            if task == api_arn and state == "FAILED":
+                break
+        raise RuntimeError(
+            f"ECS is not running the expected completed release {api_arn}: {detail}"
+        )
 
     def deploy(self, prepared, image_uri, revision):
         foundation, tasks, service = prepared
