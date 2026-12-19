@@ -289,12 +289,9 @@ threadnest/
 └── compose.yaml          # Local database, migration, and API services
 ```
 
-## Next development areas
+## Product planning
 
-- Check a controlled private draft across the next hosted deployment.
-- Feed pagination and stronger API-level post validation.
-- Rate limiting, account verification/recovery, and session renewal/revocation.
-- Replies, likes, following, and user profiles.
-- Redis when a defined caching or rate-limiting use case needs it.
-
-These are planned areas, not capabilities of the current release.
+The [draft PRD](docs/product/PRD.md) proposes a small-group pilot centered on
+public conversations and private drafts. The [sprint plan](docs/product/sprints.md)
+covers Sprint 1 closeout, the Sprint 2 feed backlog, and later milestones for
+likes, comments, followers, the Following feed, activity, moderation, recovery and pilot feedback.
