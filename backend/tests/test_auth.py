@@ -8,7 +8,7 @@ import jwt
 
 from app import models
 from app.main import app
-from app.security import verify_password
+from app.security import account_binding, verify_password
 from tests.base import ApiTestCase, TEST_SIGNING_KEY
 
 
@@ -32,7 +32,10 @@ class AuthenticationTests(ApiTestCase):
 
     def signed_token(self, **changes):
         now = datetime.now(timezone.utc)
+        with self.session_factory() as session:
+            binding = account_binding(session.get(models.User, self.user["id"]).password_hash)
         claims = {
+            "account": binding,
             "sub": str(self.user["id"]), "iat": now,
             "exp": now + timedelta(minutes=30),
             "iss": "social-api", "aud": "social-api", "token_type": "access",
@@ -65,7 +68,7 @@ class AuthenticationTests(ApiTestCase):
         self.assertEqual(me.json(), self.user)
         for secret in (self.credentials["password"], TEST_SIGNING_KEY, "password_hash"):
             self.assertNotIn(secret, response.text + me.text)
-        self.assertEqual(set(claims), {"sub", "iat", "exp", "iss", "aud", "token_type"})
+        self.assertEqual(set(claims), {"sub", "iat", "exp", "iss", "aud", "token_type", "account"})
 
     def test_wrong_password_and_unknown_account_have_identical_responses(self):
         wrong = self.login(password="incorrect-password")
@@ -124,7 +127,7 @@ class AuthenticationTests(ApiTestCase):
         claims = jwt.decode(
             self.signed_token(), TEST_SIGNING_KEY, algorithms=["HS256"], audience="social-api"
         )
-        for missing in ("sub", "iat", "exp", "iss", "aud", "token_type"):
+        for missing in ("sub", "iat", "exp", "iss", "aud", "token_type", "account"):
             with self.subTest(missing=missing):
                 token = jwt.encode(
                     {key: value for key, value in claims.items() if key != missing},

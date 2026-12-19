@@ -1,9 +1,8 @@
 # Continuous deployment
 
 Threadnest releases the existing AWS demo backend after a successful push to
-`sprint/1`, including a feature PR merge. This workflow becomes active when its
-changes are merged into that branch. It does not require the workflow to be on
-`main`. A frontend deployment job follows a successful backend release; see the
+`sprint/1`, including a feature PR merge. A frontend deployment job follows a
+successful backend release. See the
 [Tokyo frontend hosting guide](frontend-deployment.md).
 
 ## Release flow

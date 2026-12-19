@@ -1,3 +1,5 @@
+from hmac import compare_digest
+
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import InvalidTokenError
@@ -5,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from . import models
 from .database import get_db
-from .security import decode_access_token
+from .security import account_binding, decode_access_token
 
 
 bearer = HTTPBearer(auto_error=False)
@@ -29,11 +31,11 @@ def get_optional_user(
             raise unauthorized()
         return None
     try:
-        user_id = decode_access_token(credentials.credentials)
+        user_id, binding = decode_access_token(credentials.credentials)
     except InvalidTokenError:
         raise unauthorized() from None
     user = db.get(models.User, user_id)
-    if user is None:
+    if user is None or not compare_digest(binding, account_binding(user.password_hash)):
         raise unauthorized()
     return user
 

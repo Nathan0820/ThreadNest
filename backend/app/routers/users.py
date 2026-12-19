@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from .. import models, schemas
 from ..database import get_db
 from ..dependencies import get_current_user
-from ..security import hash_password
+from ..security import hash_password, verify_password
 
 
 router = APIRouter(prefix="/users", tags=["Access Control"])
@@ -20,6 +20,26 @@ router = APIRouter(prefix="/users", tags=["Access Control"])
 )
 def get_me(current_user: models.User = Depends(get_current_user)):
     return current_user
+
+
+@router.post("/me/delete", status_code=status.HTTP_204_NO_CONTENT)
+def delete_account(
+    confirmation: schemas.DeleteAccount,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    # A different account may have signed in from another browser tab.
+    if confirmation.username != current_user.username:
+        raise HTTPException(status_code=409, detail="Account changed")
+    if not verify_password(confirmation.password.get_secret_value(), current_user.password_hash):
+        raise HTTPException(status_code=403, detail="Incorrect password")
+    # Serialize with concurrent writes before removing children and their owner.
+    user = db.query(models.User).filter_by(id=current_user.id).with_for_update().first()
+    if user is None:
+        raise HTTPException(status_code=401, detail="Account no longer exists")
+    db.query(models.Post).filter_by(author_id=user.id).delete(synchronize_session=False)
+    db.delete(user)
+    db.commit()
 
 
 @router.post(

@@ -54,14 +54,14 @@ production reverse proxy, set `APP_ORIGIN` to the exact public HTTPS frontend
 origin and set `API_BASE_URL` to the backend origin. Serve the production frontend
 over HTTPS so its Secure session cookie works.
 
-Sign-out clears the browser cookie. An already copied backend JWT remains valid
-until its expiry (up to 30 minutes); server-side revocation is future work.
+Sign-out clears the browser cookie. A copied token can still work until its
+30-minute expiry or account deletion. The Account page asks for the current
+password before deleting all owned posts, drafts and the account. The gateway
+checks the request origin and clears the session on successful deletion.
 
 The frontend uses `GET /posts/mine?published=true|false` and public
-`author_username` fields from FastAPI. Deploy those backend changes before pointing
-the full frontend at AWS. The currently deployed API is unaffected by local
-frontend development. Hosting is configured in Tokyo Amplify Gen 3; the first
-website deployment runs after the CD changes are merged into `sprint/1`. See the
+`author_username` fields from FastAPI. Pushes to `sprint/1` release the backend
+before the Amplify preview in Tokyo. See the
 [hosting and deployment guide](../infra/aws/frontend-deployment.md).
 
 ## Hosting build

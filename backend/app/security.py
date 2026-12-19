@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import hmac
 import os
 
 import jwt
@@ -33,11 +34,17 @@ def get_jwt_secret() -> str:
     return secret
 
 
-def create_access_token(user_id: int) -> str:
+def account_binding(password_hash: str) -> str:
+    # The salted hash changes even when a deleted ID and password are reused.
+    return hmac.digest(get_jwt_secret().encode(), b"account:" + password_hash.encode(), "sha256").hex()
+
+
+def create_access_token(user_id: int, password_hash: str) -> str:
     now = datetime.now(timezone.utc)
     return jwt.encode(
         {
             "sub": str(user_id),
+            "account": account_binding(password_hash),
             "iat": now,
             "exp": now + timedelta(seconds=ACCESS_TOKEN_EXPIRE_SECONDS),
             "iss": JWT_ISSUER,
@@ -49,7 +56,7 @@ def create_access_token(user_id: int) -> str:
     )
 
 
-def decode_access_token(token: str) -> int:
+def decode_access_token(token: str) -> tuple[int, str]:
     secret = get_jwt_secret()
     try:
         claims = jwt.decode(
@@ -72,6 +79,9 @@ def decode_access_token(token: str) -> int:
         user_id = int(subject)
         if not 1 <= user_id <= 2147483647 or str(user_id) != subject:
             raise jwt.InvalidTokenError("Invalid subject")
-        return user_id
+        binding = claims.get("account")
+        if not isinstance(binding, str) or not binding.isascii():
+            raise jwt.InvalidTokenError("Invalid account binding")
+        return user_id, binding
     except (TypeError, ValueError, OverflowError) as exc:
         raise jwt.InvalidTokenError("Invalid access token") from exc

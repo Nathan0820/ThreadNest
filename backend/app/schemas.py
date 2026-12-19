@@ -62,6 +62,12 @@ class UserResponse(BaseModel):
     created_at: datetime
 
 
+class DeleteAccount(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    username: str = Field(min_length=3, max_length=30)
+    password: SecretStr = Field(min_length=1, max_length=128)
+
+
 class UserLogin(BaseModel):
     email: EmailStr = Field(max_length=254)
     password: SecretStr = Field(min_length=1, max_length=128)

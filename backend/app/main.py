@@ -33,7 +33,7 @@ app.include_router(posts.router)
 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
-    if request.url.path.rstrip("/") in {"/users", "/login"}:
+    if request.url.path.rstrip("/") in {"/users", "/login", "/users/me/delete"}:
         # FastAPI normally echoes invalid inputs, which can include passwords.
         errors = [
             {key: error[key] for key in ("type", "loc", "msg") if key in error}
