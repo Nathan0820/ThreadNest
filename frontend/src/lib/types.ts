@@ -17,3 +17,8 @@ export type Post = {
 };
 export type Session = { user: User | null; unavailable: boolean };
 export type FeedScope = "home" | "mine" | "drafts";
+export type PostPage = { items: Post[]; next_cursor: string | null };
+export type OwnerPostPage = PostPage & {
+  published_total: number;
+  draft_total: number;
+};

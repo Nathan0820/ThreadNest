@@ -198,12 +198,13 @@ test("wrong credentials, protected navigation and invalid sessions are handled s
 
 test("feed network failures have a working retry", async ({ page }) => {
   await register(page, credentials("retry"));
-  await page.route("**/api/posts", (route) => route.abort());
+  const feed = (url: URL) => url.pathname === "/api/posts";
+  await page.route(feed, (route) => route.abort());
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: "A little interruption." }),
   ).toBeVisible();
-  await page.unroute("**/api/posts");
+  await page.unroute(feed);
   await page.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "A little interruption." }),
@@ -211,6 +212,89 @@ test("feed network failures have a working retry", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Refresh posts" }),
   ).toBeEnabled();
+});
+
+test("long lists load more, survive back navigation and stay private across accounts", async ({
+  page,
+  browser,
+}) => {
+  const otherContext = await browser.newContext();
+  const other = await register(
+    await otherContext.newPage(),
+    credentials("other"),
+  );
+  await otherContext.close();
+  await register(page, credentials("pager"));
+  for (let index = 1; index <= 21; index++) {
+    const created = await page.request.post("/api/posts", {
+      headers: { Origin: origin },
+      data: {
+        title: `Paged post ${index}`,
+        content: "One of many.",
+        published: true,
+      },
+    });
+    expect(created.status()).toBe(201);
+  }
+  const secret = await page.request.post("/api/posts", {
+    headers: { Origin: origin },
+    data: {
+      title: "Pager secret draft",
+      content: "Only mine.",
+      published: false,
+    },
+  });
+  expect(secret.status()).toBe(201);
+
+  await page
+    .getByRole("link", { name: "Your posts", exact: true })
+    .first()
+    .click();
+  const cards = page.locator("article.post-card");
+  await expect(cards).toHaveCount(20);
+  await expect(page.getByText("You’re all caught up")).toHaveCount(0);
+  await page.getByRole("button", { name: "Load more", exact: true }).click();
+  await expect(cards).toHaveCount(21);
+  await expect(page.getByText("You’re all caught up")).toBeVisible();
+
+  await page.getByRole("link", { name: "Paged post 1", exact: true }).click();
+  await expect(page).toHaveURL(/\/post\/\d+$/);
+  await page.goBack();
+  await expect(cards).toHaveCount(21);
+
+  await page
+    .locator(".personal-tabs")
+    .getByRole("link", { name: /^Drafts/ })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Pager secret draft", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page).toHaveURL(origin + "/");
+  await page
+    .getByRole("link", { name: "Sign in", exact: true })
+    .first()
+    .click();
+  await page.getByLabel("Email", { exact: true }).fill(other.email);
+  await page.getByLabel("Password", { exact: true }).fill(other.password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Home", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("link", { name: "Your posts", exact: true })
+    .first()
+    .click();
+  await page
+    .locator(".personal-tabs")
+    .getByRole("link", { name: /^Drafts/ })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Room for a work in progress." }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Pager secret draft", exact: true }),
+  ).toHaveCount(0);
 });
 
 test("mobile navigation, unsaved changes and responsive content work", async ({

@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
+import useSWRInfinite from "swr/infinite";
 import {
   ArrowDown,
   ArrowLeft,
@@ -18,7 +19,8 @@ import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ClientError, clientRequest, errorMessage } from "@/lib/client-api";
-import type { FeedScope, Post } from "@/lib/types";
+import { feedKey } from "@/lib/feeds";
+import type { FeedScope, Post, PostPage } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export function FeedSkeleton() {
@@ -93,16 +95,15 @@ export function FeedView({ scope }: { scope: FeedScope }) {
   const { user, compose, unavailable } = useApp();
   const info = copy[scope];
   const router = useRouter();
-  const key = !user
-    ? null
-    : scope === "home"
-      ? "/api/posts"
-      : `/api/posts/mine?published=${scope === "mine"}`;
-  const { data, error, isLoading, isValidating, mutate } = useSWR<Post[]>(
-    key,
-    clientRequest,
-    { shouldRetryOnError: false },
-  );
+  const { data, error, isLoading, isValidating, mutate, size, setSize } =
+    useSWRInfinite<PostPage>(
+      user ? feedKey[scope] : () => null,
+      clientRequest,
+      { shouldRetryOnError: false },
+    );
+  const posts = data?.flatMap((page) => page.items) ?? [];
+  const hasMore = !!data?.at(-1)?.next_cursor;
+  const loadingMore = !!data && size > data.length && !error;
   return (
     <>
       <header className="feed-header">
@@ -169,20 +170,40 @@ export function FeedView({ scope }: { scope: FeedScope }) {
           }
           retry={() => router.refresh()}
         />
-      ) : isLoading || !key ? (
+      ) : isLoading || !user ? (
         <FeedSkeleton />
-      ) : error ? (
+      ) : error && !data ? (
         <ErrorState error={error} retry={() => mutate()} />
-      ) : data?.length ? (
+      ) : posts.length ? (
         <div aria-busy={isValidating}>
-          {data.map((post) => (
+          {posts.map((post) => (
             <PostCard key={post.id} post={post} />
           ))}
-          <div className="feed-end">
-            <span />
-            You’re all caught up
-            <span />
-          </div>
+          {error ? (
+            <div className="feed-more" role="alert">
+              <p>{errorMessage(error)}</p>
+              <Button variant="outline" onClick={() => mutate()}>
+                <RefreshCw size={15} />
+                Try again
+              </Button>
+            </div>
+          ) : hasMore ? (
+            <div className="feed-more">
+              <Button
+                variant="outline"
+                onClick={() => setSize(size + 1)}
+                disabled={loadingMore}
+              >
+                {loadingMore ? "Loading…" : "Load more"}
+              </Button>
+            </div>
+          ) : (
+            <div className="feed-end">
+              <span />
+              You’re all caught up
+              <span />
+            </div>
+          )}
         </div>
       ) : (
         <div className="empty-state">
