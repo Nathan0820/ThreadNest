@@ -19,6 +19,7 @@ import { clearCache } from "@/lib/feeds";
 import { Appearance } from "@/components/appearance";
 import { Landing } from "@/components/landing";
 import { Brand } from "@/components/brand";
+import { Landscape } from "@/components/landscape";
 import { UserAvatar } from "@/components/user-avatar";
 import { ComposerDialog } from "@/components/composer-dialog";
 import { Button } from "@/components/ui/button";
@@ -222,10 +223,13 @@ export function AppShell({
               {session.user ? (
                 <>
                   <div className="sidebar-note">
+                    <div className="sidebar-vista" aria-hidden="true">
+                      <Landscape />
+                    </div>
                     <h2>
                       Good to have
                       <br />
-                      you here.
+                      <em>you here.</em>
                     </h2>
                     <p>
                       Share something on your mind.
@@ -252,10 +256,13 @@ export function AppShell({
                 </>
               ) : (
                 <div className="sidebar-note">
+                  <div className="sidebar-vista" aria-hidden="true">
+                    <Landscape />
+                  </div>
                   <h2>
                     Your next thought
                     <br />
-                    belongs here.
+                    <em>belongs here.</em>
                   </h2>
                   <p>
                     A fresh perspective. A passing thought. A conversation worth
