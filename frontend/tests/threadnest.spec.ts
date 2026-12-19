@@ -319,6 +319,67 @@ test("long lists load more, survive back navigation and stay private across acco
   ).toHaveCount(0);
 });
 
+test("browser and API agree on emoji limits, and rejected edits keep the original", async ({
+  page,
+}) => {
+  await register(page, credentials("emoji"));
+  const title = "😀".repeat(120);
+  // The gateway and the API count an emoji once.
+  for (const [body, status] of [
+    [{ title, content: "Fits.", published: true }, 201],
+    [{ title: title + "😀", content: "Too long.", published: true }, 422],
+    [{ title: "\u00a0\u3000", content: "Blank title.", published: true }, 422],
+  ] as const) {
+    const response = await page.request.post("/api/posts", {
+      headers: { Origin: origin },
+      data: body,
+    });
+    expect(response.status()).toBe(status);
+  }
+
+  let composer = await openComposer(page);
+  await expect(composer.getByText("Private until you post")).toBeVisible();
+  await expect(
+    composer.getByText("Only members can read published posts"),
+  ).toBeVisible();
+  await composer.getByLabel("Title", { exact: true }).fill("Long thought");
+  const thought = composer.getByLabel("Your thought", { exact: true });
+  await thought.fill("🧵".repeat(2001));
+  await expect(composer.getByText("2,001 / 2,000")).toBeVisible();
+  await composer.getByRole("button", { name: "Post", exact: true }).click();
+  await expect(composer.getByRole("alert")).toHaveText(
+    "Keep your thought to 2,000 characters or fewer.",
+  );
+  await expect(thought).toHaveValue("🧵".repeat(2001));
+  await thought.fill("🧵".repeat(2000));
+  await composer.getByRole("button", { name: "Post", exact: true }).click();
+  await expect(composer).not.toBeVisible();
+
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Options for Long thought", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Edit post" }).click();
+  composer = page.getByRole("dialog", { name: "Edit post", exact: true });
+  await expect(composer.getByText("Members only")).toBeVisible();
+  await composer.getByLabel("Title", { exact: true }).fill(title + "😀");
+  await composer
+    .getByRole("button", { name: "Save changes", exact: true })
+    .click();
+  await expect(composer.getByRole("alert")).toHaveText(
+    "Keep the title to 120 characters or fewer.",
+  );
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Discard changes" })
+    .click();
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Long thought", exact: true }),
+  ).toBeVisible();
+});
+
 test("mobile navigation, unsaved changes and responsive content work", async ({
   page,
 }, testInfo) => {
