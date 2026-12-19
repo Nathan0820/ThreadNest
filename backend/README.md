@@ -235,7 +235,8 @@ Authorize with your login token in `/docs`, then call `POST /posts` with:
 
 Titles allow 1–120 characters and content 1–2,000 characters. The API trims
 surrounding whitespace first, so blank or oversized posts return 422 even when
-they bypass the web app.
+they bypass the web app. Characters are Unicode code points, so an emoji such as 😀 counts
+once. The web app's counter and checks count the same way.
 
 The server assigns `author_id` from the signed-in user. Do not send `author_id`
 or `owner_id`; unexpected fields return 422. You must be logged in to create,

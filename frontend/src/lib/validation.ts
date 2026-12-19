@@ -22,14 +22,20 @@ export const registrationSchema = loginSchema.extend({
       "Choose a password with more than spaces.",
     ),
 });
+// The counter counts code points, as zod's max() and the API (Python len) do, so an emoji counts once.
+export const characters = (value: string) => [...value].length;
 export const postSchema = z
   .object({
-    title: z.string().trim().min(1, "Give your post a title.").max(120),
+    title: z
+      .string()
+      .trim()
+      .min(1, "Give your post a title.")
+      .max(120, "Keep the title to 120 characters or fewer."),
     content: z
       .string()
       .trim()
       .min(1, "Add a thought before posting.")
-      .max(2000),
+      .max(2000, "Keep your thought to 2,000 characters or fewer."),
     published: z.boolean(),
   })
   .strict();

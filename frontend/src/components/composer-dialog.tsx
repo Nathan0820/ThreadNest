@@ -30,7 +30,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { ClientError, clientRequest, errorMessage } from "@/lib/client-api";
-import { postSchema } from "@/lib/validation";
+import { characters, postSchema } from "@/lib/validation";
 import type { Post } from "@/lib/types";
 
 export function ComposerDialog({
@@ -150,10 +150,12 @@ export function ComposerDialog({
                 autoFocus
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
-                maxLength={120}
                 placeholder="Give your thought a title"
                 disabled={!!saving}
               />
+              <span className="character-count">
+                {characters(title.trim())} / 120
+              </span>
             </div>
             <div className="field-group">
               <Label htmlFor="post-content">Your thought</Label>
@@ -161,13 +163,12 @@ export function ComposerDialog({
                 id="post-content"
                 value={content}
                 onChange={(event) => setContent(event.target.value)}
-                maxLength={2000}
                 placeholder="What’s on your mind?"
                 rows={7}
                 disabled={!!saving}
               />
               <span className="character-count">
-                {content.length.toLocaleString()} / 2,000
+                {characters(content.trim()).toLocaleString()} / 2,000
               </span>
             </div>
             {error && (
