@@ -162,6 +162,10 @@ Usernames allow 3–30 ASCII letters, digits, or underscores. Passwords allow
 
 Hashing uses `pwdlib` with Argon2, following the
 [FastAPI password-hashing guide](https://fastapi.tiangolo.com/tutorial/security/oauth2-jwt/#install-pwdlib).
+Each hash or check uses 64 MiB, so the API runs at most two at once. Others wait
+up to 5 seconds, then get HTTP 503, and they release their database connection
+before waiting. This keeps a burst of logins from exhausting the 512 MB ECS task,
+the connection pool or the worker threads.
 
 ## Log in and access your account
 
@@ -228,6 +232,10 @@ Authorize with your login token in `/docs`, then call `POST /posts` with:
   "published": true
 }
 ```
+
+Titles allow 1–120 characters and content 1–2,000 characters. The API trims
+surrounding whitespace first, so blank or oversized posts return 422 even when
+they bypass the web app.
 
 The server assigns `author_id` from the signed-in user. Do not send `author_id`
 or `owner_id`; unexpected fields return 422. You must be logged in to create,

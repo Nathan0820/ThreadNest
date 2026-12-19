@@ -1,12 +1,28 @@
 from datetime import datetime, timedelta, timezone
 import hmac
 import os
+import threading
 
 import jwt
+from fastapi import HTTPException
 from pwdlib import PasswordHash
 
 
 _password_hash = PasswordHash.recommended()
+# Each Argon2 call uses 64 MiB; cap concurrent calls so login bursts can't exhaust the 512 MB task.
+# shortcut: queues instead of rejecting, so a login flood still slows sign-in; replace with per-IP rate limiting (PRD P6)
+_hash_slots = threading.BoundedSemaphore(2)
+# Give up well before the gateway's 10 s timeout so waiting requests can't pile up and hold threads.
+HASH_WAIT_SECONDS = 5
+
+
+def _argon2(operation, *args):
+    if not _hash_slots.acquire(timeout=HASH_WAIT_SECONDS):
+        raise HTTPException(503, "Too many sign-in attempts right now. Please try again.")
+    try:
+        return operation(*args)
+    finally:
+        _hash_slots.release()
 ACCESS_TOKEN_EXPIRE_SECONDS = 30 * 60
 JWT_ALGORITHM = "HS256"
 JWT_ISSUER = "social-api"
@@ -14,11 +30,11 @@ JWT_AUDIENCE = "social-api"
 
 
 def hash_password(password: str) -> str:
-    return _password_hash.hash(password)
+    return _argon2(_password_hash.hash, password)
 
 
 def verify_password(password: str, hashed_password: str) -> bool:
-    return _password_hash.verify(password, hashed_password)
+    return _argon2(_password_hash.verify, password, hashed_password)
 
 
 # Unknown accounts still perform Argon2 verification before login is rejected.

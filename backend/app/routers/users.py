@@ -31,11 +31,15 @@ def delete_account(
     # A different account may have signed in from another browser tab.
     if confirmation.username != current_user.username:
         raise HTTPException(status_code=409, detail="Account changed")
-    if not verify_password(confirmation.password.get_secret_value(), current_user.password_hash):
+    user_id, password_hash = current_user.id, current_user.password_hash
+    # Return the pooled connection before a possibly queued Argon2 check.
+    db.rollback()
+    if not verify_password(confirmation.password.get_secret_value(), password_hash):
         raise HTTPException(status_code=403, detail="Incorrect password")
     # Serialize with concurrent writes before removing children and their owner.
-    user = db.query(models.User).filter_by(id=current_user.id).with_for_update().first()
-    if user is None:
+    user = db.query(models.User).filter_by(id=user_id).with_for_update().first()
+    # A changed hash means the account was replaced while the password was checked.
+    if user is None or user.password_hash != password_hash:
         raise HTTPException(status_code=401, detail="Account no longer exists")
     db.query(models.Post).filter_by(author_id=user.id).delete(synchronize_session=False)
     db.delete(user)
