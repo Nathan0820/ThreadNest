@@ -79,7 +79,8 @@
   margin: 0;
   color: inherit;
 }
-.vista .appearance span {
+.vista .appearance span,
+.vista .appearance-switch {
   display: none;
 }
 .welcome a,

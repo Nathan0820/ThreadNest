@@ -528,29 +528,32 @@ test("account removal requires confirmation and clears the session", async ({
   expect(login.status()).toBe(401);
 });
 
-test("appearance follows system or remembers an explicit theme on mobile and desktop", async ({
+test("appearance follows the system until the dark mode switch is flipped", async ({
   page,
 }, testInfo) => {
-  await page.emulateMedia({ colorScheme: "light" });
+  await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/");
   const html = page.locator("html");
-  const pick = async (name: string) => {
-    await page.getByRole("button", { name: "Appearance" }).click();
-    await page.getByRole("menuitemradio", { name, exact: true }).click();
-  };
-  await pick("Dark");
+  const toggle = page.getByRole("switch", { name: "Dark mode" });
+  // Untouched, it follows the device.
+  await expect(html).toHaveClass(/dark/);
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(html).toHaveClass(/light/);
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+
+  await toggle.click();
   await expect(html).toHaveClass(/dark/);
   await page.reload();
   await expect(html).toHaveClass(/dark/);
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
   await page.screenshot({ path: testInfo.outputPath("dark-desktop.png") });
+
+  // On mobile the switch is an icon button; an explicit choice beats the device.
   await page.setViewportSize({ width: 390, height: 844 });
-  await pick("Light");
+  await toggle.click();
   await expect(html).toHaveClass(/light/);
   await page.emulateMedia({ colorScheme: "dark" });
-  await expect(html).toHaveClass(/light/);
-  await pick("System");
-  await expect(html).toHaveClass(/dark/);
-  await page.emulateMedia({ colorScheme: "light" });
   await expect(html).toHaveClass(/light/);
 });
 
@@ -711,8 +714,7 @@ test("guests can preview, tour and join without fetching posts", async ({
   await expect(
     page.getByText(/Anyone with a Threadnest account/),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Try a theme" }).click();
-  await page.getByRole("menuitemradio", { name: "Dark", exact: true }).click();
+  await page.getByRole("switch", { name: "Try a theme" }).click();
   await expect(page.locator("html")).toHaveClass(/dark/);
   expect(requests).toEqual([]);
   await page.reload();
