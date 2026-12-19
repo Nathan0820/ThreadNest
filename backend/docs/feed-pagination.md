@@ -33,7 +33,8 @@ member's complete counts, whichever `published` filter is used (S2-03).
 - **Order:** `created_at` descending, then `id` descending. The ID breaks ties
   between posts with the same timestamp.
 - **End of list:** `next_cursor` is `null`.
-- **Cursor:** an opaque position (the last item's `created_at` and `id`). It
+- **Cursor:** an opaque position (the last item's `created_at` at full
+  microsecond precision, and its `id`). It
   carries no user, filter or permission.
 - **Privacy:** ownership and visibility filters run before the cursor and the
   limit. A cursor reused by another account, or on another list, only moves
@@ -61,7 +62,8 @@ member's complete counts, whichever `published` filter is used (S2-03).
 - bobby: 10 published, 2 drafts
 - 5 legacy published posts with no author
 
-Every three posts share one `created_at`, and the authors are interleaved, so
+Every three posts share one `created_at`, and the groups are 0.123457 s apart
+(so a cursor that rounds to seconds or milliseconds skips posts), and the authors are interleaved, so
 ID order differs from author order. Timestamps fall as IDs rise, so ordering by
 ID alone gives the wrong feed, as it can on Postgres where a transaction's
 `now()` doesn't follow ID order. Ties fall across both default page
@@ -80,8 +82,8 @@ query count.
 | --- | --- |
 | SQL statements for `GET /posts` | 3: the auth user lookup, one posts query, one batched author load (no N+1) |
 | Posts per response | All published posts (60). It grows with every post. |
-| Response size, 60 short posts | 9,872 bytes |
-| Response size, 60 posts at the 120/2,000-character limits | 136,252 bytes (about 2.3 KB a post) |
+| Response size, 60 short posts | 10,271 bytes |
+| Response size, 60 posts at the 120/2,000-character limits | 136,651 bytes (about 2.3 KB a post) |
 
 With 20-item pages, a full page of maximum-length posts is about 45 KB, no
 matter how many posts exist.

@@ -49,7 +49,8 @@ class FeedFixture(ApiTestCase):
                     published=published,
                     author_id=self.user_ids[author] if author else None,
                     # Older timestamps get higher IDs, so ID order alone can't reproduce feed order.
-                    created_at=BASE_TIME - timedelta(minutes=index // 3),
+                    # Sub-second steps catch a cursor that drops microseconds (Postgres now() keeps them).
+                    created_at=BASE_TIME - timedelta(microseconds=123_457 * (index // 3)),
                 ))
             session.commit()
             rows = session.query(models.Post).all()
@@ -118,23 +119,26 @@ class MemberFeedPageTests(FeedFixture):
 
     @unittest.expectedFailure
     def test_out_of_range_limits_are_rejected(self):
-        for limit in ("0", "51", "-1", "ten"):
-            with self.subTest(limit=limit):
-                self.assertEqual(self.page(limit=limit).status_code, 422)
+        for path in ("/posts", "/posts/mine"):
+            for limit in ("0", "51", "-1", "ten"):
+                with self.subTest(path=path, limit=limit):
+                    self.assertEqual(self.page(path, limit=limit).status_code, 422)
 
     @unittest.expectedFailure
     def test_invalid_cursors_are_rejected(self):
-        for cursor in ("", "garbage", "eyJ0IjoxfQ", "a" * 500):
-            with self.subTest(cursor=cursor):
-                self.assertEqual(self.page(cursor=cursor).status_code, 422)
+        for path in ("/posts", "/posts/mine"):
+            for cursor in ("", "garbage", "eyJ0IjoxfQ", "a" * 500):
+                with self.subTest(path=path, cursor=cursor):
+                    self.assertEqual(self.page(path, cursor=cursor).status_code, 422)
 
     @unittest.expectedFailure
     def test_page_parameters_need_paged_true(self):
         # A caller that drops paged=true must not silently get the whole array.
-        for params in ({"limit": "5"}, {"cursor": "x"}, {"paged": "false"}, {"paged": "1"}):
-            with self.subTest(params=params):
-                response = self.client.get("/posts", params=params, headers=self.headers["bobby"])
-                self.assertEqual(response.status_code, 422, response.text)
+        for path in ("/posts", "/posts/mine"):
+            for params in ({"limit": "5"}, {"cursor": "x"}, {"paged": "false"}, {"paged": "1"}):
+                with self.subTest(path=path, params=params):
+                    response = self.client.get(path, params=params, headers=self.headers["bobby"])
+                    self.assertEqual(response.status_code, 422, response.text)
 
     @unittest.expectedFailure
     def test_every_post_appears_once_despite_an_insert_between_pages(self):
