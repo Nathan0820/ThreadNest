@@ -7,9 +7,17 @@ import {
   requiredToken,
 } from "@/lib/server/api";
 import { postSchema } from "@/lib/validation";
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    return json(await backend("/posts", { token: await requiredToken() }));
+    const incoming = new URL(request.url).searchParams;
+    // Forward only the page parameters; FastAPI validates them.
+    const query = new URLSearchParams();
+    for (const name of ["paged", "limit", "cursor"]) {
+      const value = incoming.get(name);
+      if (value !== null) query.set(name, value);
+    }
+    const path = query.size ? "/posts?" + query : "/posts";
+    return json(await backend(path, { token: await requiredToken() }));
   } catch (error) {
     return errorResponse(error, true);
   }

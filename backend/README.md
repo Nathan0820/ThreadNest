@@ -235,7 +235,8 @@ Authorize with your login token in `/docs`, then call `POST /posts` with:
 
 Titles allow 1–120 characters and content 1–2,000 characters. The API trims
 surrounding whitespace first, so blank or oversized posts return 422 even when
-they bypass the web app.
+they bypass the web app. Characters are Unicode code points, so an emoji such as 😀 counts
+once. The web app's counter and checks count the same way.
 
 The server assigns `author_id` from the signed-in user. Do not send `author_id`
 or `owner_id`; unexpected fields return 422. You must be logged in to create,
@@ -244,14 +245,17 @@ replaces the editable fields, and DELETE returns an empty 204 response.
 
 All post routes require a bearer token. Missing or invalid credentials return 401.
 The list and latest endpoints return published posts only, newest first, using
-ID as a tie-breaker. `/posts/latest` now queries the database. An author can read
+ID as a tie-breaker. Sprint 2 adds opt-in pages to the list endpoints; see the
+[feed page contract](docs/feed-pagination.md). `/posts/latest` now queries the database. An author can read
 their draft through `GET /posts/{id}`. Other signed-in members receive 404.
 Missing posts return 404, invalid credentials return 401, and attempts to edit or
 delete another user's published post return 403. Responses include `author_id`
 and `author_username`; the username may be null for legacy posts without an author.
 Responses do not include the author's email or password hash;
 list responses are arrays, while individual/create/update/latest responses use
-`{"data": ...}`. Lists are not paginated yet.
+`{"data": ...}`. `GET /posts?paged=true` returns pages of 20 (`limit` up to 50)
+with a `next_cursor`. `GET /posts/mine?paged=true` pages the same way and adds
+`published_total` and `draft_total`, your complete counts for any filter.
 
 For your own collection, call authenticated `GET /posts/mine`. It returns only
 your posts, including drafts. Filter with `?published=true` for published posts or

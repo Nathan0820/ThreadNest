@@ -2,10 +2,10 @@
 
 The Next.js frontend is configured for Amplify Gen 3 in **Tokyo
 (`ap-northeast-1`)**. The FastAPI service and PostgreSQL database stay in Singapore.
-The selected frontend environment is `preview`, representing the Sprint 1 demo;
+The selected frontend environment is `preview`, representing the active sprint's demo;
 the reserved `production` environment is not deployed by this workflow.
 
-The [Sprint 1 preview](https://preview-ocfh--threadnest.amplify.app) is live.
+The [preview](https://preview-ocfh--threadnest.amplify.app) is live.
 The release helper reads the public URL from Amplify deployment metadata and
 writes it to the GitHub run summary.
 
@@ -30,13 +30,13 @@ flowchart LR
 ```
 
 The `frontend` validation job builds with the pinned Amplify Next.js adapter,
-checks types, and runs the browser suite. On a `sprint/1` push, it packages the
+checks types, and runs the browser suite. On a `sprint/2` push, it packages the
 `.amplify` output as a zip with the tested commit and Linux/amd64 identity, then
 retains it as a one-day workflow artifact.
 
-**Deploy sprint 1 frontend** runs only after **Deploy sprint 1 backend** succeeds
+**Deploy sprint 2 frontend** runs only after **Deploy sprint 2 backend** succeeds
 and confirms that it released the commit. Before obtaining temporary AWS
-credentials, the frontend job checks that the commit is still the `sprint/1`
+credentials, the frontend job checks that the commit is still the `sprint/2`
 head. PRs, other branches, manual CI dispatch, failed backend releases, and stale
 commits do not deploy the website.
 
@@ -85,7 +85,7 @@ pass; deployment failure or timeout stops the workflow.
 ## Permissions and configuration
 
 The existing GitHub OIDC role remains restricted to the `sprint-1-demo` GitHub
-environment, which allows only `sprint/1`. Frontend additions grant reads of this
+environment, which allows only `sprint/2`. Frontend additions grant reads of this
 Amplify app, preview deployment/variable operations, and artifact upload. They do
 not grant deployment to Amplify `production`, app deletion, execution-role changes,
 or creation of Amplify authentication/database resources. Artifact source upload

@@ -1,7 +1,9 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import useSWR from "swr";
+import useSWRInfinite from "swr/infinite";
 import {
   ArrowDown,
   ArrowLeft,
@@ -9,22 +11,26 @@ import {
   CircleAlert,
   FilePenLine,
   Globe2,
+  Loader2,
   RefreshCw,
+  Shuffle,
   SquarePen,
 } from "lucide-react";
 import { useApp } from "@/components/app-shell";
 import { PostCard } from "@/components/post-card";
+import { prompts } from "@/components/landing";
 import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ClientError, clientRequest, errorMessage } from "@/lib/client-api";
-import type { FeedScope, Post } from "@/lib/types";
+import { feedKey } from "@/lib/feeds";
+import type { FeedScope, Post, PostPage } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-export function FeedSkeleton() {
+export function FeedSkeleton({ count = 3 }: { count?: number }) {
   return (
     <div role="status" aria-label="Loading posts">
-      {[0, 1, 2].map((key) => (
+      {Array.from({ length: count }, (_, key) => (
         <div className="post-card skeleton-post" key={key}>
           <Skeleton className="size-10 rounded-full" />
           <div className="flex-1 space-y-3">
@@ -93,16 +99,16 @@ export function FeedView({ scope }: { scope: FeedScope }) {
   const { user, compose, unavailable } = useApp();
   const info = copy[scope];
   const router = useRouter();
-  const key = !user
-    ? null
-    : scope === "home"
-      ? "/api/posts"
-      : `/api/posts/mine?published=${scope === "mine"}`;
-  const { data, error, isLoading, isValidating, mutate } = useSWR<Post[]>(
-    key,
-    clientRequest,
-    { shouldRetryOnError: false },
-  );
+  const { data, error, isLoading, isValidating, mutate, size, setSize } =
+    useSWRInfinite<PostPage>(
+      user ? feedKey[scope] : () => null,
+      clientRequest,
+      { shouldRetryOnError: false },
+    );
+  const posts = data?.flatMap((page) => page.items) ?? [];
+  const hasMore = !!data?.at(-1)?.next_cursor;
+  const loadingMore = !!data && size > data.length && !error;
+  const [prompt, setPrompt] = useState(0);
   return (
     <>
       <header className="feed-header">
@@ -128,7 +134,15 @@ export function FeedView({ scope }: { scope: FeedScope }) {
               pictureId={user?.picture_id}
             />
             <button onClick={() => compose()} className="composer-prompt">
-              What’s on your mind?
+              <span key={prompt}>{prompts[prompt]}</span>
+            </button>
+            <button
+              type="button"
+              className="composer-shuffle"
+              aria-label="Show another writing prompt"
+              onClick={() => setPrompt((prompt + 1) % prompts.length)}
+            >
+              <Shuffle size={15} />
             </button>
             <Button
               variant="outline"
@@ -169,20 +183,44 @@ export function FeedView({ scope }: { scope: FeedScope }) {
           }
           retry={() => router.refresh()}
         />
-      ) : isLoading || !key ? (
+      ) : isLoading || !user ? (
         <FeedSkeleton />
-      ) : error ? (
+      ) : error && !data ? (
         <ErrorState error={error} retry={() => mutate()} />
-      ) : data?.length ? (
+      ) : posts.length ? (
         <div aria-busy={isValidating}>
-          {data.map((post) => (
+          {posts.map((post) => (
             <PostCard key={post.id} post={post} />
           ))}
-          <div className="feed-end">
-            <span />
-            You’re all caught up
-            <span />
-          </div>
+          {error ? (
+            <div className="feed-more" role="alert">
+              <p>
+                <CircleAlert size={15} />
+                {errorMessage(error)}
+              </p>
+              <Button variant="outline" onClick={() => mutate()}>
+                <RefreshCw size={15} />
+                Try again
+              </Button>
+            </div>
+          ) : hasMore ? (
+            <div className="feed-more">
+              <Button
+                variant="outline"
+                onClick={() => setSize(size + 1)}
+                disabled={loadingMore}
+              >
+                {loadingMore && <Loader2 className="animate-spin" size={15} />}
+                {loadingMore ? "Loading…" : "Load more"}
+              </Button>
+            </div>
+          ) : (
+            <div className="feed-end">
+              <span />
+              You’re all caught up
+              <span />
+            </div>
+          )}
         </div>
       ) : (
         <div className="empty-state">
@@ -222,7 +260,7 @@ export function PostDetail({ id }: { id: string }) {
         <h1>Post</h1>
       </header>
       {isLoading ? (
-        <FeedSkeleton />
+        <FeedSkeleton count={1} />
       ) : error ? (
         <ErrorState error={error} retry={() => mutate()} />
       ) : data ? (

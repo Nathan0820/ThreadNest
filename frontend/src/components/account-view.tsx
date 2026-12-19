@@ -17,12 +17,12 @@ import { useApp } from "@/components/app-shell";
 import { ProfilePicture } from "@/components/profile-picture";
 import { Button } from "@/components/ui/button";
 import { ClientError, clientRequest } from "@/lib/client-api";
-import type { Post } from "@/lib/types";
+import type { OwnerPostPage } from "@/lib/types";
 export function AccountView() {
   const { user, compose, unavailable, logout, loggingOut } = useApp();
   const router = useRouter();
-  const { data, error } = useSWR<Post[]>(
-    user ? "/api/posts/mine" : null,
+  const { data, error } = useSWR<OwnerPostPage>(
+    user ? "/api/posts/mine?paged=true&limit=1" : null,
     clientRequest,
     { shouldRetryOnError: false },
   );
@@ -58,15 +58,11 @@ export function AccountView() {
         </div>
         <div className="account-stats">
           <Link href="/mine">
-            <strong>
-              {data ? data.filter((post) => post.published).length : "—"}
-            </strong>
+            <strong>{data ? data.published_total : "—"}</strong>
             <span>Published posts</span>
           </Link>
           <Link href="/drafts">
-            <strong>
-              {data ? data.filter((post) => !post.published).length : "—"}
-            </strong>
+            <strong>{data ? data.draft_total : "—"}</strong>
             <span>Private drafts</span>
           </Link>
         </div>

@@ -89,6 +89,23 @@ class PostOwnershipTests(ApiTestCase):
                 self.assertEqual(replaced.status_code, 422, replaced.text)
         self.assertEqual(len(self.client.get("/posts", headers=self.headers[0]).json()), 1)
 
+    def test_limits_count_emoji_once_and_trim_unicode_spaces(self):
+        # The browser counts code points too, so both sides agree on emoji.
+        post = self.create(title="😀" * 120, content="🧵" * 2000)
+        self.assertEqual(post["title"], "😀" * 120)
+        path = f"/posts/{post['id']}"
+        invalid = (
+            {"title": "😀" * 121}, {"content": "🧵" * 2001},
+            {"title": "\u00a0\u3000"}, {"content": "\u2028 \t"},
+        )
+        for change in invalid:
+            body = {**self.payload, **change}
+            with self.subTest(change=change):
+                self.assertEqual(self.client.post("/posts", json=body, headers=self.headers[0]).status_code, 422)
+                self.assertEqual(self.client.put(path, json=body, headers=self.headers[0]).status_code, 422)
+        # A rejected edit leaves the original post as it was.
+        self.assertEqual(self.client.get(path, headers=self.headers[0]).json()["data"], post)
+
     def test_other_user_cannot_change_post(self):
         post = self.create()
         path = f"/posts/{post['id']}"

@@ -14,8 +14,9 @@ authorization, database migrations, automated checks, and deployment boundaries.
 - **Profile pictures:** select the camera on Account to preview, replace or remove
   a public photo. The app accepts JPG, PNG and WebP files up to 5 MB and saves
   only a center-cropped 256 × 256 JPEG thumbnail. Initials appear by default.
-- **Appearance:** choose Light, Dark or System from the desktop sidebar or the
-  sun or moon button in the mobile header. Each browser remembers its choice.
+- **Appearance:** the app follows the device’s light or dark setting until you
+  flip the Dark mode switch in the desktop sidebar or the sun or moon button in
+  the mobile header. Each browser then remembers that choice.
 - **Members-only feed:** sign in to read published posts from all accounts and open individual posts.
 - **Post management:** create, edit, delete, and publish your own posts.
 - **Private drafts:** save unfinished posts, publish them later, or move a published
@@ -23,10 +24,10 @@ authorization, database migrations, automated checks, and deployment boundaries.
 - **Responsive interface:** desktop and mobile navigation, loading and empty
   states, recoverable errors, and confirmation before deleting or discarding work.
 - **Backend operations:** explicit Alembic migrations, process/database health
-  endpoints, Docker development, and automated Sprint 1 releases to AWS.
+  endpoints, Docker development, and automated sprint-branch releases to AWS.
 
 Likes, replies, following, search, profile bios, and post attachments are not
-implemented. The members-only feed currently lists all published posts without pagination.
+implemented. Feeds load 20 posts at a time with Load more.
 
 ## Architecture
 
@@ -247,7 +248,7 @@ These checks use disposable resources on the runner and require no production
 AWS credentials. See the [CI guide](backend/docs/ci.md) for exact triggers and
 local reproduction commands.
 
-**Backend and frontend CD target `sprint/1`.** Each push or PR merge into that
+**Backend and frontend CD target `sprint/2`.** Each push or PR merge into that
 branch runs all four checks, then promotes the exact tested
 Docker image to ECR, runs migrations, updates the existing ECS service, and checks
 HTTPS readiness. The frontend job then deploys the tested Next.js artifact to
@@ -259,7 +260,7 @@ release ordering, verification, and rollback.
 
 The backend demo is in Singapore (`ap-southeast-1`) on ECS Fargate with a private
 RDS PostgreSQL database. Initial infrastructure provisioning remains manual. The
-[Sprint 1 preview](https://preview-ocfh--threadnest.amplify.app) runs on Amplify
+[preview](https://preview-ocfh--threadnest.amplify.app) runs on Amplify
 in Tokyo (`ap-northeast-1`). See the [Sprint 1 release audit](infra/aws/sprint-1-audit.md)
 for the CI/CD diagram, live browser results, and remaining verification work.
 The [operations guide](infra/aws/operations.md) covers branch rules, monitoring,

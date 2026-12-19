@@ -2,9 +2,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSWRConfig } from "swr";
+import { clearCache } from "@/lib/feeds";
 import { useState } from "react";
 import { ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
 import { NestMark } from "@/components/brand";
+import { Landscape } from "@/components/landscape";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -54,7 +56,7 @@ export function AuthForm({
         `/api/auth/${mode}`,
         { method: "POST", body: result.data },
       );
-      await mutate(() => true, undefined, { revalidate: false });
+      await clearCache(mutate);
       router.replace(
         response.requiresLogin ? "/login?registered=1" : safeReturnPath(next),
       );
@@ -175,6 +177,9 @@ export function AuthForm({
         </Link>
       </Button>
       <p className="auth-footnote">A little more human. A little more you.</p>
+      <div className="auth-vista" aria-hidden="true">
+        <Landscape />
+      </div>
     </section>
   );
 }

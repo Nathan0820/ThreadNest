@@ -1,0 +1,99 @@
+# Feed page contract (Sprint 2, S2-01)
+
+This is the contract S2-02 and S2-03 built. The tests in
+`backend/tests/test_feed_pages.py` describe it:
+
+- `MemberFeedPageTests`: S2-02, `GET /posts` only.
+- `OwnerPageTests`: S2-03, `GET /posts/mine`, including cursor reuse across
+  lists, which needs an owner page.
+
+Both are built, and no `expectedFailure` marks remain.
+
+## Request
+
+`GET /posts` and `GET /posts/mine` opt in with `paged=true`:
+
+| Parameter | Rule |
+| --- | --- |
+| `paged` | `true` returns a page. Absent keeps today's array response. Any other value returns 422. |
+| `limit` | Integer 1–50. Default 20. Anything else returns 422. |
+| `cursor` | The `next_cursor` from the previous page. Omit for the first page. A malformed cursor returns 422. Editing a cursor can only move the position, never widen what is visible (see Privacy). |
+| `published` | `/posts/mine` only, unchanged. |
+
+`limit` or `cursor` without `paged=true` returns 422, so a caller that drops
+`paged=true` can't silently get the whole array.
+
+Every request still needs a signed-in member (401 otherwise).
+
+## Response
+
+```json
+{ "items": [ /* PostResponse, newest first */ ], "next_cursor": "opaque string or null" }
+```
+
+`/posts/mine` pages also return `published_total` and `draft_total`: the
+member's complete counts, whichever `published` filter is used (S2-03).
+
+- **Order:** `created_at` descending, then `id` descending. The ID breaks ties
+  between posts with the same timestamp.
+- **End of list:** `next_cursor` is `null`.
+- **Cursor:** an opaque position (the last item's `created_at` at full
+  microsecond precision, and its `id`). It
+  carries no user, filter or permission.
+- **Privacy:** ownership and visibility filters run before the cursor and the
+  limit. A cursor reused by another account, or on another list, only moves
+  through what that account may already see. Drafts never appear in the
+  member feed.
+- **Stability:** a post created after page 1 doesn't shift later pages,
+  because later pages start strictly after the cursor's position. It appears on
+  page 1 after a refresh. Publishing a draft keeps its original `created_at`, so
+  it takes its original place in the feed, not the top. Whether publishing
+  should move a post to the top is a product decision for S2-04.
+
+## Rollout
+
+1. Backend first (S2-02/S2-03). The array response stays the default, so the
+   current frontend keeps working.
+2. Move every first-party reader (the Next.js gateway and SWR views, and the
+   smoke tests) to `paged=true` (S2-04). Done for the Home, Your posts,
+   Drafts and Account views. The browser test that checks a draft stays out of
+   another member's list still reads the array.
+3. Then make pages the default and remove the unbounded array reads.
+
+Posts get their `created_at` from the app, in UTC with microseconds. SQLite's
+`now()` keeps only whole seconds, and a cursor compared as text against those
+values skipped or repeated posts.
+
+## Test fixture
+
+`FeedFixture` creates 60 published posts and 25 drafts:
+
+- alice: 45 published, 23 drafts (the S2-03 acceptance case)
+- bobby: 10 published, 2 drafts
+- 5 legacy published posts with no author
+
+Every three posts share one `created_at`, and the groups are 0.123457 s apart
+(so a cursor that rounds to seconds or milliseconds skips posts), and the authors are interleaved, so
+ID order differs from author order. Timestamps fall as IDs rise, so ordering by
+ID alone gives the wrong feed, as it can on Postgres where a transaction's
+`now()` doesn't follow ID order. Ties fall across both default page
+boundaries, so ordering by `created_at` alone fails too. A fixture test keeps
+both true. The member feed pages as
+20, 20, 20 (and 7 × 8 + 4 with `limit=7`), alice's published posts as 20, 20, 5,
+her drafts as 20, 3, and her unfiltered list (the account page) as 20, 20, 20, 8. The sprint demo's 20, 20, 5 member feed is the same
+contract with 45 posts.
+
+## Baseline before pagination (recorded 19 December 2026)
+
+Measured on the fixture with SQLite in tests. `FeedBaselineTests` checks the
+query count.
+
+| Measure | Today |
+| --- | --- |
+| SQL statements for `GET /posts` | 3: the auth user lookup, one posts query, one batched author load (no N+1) |
+| Posts per response | All published posts (60). It grows with every post. |
+| Response size, 60 short posts | 10,271 bytes |
+| Response size, 60 posts at the 120/2,000-character limits | 136,651 bytes (about 2.3 KB a post) |
+
+With 20-item pages, a full page of maximum-length posts is about 45 KB, no
+matter how many posts exist.

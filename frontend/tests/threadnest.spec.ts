@@ -198,12 +198,13 @@ test("wrong credentials, protected navigation and invalid sessions are handled s
 
 test("feed network failures have a working retry", async ({ page }) => {
   await register(page, credentials("retry"));
-  await page.route("**/api/posts", (route) => route.abort());
+  const feed = (url: URL) => url.pathname === "/api/posts";
+  await page.route(feed, (route) => route.abort());
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: "A little interruption." }),
   ).toBeVisible();
-  await page.unroute("**/api/posts");
+  await page.unroute(feed);
   await page.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "A little interruption." }),
@@ -211,6 +212,175 @@ test("feed network failures have a working retry", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Refresh posts" }),
   ).toBeEnabled();
+});
+
+test("long lists load more, survive back navigation and stay private across accounts", async ({
+  page,
+  browser,
+}) => {
+  const otherContext = await browser.newContext();
+  const other = await register(
+    await otherContext.newPage(),
+    credentials("other"),
+  );
+  await otherContext.close();
+  await register(page, credentials("pager"));
+  for (let index = 1; index <= 22; index++) {
+    const created = await page.request.post("/api/posts", {
+      headers: { Origin: origin },
+      data: {
+        title: `Paged post ${index}`,
+        content: "One of many.",
+        published: true,
+      },
+    });
+    expect(created.status()).toBe(201);
+  }
+  const secret = await page.request.post("/api/posts", {
+    headers: { Origin: origin },
+    data: {
+      title: "Pager secret draft",
+      content: "Only mine.",
+      published: false,
+    },
+  });
+  expect(secret.status()).toBe(201);
+
+  await page
+    .getByRole("link", { name: "Your posts", exact: true })
+    .first()
+    .click();
+  const cards = page.locator("article.post-card");
+  await expect(cards).toHaveCount(20);
+  await expect(page.getByText("You’re all caught up")).toHaveCount(0);
+  // A failed second page keeps page 1 and offers a retry.
+  const nextPage = (url: URL) => url.searchParams.has("cursor");
+  await page.route(nextPage, (route) => route.abort());
+  await page.getByRole("button", { name: "Load more", exact: true }).click();
+  const retry = page.getByRole("button", { name: "Try again", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(cards).toHaveCount(20);
+  await page.unroute(nextPage);
+  await retry.click();
+  await expect(cards).toHaveCount(22);
+  await expect(page.getByText("You’re all caught up")).toBeVisible();
+
+  await page.getByRole("link", { name: "Paged post 1", exact: true }).click();
+  await expect(page).toHaveURL(/\/post\/\d+$/);
+  await page.goBack();
+  await expect(cards).toHaveCount(22);
+
+  // Deleting from page 2 updates page 2, not only page 1.
+  await page
+    .getByRole("button", { name: "Options for Paged post 1", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Delete post" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Delete post", exact: true })
+    .click();
+  await expect(cards).toHaveCount(21);
+  await expect(
+    page.getByRole("heading", { name: "Paged post 1", exact: true }),
+  ).toHaveCount(0);
+
+  await page
+    .locator(".personal-tabs")
+    .getByRole("link", { name: /^Drafts/ })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Pager secret draft", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page).toHaveURL(origin + "/");
+  await page
+    .getByRole("link", { name: "Sign in", exact: true })
+    .first()
+    .click();
+  await page.getByLabel("Email", { exact: true }).fill(other.email);
+  await page.getByLabel("Password", { exact: true }).fill(other.password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Home", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("link", { name: "Your posts", exact: true })
+    .first()
+    .click();
+  await page
+    .locator(".personal-tabs")
+    .getByRole("link", { name: /^Drafts/ })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Room for a work in progress." }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Pager secret draft", exact: true }),
+  ).toHaveCount(0);
+});
+
+test("browser and API agree on emoji limits, and rejected edits keep the original", async ({
+  page,
+}) => {
+  await register(page, credentials("emoji"));
+  const title = "😀".repeat(120);
+  // The gateway and the API count an emoji once.
+  for (const [body, status] of [
+    [{ title, content: "Fits.", published: true }, 201],
+    [{ title: title + "😀", content: "Too long.", published: true }, 422],
+    [{ title: "\u00a0\u3000", content: "Blank title.", published: true }, 422],
+  ] as const) {
+    const response = await page.request.post("/api/posts", {
+      headers: { Origin: origin },
+      data: body,
+    });
+    expect(response.status()).toBe(status);
+  }
+
+  let composer = await openComposer(page);
+  await expect(composer.getByText("Private until you post")).toBeVisible();
+  await expect(
+    composer.getByText("Only members can read published posts"),
+  ).toBeVisible();
+  await composer.getByLabel("Title", { exact: true }).fill("Long thought");
+  const thought = composer.getByLabel("Your thought", { exact: true });
+  await thought.fill("🧵".repeat(2001));
+  const count = composer.getByText("2,001 / 2,000");
+  await expect(count).toBeVisible();
+  await expect(count).toHaveAttribute("data-over", "true");
+  await expect(thought).toHaveAccessibleDescription("2,001 / 2,000");
+  await composer.getByRole("button", { name: "Post", exact: true }).click();
+  await expect(composer.getByRole("alert")).toHaveText(
+    "Keep your thought to 2,000 characters or fewer.",
+  );
+  await expect(thought).toHaveValue("🧵".repeat(2001));
+  await thought.fill("🧵".repeat(2000));
+  await composer.getByRole("button", { name: "Post", exact: true }).click();
+  await expect(composer).not.toBeVisible();
+
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Options for Long thought", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Edit post" }).click();
+  composer = page.getByRole("dialog", { name: "Edit post", exact: true });
+  await expect(composer.getByText("Members only")).toBeVisible();
+  await composer.getByLabel("Title", { exact: true }).fill(title + "😀");
+  await composer
+    .getByRole("button", { name: "Save changes", exact: true })
+    .click();
+  await expect(composer.getByRole("alert")).toHaveText(
+    "Keep the title to 120 characters or fewer.",
+  );
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Discard changes" })
+    .click();
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Long thought", exact: true }),
+  ).toBeVisible();
 });
 
 test("mobile navigation, unsaved changes and responsive content work", async ({
@@ -361,29 +531,32 @@ test("account removal requires confirmation and clears the session", async ({
   expect(login.status()).toBe(401);
 });
 
-test("appearance follows system or remembers an explicit theme on mobile and desktop", async ({
+test("appearance follows the system until the dark mode switch is flipped", async ({
   page,
 }, testInfo) => {
-  await page.emulateMedia({ colorScheme: "light" });
+  await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/");
   const html = page.locator("html");
-  const pick = async (name: string) => {
-    await page.getByRole("button", { name: "Appearance" }).click();
-    await page.getByRole("menuitemradio", { name, exact: true }).click();
-  };
-  await pick("Dark");
+  const toggle = page.getByRole("switch", { name: "Dark mode" });
+  // Untouched, it follows the device.
+  await expect(html).toHaveClass(/dark/);
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(html).toHaveClass(/light/);
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+
+  await toggle.click();
   await expect(html).toHaveClass(/dark/);
   await page.reload();
   await expect(html).toHaveClass(/dark/);
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
   await page.screenshot({ path: testInfo.outputPath("dark-desktop.png") });
+
+  // On mobile the switch is an icon button; an explicit choice beats the device.
   await page.setViewportSize({ width: 390, height: 844 });
-  await pick("Light");
+  await toggle.click();
   await expect(html).toHaveClass(/light/);
   await page.emulateMedia({ colorScheme: "dark" });
-  await expect(html).toHaveClass(/light/);
-  await pick("System");
-  await expect(html).toHaveClass(/dark/);
-  await page.emulateMedia({ colorScheme: "light" });
   await expect(html).toHaveClass(/light/);
 });
 
@@ -544,8 +717,7 @@ test("guests can preview, tour and join without fetching posts", async ({
   await expect(
     page.getByText(/Anyone with a Threadnest account/),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Try a theme" }).click();
-  await page.getByRole("menuitemradio", { name: "Dark", exact: true }).click();
+  await page.getByRole("switch", { name: "Try a theme" }).click();
   await expect(page.locator("html")).toHaveClass(/dark/);
   expect(requests).toEqual([]);
   await page.reload();

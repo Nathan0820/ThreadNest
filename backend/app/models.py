@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from .database import Base
 from sqlalchemy import LargeBinary, TIMESTAMP, Column, Integer, String, Boolean, ForeignKey, func
 from sqlalchemy.orm import deferred, relationship
@@ -20,8 +22,10 @@ class Post(Base):
     title = Column(String, nullable=False)
     content = Column(String, nullable=False)
     published = Column(Boolean, server_default="TRUE", nullable=False)
+    # The app sets microseconds itself: SQLite's now() drops them, which breaks feed cursors.
     created_at = Column(
-        TIMESTAMP(timezone=True), nullable=False, server_default=func.now()
+        TIMESTAMP(timezone=True), nullable=False, server_default=func.now(),
+        default=lambda: datetime.now(timezone.utc),
     )
 
 

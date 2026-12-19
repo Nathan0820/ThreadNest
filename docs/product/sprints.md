@@ -36,6 +36,23 @@ The release PR must review [the workflow](../../.github/workflows/ci.yml), [envi
 
 **If capacity is tight**, ship member feed pagination and validation first. Keep existing owner lists and totals working together until both can migrate. Move unfinished items to the next planning review and keep P1 open.
 
+### Close Sprint 2 (release handoff, S2-06)
+
+- [x] S2-01 to S2-05 merged into `sprint/2` through PRs #16 to #20. Each passed CI, including PostgreSQL and browser tests, and a Sonnet review.
+- [x] [The release of `8f2caa2`](https://github.com/Nathan0820/ThreadNest/actions/runs/50466866745) deployed the backend and the preview successfully. The preview health check returned `ok` with revision `8f2caa266180ddc6104d899a9bb09936787b3ba9`, the head of `sprint/2`.
+- [x] Disposable account test on the preview, 19 December 2026: 17 of 17 checks passed. A draft stayed listed after reload and after signing out and in, with totals of 0 published and 1 draft. A second account got 404 for it, and it was absent from that account's drafts and from the member feed. Both accounts and their posts were deleted, and their sign-ins then failed.
+- [x] Rollback: Sprint 2 adds no migration. `created_at` now comes from the app, which needs no schema change, so the previous API task ARN can be restored as described in [continuous deployment](../../infra/aws/continuous-deployment.md#failure-and-rollback). The previous web deployment can be restored through Amplify, as described in [frontend deployment](../../infra/aws/frontend-deployment.md).
+- [x] Actual hours: 9, on 19 December 2026.
+- [x] Sprint 2 demo on the preview, 19 December 2026, run with Playwright in desktop Chrome and an emulated Pixel 7. With two throwaway accounts, all checks passed on both. All 45 published posts appeared once, in order, 20 at a time, and no drafts appeared. The author saw pages of 20, 20 and 5, 3 drafts, and totals of 45 and 3. An offline Load more kept page 1 and Try again recovered. Back navigation kept loaded pages. A new post appeared at the top after refresh (desktop only). Both accounts were then deleted and their sign-ins failed. Not yet tried by hand on a real phone.
+
+**Carryover to the next planning review**
+
+- The PostgreSQL backend exercise: compare query plans on 10,000 disposable posts before and after any index.
+- Rollout step 3 in the [feed page contract](../../backend/docs/feed-pagination.md): make pages the default and remove the unbounded array reads. One browser test still reads the array.
+- After signing out and in on the same tab, Home refetches the previous number of pages once. No data leaks (deferred in PR #19).
+- Rare control characters that Python and JavaScript trim differently, such as U+001F and U+FEFF (noted in PR #20).
+- The two open Sprint 1 items above.
+
 ## Sprint 3 · Likes and comments
 
 **Demo** — Jin likes Maya’s post from Home and opens the post to comment. Maya sees one like and one comment. Jin edits the comment, unlikes the post and sees the same totals after reloading.

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSWRConfig } from "swr";
+import { refreshPosts } from "@/lib/feeds";
 import { UsersRound, Loader2, LockKeyhole } from "lucide-react";
 import { toast } from "sonner";
 import { useApp } from "@/components/app-shell";
@@ -29,7 +30,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { ClientError, clientRequest, errorMessage } from "@/lib/client-api";
-import { postSchema } from "@/lib/validation";
+import { characters, postSchema } from "@/lib/validation";
 import type { Post } from "@/lib/types";
 
 export function ComposerDialog({
@@ -52,6 +53,8 @@ export function ComposerDialog({
     title !== (initialPost?.title || "") ||
     content !== (initialPost?.content || "");
   const empty = !title.trim() || !content.trim();
+  const titleLength = characters(title.trim());
+  const contentLength = characters(content.trim());
   function close() {
     if (saving) return;
     if (changed) setDiscardOpen(true);
@@ -71,9 +74,7 @@ export function ComposerDialog({
         initialPost ? `/api/posts/${initialPost.id}` : "/api/posts",
         { method: initialPost ? "PUT" : "POST", body: parsed.data },
       );
-      await mutate(
-        (key) => typeof key === "string" && key.startsWith("/api/posts"),
-      );
+      await refreshPosts(mutate);
       toast.success(
         published
           ? initialPost?.published
@@ -151,10 +152,17 @@ export function ComposerDialog({
                 autoFocus
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
-                maxLength={120}
+                aria-describedby="post-title-count"
                 placeholder="Give your thought a title"
                 disabled={!!saving}
               />
+              <span
+                id="post-title-count"
+                className="character-count"
+                data-over={titleLength > 120 || undefined}
+              >
+                {titleLength} / 120
+              </span>
             </div>
             <div className="field-group">
               <Label htmlFor="post-content">Your thought</Label>
@@ -162,13 +170,17 @@ export function ComposerDialog({
                 id="post-content"
                 value={content}
                 onChange={(event) => setContent(event.target.value)}
-                maxLength={2000}
+                aria-describedby="post-content-count"
                 placeholder="What’s on your mind?"
                 rows={7}
                 disabled={!!saving}
               />
-              <span className="character-count">
-                {content.length.toLocaleString()} / 2,000
+              <span
+                id="post-content-count"
+                className="character-count"
+                data-over={contentLength > 2000 || undefined}
+              >
+                {contentLength.toLocaleString()} / 2,000
               </span>
             </div>
             {error && (

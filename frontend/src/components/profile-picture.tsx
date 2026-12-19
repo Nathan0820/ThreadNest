@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSWRConfig } from "swr";
+import { refreshPosts } from "@/lib/feeds";
 import { Camera, Upload } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -112,9 +113,7 @@ export function ProfilePicture({ user }: { user: User }) {
             : "Couldn’t update your picture. Please try again.",
         );
       router.refresh();
-      void mutate(
-        (key) => typeof key === "string" && key.startsWith("/api/posts"),
-      );
+      void refreshPosts(mutate);
       toast.success(
         remove ? "Profile picture removed." : "Profile picture updated.",
       );
