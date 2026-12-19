@@ -225,7 +225,7 @@ test("long lists load more, survive back navigation and stay private across acco
   );
   await otherContext.close();
   await register(page, credentials("pager"));
-  for (let index = 1; index <= 21; index++) {
+  for (let index = 1; index <= 22; index++) {
     const created = await page.request.post("/api/posts", {
       headers: { Origin: origin },
       data: {
@@ -253,14 +253,36 @@ test("long lists load more, survive back navigation and stay private across acco
   const cards = page.locator("article.post-card");
   await expect(cards).toHaveCount(20);
   await expect(page.getByText("You’re all caught up")).toHaveCount(0);
+  // A failed second page keeps page 1 and offers a retry.
+  const nextPage = (url: URL) => url.searchParams.has("cursor");
+  await page.route(nextPage, (route) => route.abort());
   await page.getByRole("button", { name: "Load more", exact: true }).click();
-  await expect(cards).toHaveCount(21);
+  const retry = page.getByRole("button", { name: "Try again", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(cards).toHaveCount(20);
+  await page.unroute(nextPage);
+  await retry.click();
+  await expect(cards).toHaveCount(22);
   await expect(page.getByText("You’re all caught up")).toBeVisible();
 
   await page.getByRole("link", { name: "Paged post 1", exact: true }).click();
   await expect(page).toHaveURL(/\/post\/\d+$/);
   await page.goBack();
+  await expect(cards).toHaveCount(22);
+
+  // Deleting from page 2 updates page 2, not only page 1.
+  await page
+    .getByRole("button", { name: "Options for Paged post 1", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Delete post" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Delete post", exact: true })
+    .click();
   await expect(cards).toHaveCount(21);
+  await expect(
+    page.getByRole("heading", { name: "Paged post 1", exact: true }),
+  ).toHaveCount(0);
 
   await page
     .locator(".personal-tabs")
