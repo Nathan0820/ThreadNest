@@ -21,7 +21,7 @@ import { Appearance } from "./appearance";
 import { Landscape } from "./landscape";
 import "./landing.css";
 
-const prompts = [
+export const prompts = [
   "What made you smile today?",
   "What song is on repeat lately?",
   "What’s a small win worth sharing?",
@@ -50,7 +50,22 @@ function WritingSample() {
         <span key={index}>{prompts[index]}</span>
       </h2>
       {preview ? (
-        <p className="sample-output">{text}</p>
+        <div className="sample-post">
+          <span className="sample-avatar" aria-hidden="true">
+            Y
+          </span>
+          <div>
+            <div className="sample-byline">
+              <strong>You</strong>
+              <span>just now</span>
+            </div>
+            <p className="sample-output">{text}</p>
+            <span className="sample-reach">
+              <UsersRound size={13} aria-hidden="true" />
+              Members
+            </span>
+          </div>
+        </div>
       ) : (
         <textarea
           aria-labelledby="prompt"
