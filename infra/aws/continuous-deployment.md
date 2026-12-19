@@ -88,12 +88,13 @@ from a new sprint branch instead:
 1. Change the branch in `ci.yml`, `scripts/release_aws.py`,
    `scripts/release_frontend.py`, `scripts/configure_cd.py` and
    `backend/tests/test_frontend_cd.py`, and open a PR into the new branch.
-2. Before merging, add the new branch to the environment's deployment branch
-   rules (**Settings → Environments → sprint-1-demo**), so the merge's own push
-   can deploy.
+2. Before merging, replace the old branch with the new one in the environment's
+   deployment branch rules (**Settings → Environments → sprint-1-demo**): add
+   the new rule and delete the old one together. The merge's own push can then
+   deploy, and the old branch can't. Never keep both rules: the old branch still
+   carries release code that accepts it, and `configure_cd.py` refuses to run
+   with two rules.
 3. Merge the PR and watch the first release from the new branch.
-4. After it succeeds, remove the old branch rule. Only one sprint branch may
-   deploy at a time.
 
 The permissions policy is scoped to the existing ECR repository, service stack,
 cluster, CD task families, and three existing execution/infrastructure role ARNs.
