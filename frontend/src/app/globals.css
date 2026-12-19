@@ -1185,6 +1185,7 @@
     height: 50px;
   }
   .appearance span,
+  .appearance-switch,
   .nav-link > span,
   .rail-compose > span,
   .rail-footnote,
