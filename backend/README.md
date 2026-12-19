@@ -253,7 +253,8 @@ and `author_username`; the username may be null for legacy posts without an auth
 Responses do not include the author's email or password hash;
 list responses are arrays, while individual/create/update/latest responses use
 `{"data": ...}`. `GET /posts?paged=true` returns pages of 20 (`limit` up to 50)
-with a `next_cursor`; `/posts/mine` isn't paged yet.
+with a `next_cursor`. `GET /posts/mine?paged=true` pages the same way and adds
+`published_total` and `draft_total`, your complete counts for any filter.
 
 For your own collection, call authenticated `GET /posts/mine`. It returns only
 your posts, including drafts. Filter with `?published=true` for published posts or

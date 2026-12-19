@@ -38,6 +38,11 @@ class PostPage(BaseModel):
     next_cursor: str | None
 
 
+class OwnerPostPage(PostPage):
+    published_total: int
+    draft_total: int
+
+
 class UserCreate(BaseModel):
     username: str = Field(min_length=3, max_length=30)
     email: EmailStr = Field(max_length=254)
