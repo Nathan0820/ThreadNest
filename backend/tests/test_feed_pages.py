@@ -1,7 +1,9 @@
 """S2-01: the feed page contract (backend/docs/feed-pagination.md).
 
-Tests marked expectedFailure describe behaviour S2-02/S2-03 will build. Remove
-each mark when its feature lands; an unexpected pass fails the suite.
+Tests marked expectedFailure describe behaviour not built yet:
+MemberFeedPageTests for S2-02 (/posts) and OwnerPageTests for S2-03
+(/posts/mine). Remove each class's marks with its item; an unexpected pass
+fails the suite.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -72,6 +74,23 @@ class FeedFixture(ApiTestCase):
     def page(self, path="/posts", user="bobby", **params):
         return self.client.get(path, params={"paged": "true", **params}, headers=self.headers[user])
 
+    def check_limits_rejected(self, path):
+        for limit in ("0", "51", "-1", "ten"):
+            with self.subTest(limit=limit):
+                self.assertEqual(self.page(path, limit=limit).status_code, 422)
+
+    def check_cursors_rejected(self, path):
+        for cursor in ("", "garbage", "eyJ0IjoxfQ", "a" * 500):
+            with self.subTest(cursor=cursor):
+                self.assertEqual(self.page(path, cursor=cursor).status_code, 422)
+
+    def check_paged_required(self, path):
+        # A caller that drops paged=true must not silently get the whole array.
+        for params in ({"limit": "5"}, {"cursor": "x"}, {"paged": "false"}, {"paged": "1"}):
+            with self.subTest(params=params):
+                response = self.client.get(path, params=params, headers=self.headers["bobby"])
+                self.assertEqual(response.status_code, 422, response.text)
+
     def walk(self, path="/posts", user="bobby", **params):
         """Follow next_cursor to the end; return the page sizes and every item ID."""
         sizes, ids, cursor = [], [], None
@@ -123,26 +142,15 @@ class MemberFeedPageTests(FeedFixture):
 
     @unittest.expectedFailure
     def test_out_of_range_limits_are_rejected(self):
-        for path in ("/posts", "/posts/mine"):
-            for limit in ("0", "51", "-1", "ten"):
-                with self.subTest(path=path, limit=limit):
-                    self.assertEqual(self.page(path, limit=limit).status_code, 422)
+        self.check_limits_rejected("/posts")
 
     @unittest.expectedFailure
     def test_invalid_cursors_are_rejected(self):
-        for path in ("/posts", "/posts/mine"):
-            for cursor in ("", "garbage", "eyJ0IjoxfQ", "a" * 500):
-                with self.subTest(path=path, cursor=cursor):
-                    self.assertEqual(self.page(path, cursor=cursor).status_code, 422)
+        self.check_cursors_rejected("/posts")
 
     @unittest.expectedFailure
     def test_page_parameters_need_paged_true(self):
-        # A caller that drops paged=true must not silently get the whole array.
-        for path in ("/posts", "/posts/mine"):
-            for params in ({"limit": "5"}, {"cursor": "x"}, {"paged": "false"}, {"paged": "1"}):
-                with self.subTest(path=path, params=params):
-                    response = self.client.get(path, params=params, headers=self.headers["bobby"])
-                    self.assertEqual(response.status_code, 422, response.text)
+        self.check_paged_required("/posts")
 
     @unittest.expectedFailure
     def test_every_post_appears_once_despite_an_insert_between_pages(self):
@@ -171,6 +179,19 @@ class MemberFeedPageTests(FeedFixture):
 
 
 class OwnerPageTests(FeedFixture):
+    # Validation on /posts/mine lands with S2-03, separately from the member feed.
+    @unittest.expectedFailure
+    def test_owner_out_of_range_limits_are_rejected(self):
+        self.check_limits_rejected("/posts/mine")
+
+    @unittest.expectedFailure
+    def test_owner_invalid_cursors_are_rejected(self):
+        self.check_cursors_rejected("/posts/mine")
+
+    @unittest.expectedFailure
+    def test_owner_page_parameters_need_paged_true(self):
+        self.check_paged_required("/posts/mine")
+
     @unittest.expectedFailure
     def test_owner_draft_pages_list_all_their_drafts(self):
         sizes, ids = self.walk("/posts/mine", user="alice", published="false")
@@ -209,7 +230,6 @@ class OwnerPageTests(FeedFixture):
         self.assertFalse(ids & set(self.draft_ids["alice"]))
         body = stolen.json()
         self.assertEqual((body["published_total"], body["draft_total"]), (10, 2))
-
     @unittest.expectedFailure
     def test_a_drafts_cursor_reused_on_the_member_feed_shows_no_drafts(self):
         alice_first = self.page("/posts/mine", user="alice", published="false").json()
