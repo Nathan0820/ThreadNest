@@ -23,7 +23,7 @@ authorization, database migrations, automated checks, and deployment boundaries.
 - **Responsive interface:** desktop and mobile navigation, loading and empty
   states, recoverable errors, and confirmation before deleting or discarding work.
 - **Backend operations:** explicit Alembic migrations, process/database health
-  endpoints, Docker development, and automated Sprint 1 releases to AWS.
+  endpoints, Docker development, and automated sprint-branch releases to AWS.
 
 Likes, replies, following, search, profile bios, and post attachments are not
 implemented. The members-only feed currently lists all published posts without pagination.
@@ -259,7 +259,7 @@ release ordering, verification, and rollback.
 
 The backend demo is in Singapore (`ap-southeast-1`) on ECS Fargate with a private
 RDS PostgreSQL database. Initial infrastructure provisioning remains manual. The
-[Sprint 1 preview](https://preview-ocfh--threadnest.amplify.app) runs on Amplify
+[preview](https://preview-ocfh--threadnest.amplify.app) runs on Amplify
 in Tokyo (`ap-northeast-1`). See the [Sprint 1 release audit](infra/aws/sprint-1-audit.md)
 for the CI/CD diagram, live browser results, and remaining verification work.
 The [operations guide](infra/aws/operations.md) covers branch rules, monitoring,

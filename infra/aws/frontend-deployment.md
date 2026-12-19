@@ -2,10 +2,10 @@
 
 The Next.js frontend is configured for Amplify Gen 3 in **Tokyo
 (`ap-northeast-1`)**. The FastAPI service and PostgreSQL database stay in Singapore.
-The selected frontend environment is `preview`, representing the Sprint 1 demo;
+The selected frontend environment is `preview`, representing the active sprint's demo;
 the reserved `production` environment is not deployed by this workflow.
 
-The [Sprint 1 preview](https://preview-ocfh--threadnest.amplify.app) is live.
+The [preview](https://preview-ocfh--threadnest.amplify.app) is live.
 The release helper reads the public URL from Amplify deployment metadata and
 writes it to the GitHub run summary.
 

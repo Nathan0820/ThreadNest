@@ -1,4 +1,4 @@
-# Sprint 1 operations
+# Operations
 
 ## Merge controls
 

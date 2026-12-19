@@ -88,7 +88,8 @@ from a new sprint branch instead:
 1. Change the branch in `ci.yml`, `scripts/release_aws.py`,
    `scripts/release_frontend.py`, `scripts/configure_cd.py` and
    `backend/tests/test_frontend_cd.py`. Update every doc that names the release
-   branch (`git grep -n 'sprint/<old>'`), except the historical sprint docs.
+   branch or sprint (`git grep -niE 'sprint[/ -]?<old>'`), except the historical
+   sprint docs.
    Open a PR into the new branch.
 2. Before merging, replace the old branch with the new one in the environment's
    deployment branch rules (**Settings → Environments → sprint-1-demo**): add
