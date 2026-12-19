@@ -222,7 +222,6 @@ export function AppShell({
               {session.user ? (
                 <>
                   <div className="sidebar-note">
-                    <div className="small-eyebrow">YOUR SPACE</div>
                     <h2>
                       Good to have
                       <br />
@@ -253,7 +252,6 @@ export function AppShell({
                 </>
               ) : (
                 <div className="sidebar-note">
-                  <div className="small-eyebrow">A PLACE TO CONNECT</div>
                   <h2>
                     Your next thought
                     <br />
