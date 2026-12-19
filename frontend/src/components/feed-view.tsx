@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import useSWR from "swr";
 import useSWRInfinite from "swr/infinite";
 import {
@@ -12,10 +13,12 @@ import {
   Globe2,
   Loader2,
   RefreshCw,
+  Shuffle,
   SquarePen,
 } from "lucide-react";
 import { useApp } from "@/components/app-shell";
 import { PostCard } from "@/components/post-card";
+import { prompts } from "@/components/landing";
 import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -105,6 +108,7 @@ export function FeedView({ scope }: { scope: FeedScope }) {
   const posts = data?.flatMap((page) => page.items) ?? [];
   const hasMore = !!data?.at(-1)?.next_cursor;
   const loadingMore = !!data && size > data.length && !error;
+  const [prompt, setPrompt] = useState(0);
   return (
     <>
       <header className="feed-header">
@@ -130,7 +134,15 @@ export function FeedView({ scope }: { scope: FeedScope }) {
               pictureId={user?.picture_id}
             />
             <button onClick={() => compose()} className="composer-prompt">
-              What’s on your mind?
+              <span key={prompt}>{prompts[prompt]}</span>
+            </button>
+            <button
+              type="button"
+              className="composer-shuffle"
+              aria-label="Show another writing prompt"
+              onClick={() => setPrompt((prompt + 1) % prompts.length)}
+            >
+              <Shuffle size={15} />
             </button>
             <Button
               variant="outline"
