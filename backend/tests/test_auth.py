@@ -1,12 +1,15 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import os
+import threading
+import time
 import unittest
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 import jwt
 
-from app import models
+from app import models, security
 from app.main import app
 from app.security import account_binding, verify_password
 from tests.base import ApiTestCase, TEST_SIGNING_KEY
@@ -169,3 +172,27 @@ class SigningConfigurationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PasswordHashConcurrencyTests(unittest.TestCase):
+    def test_argon2_calls_are_capped_to_protect_task_memory(self):
+        lock = threading.Lock()
+        active = peak = 0
+
+        def slow(*_args):
+            nonlocal active, peak
+            with lock:
+                active += 1
+                peak = max(peak, active)
+            time.sleep(0.05)
+            with lock:
+                active -= 1
+            return True
+
+        with patch.object(security._password_hash, "verify", side_effect=slow), \
+                patch.object(security._password_hash, "hash", side_effect=slow):
+            with ThreadPoolExecutor(max_workers=12) as pool:
+                calls = [pool.submit(security.verify_password, "p", "h") for _ in range(6)]
+                calls += [pool.submit(security.hash_password, "p") for _ in range(6)]
+                self.assertTrue(all(call.result() for call in calls))
+        self.assertEqual(peak, 2)

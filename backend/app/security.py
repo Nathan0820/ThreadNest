@@ -1,12 +1,16 @@
 from datetime import datetime, timedelta, timezone
 import hmac
 import os
+import threading
 
 import jwt
 from pwdlib import PasswordHash
 
 
 _password_hash = PasswordHash.recommended()
+# Each Argon2 call uses 64 MiB; cap concurrent calls so login bursts can't exhaust the 512 MB task.
+# shortcut: queues instead of rejecting, so a login flood still slows sign-in; replace with per-IP rate limiting (PRD P6)
+_hash_slots = threading.BoundedSemaphore(2)
 ACCESS_TOKEN_EXPIRE_SECONDS = 30 * 60
 JWT_ALGORITHM = "HS256"
 JWT_ISSUER = "social-api"
@@ -14,11 +18,13 @@ JWT_AUDIENCE = "social-api"
 
 
 def hash_password(password: str) -> str:
-    return _password_hash.hash(password)
+    with _hash_slots:
+        return _password_hash.hash(password)
 
 
 def verify_password(password: str, hashed_password: str) -> bool:
-    return _password_hash.verify(password, hashed_password)
+    with _hash_slots:
+        return _password_hash.verify(password, hashed_password)
 
 
 # Unknown accounts still perform Argon2 verification before login is rejected.
