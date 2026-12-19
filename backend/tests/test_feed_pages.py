@@ -132,30 +132,24 @@ class FixtureTests(FeedFixture):
 
 
 class MemberFeedPageTests(FeedFixture):
-    @unittest.expectedFailure
     def test_default_pages_are_20_in_feed_order(self):
         sizes, ids = self.walk()
         self.assertEqual(sizes, [20, 20, 20])
         self.assertEqual(ids, self.published_ids)
 
-    @unittest.expectedFailure
     def test_limit_is_honoured_up_to_50(self):
         self.assertEqual(self.walk(limit=7)[0], [7] * 8 + [4])
         self.assertEqual(self.walk(limit=50)[0], [50, 10])
 
-    @unittest.expectedFailure
     def test_out_of_range_limits_are_rejected(self):
         self.check_limits_rejected("/posts")
 
-    @unittest.expectedFailure
     def test_invalid_cursors_are_rejected(self):
         self.check_cursors_rejected("/posts")
 
-    @unittest.expectedFailure
     def test_page_parameters_need_paged_true(self):
         self.check_paged_required("/posts")
 
-    @unittest.expectedFailure
     def test_every_post_appears_once_despite_an_insert_between_pages(self):
         first = self.page().json()
         created = self.client.post(
@@ -169,7 +163,6 @@ class MemberFeedPageTests(FeedFixture):
         # The new post shows up after a refresh, on the first page.
         self.assertEqual(self.page().json()["items"][0]["id"], created.json()["data"]["id"])
 
-    @unittest.expectedFailure
     def test_member_pages_never_include_drafts(self):
         _, ids = self.walk(user="alice")
         drafts = set(self.draft_ids["alice"]) | set(self.draft_ids["bobby"])
