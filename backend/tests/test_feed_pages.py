@@ -55,13 +55,14 @@ class FeedFixture(ApiTestCase):
             rows = session.query(models.Post).all()
             order = sorted(rows, key=lambda post: (post.created_at, post.id), reverse=True)
             self.published_ids = [post.id for post in order if post.published]
-            self.draft_ids, self.own_published_ids = (
-                {
-                    name: [p.id for p in order if p.published is published and p.author_id == uid]
-                    for name, uid in self.user_ids.items()
-                }
-                for published in (False, True)
-            )
+            self.draft_ids = {
+                name: [p.id for p in order if not p.published and p.author_id == uid]
+                for name, uid in self.user_ids.items()
+            }
+            self.own_published_ids = {
+                name: [p.id for p in order if p.published and p.author_id == uid]
+                for name, uid in self.user_ids.items()
+            }
 
     def page(self, path="/posts", user="bobby", **params):
         return self.client.get(path, params={"paged": "true", **params}, headers=self.headers[user])
@@ -128,6 +129,14 @@ class MemberFeedPageTests(FeedFixture):
                 self.assertEqual(self.page(cursor=cursor).status_code, 422)
 
     @unittest.expectedFailure
+    def test_page_parameters_need_paged_true(self):
+        # A caller that drops paged=true must not silently get the whole array.
+        for params in ({"limit": "5"}, {"cursor": "x"}, {"paged": "false"}, {"paged": "1"}):
+            with self.subTest(params=params):
+                response = self.client.get("/posts", params=params, headers=self.headers["bobby"])
+                self.assertEqual(response.status_code, 422, response.text)
+
+    @unittest.expectedFailure
     def test_every_post_appears_once_despite_an_insert_between_pages(self):
         first = self.page().json()
         created = self.client.post(
@@ -185,6 +194,13 @@ class OwnerPageTests(FeedFixture):
         self.assertFalse(ids & set(self.draft_ids["alice"]))
         body = stolen.json()
         self.assertEqual((body["published_total"], body["draft_total"]), (10, 2))
+
+    @unittest.expectedFailure
+    def test_a_drafts_cursor_reused_on_the_member_feed_shows_no_drafts(self):
+        alice_first = self.page("/posts/mine", user="alice", published="false").json()
+        _, ids = self.walk(user="bobby", cursor=alice_first["next_cursor"])
+        drafts = set(self.draft_ids["alice"]) | set(self.draft_ids["bobby"])
+        self.assertFalse(drafts & set(ids))
 
 
 class FeedBaselineTests(FeedFixture):

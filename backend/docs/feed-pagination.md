@@ -11,10 +11,13 @@ lands. An unexpected pass fails the suite, so a mark can't be forgotten.
 
 | Parameter | Rule |
 | --- | --- |
-| `paged` | `true` returns a page. Absent keeps today's array response. |
+| `paged` | `true` returns a page. Absent keeps today's array response. Any other value returns 422. |
 | `limit` | Integer 1–50. Default 20. Anything else returns 422. |
 | `cursor` | The `next_cursor` from the previous page. Omit for the first page. A malformed cursor returns 422. Editing a cursor can only move the position, never widen what is visible (see Privacy). |
 | `published` | `/posts/mine` only, unchanged. |
+
+`limit` or `cursor` without `paged=true` returns 422, so a caller that drops
+`paged=true` can't silently get the whole array.
 
 Every request still needs a signed-in member (401 otherwise).
 
