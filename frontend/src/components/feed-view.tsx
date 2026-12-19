@@ -10,6 +10,7 @@ import {
   CircleAlert,
   FilePenLine,
   Globe2,
+  Loader2,
   RefreshCw,
   SquarePen,
 } from "lucide-react";
@@ -23,10 +24,10 @@ import { feedKey } from "@/lib/feeds";
 import type { FeedScope, Post, PostPage } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-export function FeedSkeleton() {
+export function FeedSkeleton({ count = 3 }: { count?: number }) {
   return (
     <div role="status" aria-label="Loading posts">
-      {[0, 1, 2].map((key) => (
+      {Array.from({ length: count }, (_, key) => (
         <div className="post-card skeleton-post" key={key}>
           <Skeleton className="size-10 rounded-full" />
           <div className="flex-1 space-y-3">
@@ -181,7 +182,10 @@ export function FeedView({ scope }: { scope: FeedScope }) {
           ))}
           {error ? (
             <div className="feed-more" role="alert">
-              <p>{errorMessage(error)}</p>
+              <p>
+                <CircleAlert size={15} />
+                {errorMessage(error)}
+              </p>
               <Button variant="outline" onClick={() => mutate()}>
                 <RefreshCw size={15} />
                 Try again
@@ -194,6 +198,7 @@ export function FeedView({ scope }: { scope: FeedScope }) {
                 onClick={() => setSize(size + 1)}
                 disabled={loadingMore}
               >
+                {loadingMore && <Loader2 className="animate-spin" size={15} />}
                 {loadingMore ? "Loading…" : "Load more"}
               </Button>
             </div>
@@ -243,7 +248,7 @@ export function PostDetail({ id }: { id: string }) {
         <h1>Post</h1>
       </header>
       {isLoading ? (
-        <FeedSkeleton />
+        <FeedSkeleton count={1} />
       ) : error ? (
         <ErrorState error={error} retry={() => mutate()} />
       ) : data ? (

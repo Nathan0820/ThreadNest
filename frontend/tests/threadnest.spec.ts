@@ -345,7 +345,10 @@ test("browser and API agree on emoji limits, and rejected edits keep the origina
   await composer.getByLabel("Title", { exact: true }).fill("Long thought");
   const thought = composer.getByLabel("Your thought", { exact: true });
   await thought.fill("🧵".repeat(2001));
-  await expect(composer.getByText("2,001 / 2,000")).toBeVisible();
+  const count = composer.getByText("2,001 / 2,000");
+  await expect(count).toBeVisible();
+  await expect(count).toHaveAttribute("data-over", "true");
+  await expect(thought).toHaveAccessibleDescription("2,001 / 2,000");
   await composer.getByRole("button", { name: "Post", exact: true }).click();
   await expect(composer.getByRole("alert")).toHaveText(
     "Keep your thought to 2,000 characters or fewer.",

@@ -53,6 +53,8 @@ export function ComposerDialog({
     title !== (initialPost?.title || "") ||
     content !== (initialPost?.content || "");
   const empty = !title.trim() || !content.trim();
+  const titleLength = characters(title.trim());
+  const contentLength = characters(content.trim());
   function close() {
     if (saving) return;
     if (changed) setDiscardOpen(true);
@@ -150,11 +152,16 @@ export function ComposerDialog({
                 autoFocus
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
+                aria-describedby="post-title-count"
                 placeholder="Give your thought a title"
                 disabled={!!saving}
               />
-              <span className="character-count">
-                {characters(title.trim())} / 120
+              <span
+                id="post-title-count"
+                className="character-count"
+                data-over={titleLength > 120 || undefined}
+              >
+                {titleLength} / 120
               </span>
             </div>
             <div className="field-group">
@@ -163,12 +170,17 @@ export function ComposerDialog({
                 id="post-content"
                 value={content}
                 onChange={(event) => setContent(event.target.value)}
+                aria-describedby="post-content-count"
                 placeholder="What’s on your mind?"
                 rows={7}
                 disabled={!!saving}
               />
-              <span className="character-count">
-                {characters(content.trim()).toLocaleString()} / 2,000
+              <span
+                id="post-content-count"
+                className="character-count"
+                data-over={contentLength > 2000 || undefined}
+              >
+                {contentLength.toLocaleString()} / 2,000
               </span>
             </div>
             {error && (
