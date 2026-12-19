@@ -39,3 +39,17 @@ htmlcov/
 # Frontend dependencies and generated files
 node_modules/
 coverage/
+
+# Local assistant memory
+/.memory/
+
+# Personal Sprint 1 interview guides
+/docs/Threadnest-Sprint-1-Interview.docx
+/docs/sprint-1-interview.md
+
+# Local project onboarding guides
+/docs/threadnest-onboarding.md
+/docs/Threadnest-Onboarding.docx
+
+# Public AWS RDS trust anchors, required by the deployment image.
+!backend/certs/rds-ap-southeast-1-bundle.pem

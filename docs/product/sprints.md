@@ -1,0 +1,81 @@
+# Threadnest sprint plan
+
+[Product requirements](PRD.md) · Draft 0.2 · 19 December 2026
+
+**Recommendation** — finish Sprint 1, then make feed reads predictable in Sprint 2. Ship likes and comments in Sprint 3, then connect people through profiles, followers and a Following feed in Sprint 4.
+
+Sprint numbers express order. Duration, available hours and team velocity are open. Plan one working feature at a time, measure actual effort in Sprint 2 and split later sprints if needed. The developer owns delivery and verification. Name a pilot organizer and moderation contact before onboarding participants.
+
+## Close Sprint 1
+
+- [x] Both jobs in [the release after PR #10](https://github.com/Nathan0820/ThreadNest/actions/runs/50433866329) deployed successfully. The preview reported revision `e7ff306`. A disposable account test verified cancellation, wrong-password rejection, successful deletion, second-session invalidation and rejection of a subsequent login.
+- [x] AWS confirmed the email subscription and both CloudWatch alarms reported `OK`. See the [operations guide](../../infra/aws/operations.md).
+- [ ] If no controlled draft existed before this deployment, schedule a before-and-after check for the next one. Record only the test ID and outcome.
+- [ ] Review Sprint 1 against the [audit](../../infra/aws/sprint-1-audit.md). Merge the tested `sprint/1` branch into `main` through a PR. Create `sprint/2` from updated `main` and extend required checks to that branch.
+
+**Release decision.** CI already covers `sprint/**`. The current release jobs, artifact uploads, stale-commit checks, release scripts, environment and AWS trust are tied to Sprint 1. A green Sprint 2 build alone will not update the preview. Proposed policy for this short-lived demo is one active sprint branch at a time. Confirm that policy before changing permissions.
+
+The release PR must review [the workflow](../../.github/workflows/ci.yml), [environment setup](../../scripts/configure_cd.py), [OIDC trust](../../infra/aws/cd-trust.json), [backend release](../../scripts/release_aws.py) and [frontend release](../../scripts/release_frontend.py) together. Keep release concurrency and stale-commit checks aligned. Test that PRs, stale revisions and other branches cannot deploy. Reuse the demo only while the budget permits. Do not grant all sprint branches release access.
+
+## Sprint 2 · Read larger feeds without losing your place
+
+**Demo** — With 45 published posts and private drafts, a reader loads 20, then 20, then 5 posts. A newly published post appears after refresh. A failed page request leaves the first page intact. The author sees accurate totals and a second account sees no drafts.
+
+| Order | Work item | Completion test | Depends on |
+| --- | --- | --- | --- |
+| S2-01 | Specify the page contract and create deterministic fixtures. Include tied timestamps, two authors, drafts and legacy posts without owners. | A failing test describes the first page, cursor, final page, invalid input and private scope. Record current query and payload sizes. | Sprint branch ready |
+| S2-02 | Add bounded authenticated feed reads in FastAPI and forward the cursor through Next.js. Use the existing descending creation time and ID order. | Traverse every original published post ID exactly once despite an intervening insert. Invalid cursors fail clearly. Default 20, maximum 50. | S2-01 |
+| S2-03 | Page owner-only lists and return separate published and draft totals. | A member with 45 published posts and 23 drafts sees both complete totals. A different account cannot reuse a cursor to see them. | S2-02 |
+| S2-04 | Add Load more, retry, end-of-list and refresh to all three views. Reconcile cached pages after edits, publication, deletion and sign-out. | Run the demo on desktop and mobile. Back navigation preserves loaded items. Switching accounts exposes no previous private data. | S2-02, S2-03 |
+| S2-05 | Apply P2 validation and audience labels to create and edit. | API and browser agree on trimmed blank input, exact limits, over-limit text and emoji. Invalid edits preserve the original post. | Independent |
+| S2-06 | Prepare the release handoff described above and test against disposable data. | Verify the intended SHA, readiness, draft persistence and rollback instructions. Record actual hours and carryover. | Policy decision, S2-01 through S2-05 for release |
+
+**Proposed contract.** Add an opt-in page response containing `items` and `next_cursor`. A null cursor ends the list. Preserve existing array responses during the backend-first rollout so the old frontend continues working. Move all first-party readers and smoke tests before retiring the old contract. Apply ownership and visibility filters before the cursor and limit. A cursor conveys position only. Record the plan for removing unbounded reads.
+
+**Backend exercise.** Compare PostgreSQL query plans on a disposable dataset of 10,000 posts before and after any proposed index. Explain the tie-breaker, measure page size and database calls, and check whether adding an index helps both member feed and owner queries. Keep benchmark data out of the hosted demo.
+
+**If capacity is tight**, ship member feed pagination and validation first. Keep existing owner lists and totals working together until both can migrate. Move unfinished items to the next planning review and keep P1 open.
+
+## Sprint 3 · Likes and comments
+
+**Demo** — Jin likes Maya’s post from Home and opens the post to comment. Maya sees one like and one comment. Jin edits the comment, unlikes the post and sees the same totals after reloading.
+
+| Order | Work item | Completion test |
+| --- | --- | --- |
+| S3-01 | Add post likes and viewer state (P8). Enforce a unique member and post pair in PostgreSQL. Use explicit like and unlike operations. | Two concurrent likes add one row. Repeating unlike leaves zero. Verify counts from a second account and deny guest access. |
+| S3-02 | Show accessible like controls and totals in feeds and detail. | Counts stay consistent after navigation. A failed request restores the old state. Loading 20 posts avoids a separate query per post. |
+| S3-03 | Add one level of comments, totals and author controls (P3–P4). | Only members can read. Members can add, edit and remove their own comments. Test duplicate submission, pagination, closing and reopening comments, and denied edits by a second account. |
+| S3-04 | Handle hidden and deleted content across both features. | Unpublish, remove an interaction through private history and republish. Only surviving interactions reappear. Delete the post or account and verify related records and counts. |
+
+**Backend exercise.** Compare counting interactions in a grouped query with maintaining counters. Start with grouped queries and test two simultaneous writes against PostgreSQL. Include a migration test with existing posts and no interactions.
+
+## Sprint 4 · Followers, following and profiles
+
+**Demo** — Jin follows Maya. Jin’s Following list contains Maya and Maya’s Followers list contains Jin. Maya follows Jin back. Jin unfollows Maya. Only Maya’s follow remains.
+
+| Order | Work item | Completion test |
+| --- | --- | --- |
+| S4-01 | Link author names to read-only profiles (P9). | Signed-in members see the username, counts and paginated published posts. Drafts and email stay private. Legacy posts without an author have no profile link. |
+| S4-02 | Add follow and unfollow controls, counts and both paginated lists. | Enforce a unique directed pair and reject self-follows. Concurrent retries leave correct totals. Verify both sides after account deletion. |
+| S4-03 | Add the Following feed beside Home (P10). | With three accounts, show the followed author’s published posts only. Verify empty state, pagination, unfollow, unpublish and sign-out. Home requires sign-in. |
+
+**Backend exercise.** Draw the two foreign keys from a follow to users. Compare indexes for listing followers versus following. Inspect the joined feed query on the Sprint 2 dataset and explain why privacy filters must run before pagination.
+
+## Roadmap after Sprint 4
+
+| Sprint | User outcome and scope | Backend lesson | Exit demo |
+| --- | --- | --- | --- |
+| 5 · Activity, P5 | See new followers, likes and comments in a private in-app inbox. | Query across tables, track per-user read state and avoid one query per item. | Open a comment and a follower profile. Unread counts survive refresh. Undo a like and unpublish a post to verify unavailable entries disappear. |
+| 6 · Community controls, P6 | Report, mute and review content. Set and test limits for login and writes. | Enforce operator permissions, audit moderation decisions and compare rate-limit storage options. | A member reports and mutes an author. An operator hides the content. Another member cannot read the report. A limited client can retry after the stated interval. |
+| 7 · Account access, P7 | Verify email and recover a lost password. Recheck account deletion across follows, likes, comments, activity and reports. | Handle expiring single-use tokens, delivery failures, recovery abuse and session invalidation. | A tester recovers access using a test mailbox. A reused link fails, prior sessions stop working and unrelated accounts are unchanged. |
+| 8 · Pilot and review | Run the seven-day pilot in the PRD and fix the largest observed obstacle. | Produce reproducible aggregate queries, review errors and measure hosting usage. | Present outcomes against all five pilot targets, observed friction and a decision on the next feature. |
+
+These are proposed outcomes. If a sprint is too large, split work at a demonstrable user flow. Keep tester recruitment behind the privacy, support, recovery and budget checks. If the group wants private access, revise P1–P10 before proceeding.
+
+## Definition of done for each sprint
+
+1. Demonstrate the agreed user journey, empty state, failure recovery and unauthorized behavior with two accounts where applicable.
+2. Test migrations on fresh and existing data when the schema changes. Check query counts and document rollback or a safe forward fix.
+3. Pass backend/PostgreSQL, Docker, AWS validation and frontend/browser checks. Review changes through a feature PR such as `sprint-2/feat/feed-pagination` into `sprint/2`.
+4. Record which revision is actually running, verify hosted behavior when released and note any remaining gaps. Review actual AWS usage against the agreed budget.
+5. Capture one backend lesson, compare planned and completed work, and update the PRD before choosing the next sprint. Promote the finished integration branch to `main` through review.

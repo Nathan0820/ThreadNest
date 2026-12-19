@@ -1,0 +1,8 @@
+{
+  "name": "threadnest",
+  "deploy": {
+    "install": "npm ci --include=dev",
+    "build": "npm run build:hosting",
+    "output_directory": ".amplify"
+  }
+}

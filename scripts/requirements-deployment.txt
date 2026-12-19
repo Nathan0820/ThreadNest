@@ -1,0 +1,3 @@
+boto3==1.45.3
+# Required by local AWS CLI login profiles; GitHub uses OIDC credentials.
+botocore[crt]==1.45.3

@@ -1,0 +1,137 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: ThreadNest demo availability and database storage alarms
+Parameters:
+  DatabaseId:
+    Type: String
+  SiteOrigin:
+    Type: String
+    AllowedPattern: 'https://[a-z0-9-]+\.amplify\.app'
+Resources:
+  Alerts:
+    Type: AWS::SNS::Topic
+  ProbeLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-probe'
+      RetentionInDays: 7
+  ProbeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: WriteProbeLogs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt ProbeLogs.Arn
+  Probe:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-probe'
+      Role: !GetAtt ProbeRole.Arn
+      Runtime: python3.13
+      Handler: index.handler
+      Timeout: 25
+      Environment:
+        Variables:
+          ORIGIN: !Ref SiteOrigin
+      Code:
+        ZipFile: |
+          import json
+          import os
+          import urllib.request
+
+          def handler(event, context):
+              url = os.environ["ORIGIN"] + "/api/health"
+              with urllib.request.urlopen(url, timeout=18) as response:
+                  if response.status != 200 or response.url != url:
+                      raise RuntimeError("Unexpected health response")
+                  data = json.loads(response.read(4096))
+                  if data.get("status") != "ok" or not data.get("revision"):
+                      raise RuntimeError("Gateway or API unhealthy")
+                  return data["revision"]
+  NoRetry:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties:
+      FunctionName: !Ref Probe
+      Qualifier: '$LATEST'
+      MaximumRetryAttempts: 0
+      MaximumEventAgeInSeconds: 60
+  Schedule:
+    Type: AWS::Events::Rule
+    Properties:
+      ScheduleExpression: rate(1 minute)
+      Targets:
+        - Id: CheckSite
+          Arn: !GetAtt Probe.Arn
+  AllowSchedule:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Probe
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt Schedule.Arn
+  Availability:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: ThreadNest preview health failed or the probe stopped. Check Amplify, ECS, RDS and probe logs.
+      ComparisonOperator: LessThanThreshold
+      Threshold: 1
+      EvaluationPeriods: 5
+      DatapointsToAlarm: 3
+      TreatMissingData: breaching
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+      Metrics:
+        - Id: successes
+          Expression: 'calls - FILL(errors, 0)'
+          ReturnData: true
+        - Id: calls
+          ReturnData: false
+          MetricStat:
+            Period: 60
+            Stat: Sum
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Invocations
+              Dimensions:
+                - Name: FunctionName
+                  Value: !Ref Probe
+        - Id: errors
+          ReturnData: false
+          MetricStat:
+            Period: 60
+            Stat: Sum
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Errors
+              Dimensions:
+                - Name: FunctionName
+                  Value: !Ref Probe
+  LowStorage:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: ThreadNest PostgreSQL has under 3 GiB of free storage.
+      Namespace: AWS/RDS
+      MetricName: FreeStorageSpace
+      Dimensions:
+        - Name: DBInstanceIdentifier
+          Value: !Ref DatabaseId
+      Statistic: Minimum
+      Period: 300
+      EvaluationPeriods: 2
+      ComparisonOperator: LessThanThreshold
+      Threshold: 3221225472
+      TreatMissingData: missing
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+Outputs:
+  TopicArn:
+    Value: !Ref Alerts

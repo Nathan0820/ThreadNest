@@ -1,0 +1,233 @@
+"use client";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import useSWR from "swr";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  CircleAlert,
+  FilePenLine,
+  Globe2,
+  RefreshCw,
+  SquarePen,
+} from "lucide-react";
+import { useApp } from "@/components/app-shell";
+import { PostCard } from "@/components/post-card";
+import { UserAvatar } from "@/components/user-avatar";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ClientError, clientRequest, errorMessage } from "@/lib/client-api";
+import type { FeedScope, Post } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+export function FeedSkeleton() {
+  return (
+    <div role="status" aria-label="Loading posts">
+      {[0, 1, 2].map((key) => (
+        <div className="post-card skeleton-post" key={key}>
+          <Skeleton className="size-10 rounded-full" />
+          <div className="flex-1 space-y-3">
+            <Skeleton className="h-3 w-32" />
+            <Skeleton className="h-4 w-3/4" />
+            <Skeleton className="h-3 w-full" />
+            <Skeleton className="h-3 w-4/5" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+export function ErrorState({
+  error,
+  retry,
+}: {
+  error: unknown;
+  retry: () => void;
+}) {
+  const expired = error instanceof ClientError && error.status === 401;
+  return (
+    <div className="empty-state error-state" role="alert">
+      <span className="empty-icon">
+        <CircleAlert size={24} />
+      </span>
+      <h2>{expired ? "Let’s get you signed in." : "A little interruption."}</h2>
+      <p>{errorMessage(error)}</p>
+      {expired ? (
+        <Button asChild>
+          <Link href="/login">Sign in again</Link>
+        </Button>
+      ) : (
+        <Button variant="outline" onClick={retry}>
+          <RefreshCw size={15} />
+          Try again
+        </Button>
+      )}
+    </div>
+  );
+}
+const copy = {
+  home: {
+    title: "Home",
+    description: "A fresh thought starts here.",
+    empty: "A quiet start.",
+    hint: "Be the first to put a thought out into the world.",
+    action: "Write the first post",
+  },
+  mine: {
+    title: "Your posts",
+    description: "A little collection of your thoughts.",
+    empty: "Your story starts here.",
+    hint: "The posts you share will have a home right here.",
+    action: "Write a post",
+  },
+  drafts: {
+    title: "Drafts",
+    description: "A little more time to find the words.",
+    empty: "Room for a work in progress.",
+    hint: "Save a thought as a draft. It stays private until you’re ready to share.",
+    action: "Start a draft",
+  },
+};
+export function FeedView({ scope }: { scope: FeedScope }) {
+  const { user, compose, unavailable } = useApp();
+  const info = copy[scope];
+  const router = useRouter();
+  const key = !user
+    ? null
+    : scope === "home"
+      ? "/api/posts"
+      : `/api/posts/mine?published=${scope === "mine"}`;
+  const { data, error, isLoading, isValidating, mutate } = useSWR<Post[]>(
+    key,
+    clientRequest,
+    { shouldRetryOnError: false },
+  );
+  return (
+    <>
+      <header className="feed-header">
+        <div>
+          <h1>{info.title}</h1>
+          <p>{info.description}</p>
+        </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Refresh posts"
+          onClick={() => mutate()}
+          disabled={isValidating}
+        >
+          <RefreshCw className={cn(isValidating && "animate-spin")} size={17} />
+        </Button>
+      </header>
+      {scope === "home" ? (
+        <>
+          <div className="feed-composer">
+            <UserAvatar
+              name={user?.username || "You"}
+              pictureId={user?.picture_id}
+            />
+            <button onClick={() => compose()} className="composer-prompt">
+              What’s on your mind?
+            </button>
+            <Button
+              variant="outline"
+              onClick={() => compose()}
+              className="composer-post-button"
+            >
+              Post
+            </Button>
+          </div>
+          <div className="feed-divider">
+            <span>
+              <Globe2 size={13} />
+              From the community
+            </span>
+            <span>
+              Latest
+              <ArrowDown size={12} />
+            </span>
+          </div>
+        </>
+      ) : (
+        <div className="personal-tabs">
+          <Link href="/mine" className={cn(scope === "mine" && "selected")}>
+            Published
+          </Link>
+          <Link href="/drafts" className={cn(scope === "drafts" && "selected")}>
+            Drafts<span className="private-note">Only you</span>
+          </Link>
+        </div>
+      )}
+      {unavailable && !user ? (
+        <ErrorState
+          error={
+            new ClientError(
+              503,
+              "We can’t verify your session right now. Please try again.",
+            )
+          }
+          retry={() => router.refresh()}
+        />
+      ) : isLoading || !key ? (
+        <FeedSkeleton />
+      ) : error ? (
+        <ErrorState error={error} retry={() => mutate()} />
+      ) : data?.length ? (
+        <div aria-busy={isValidating}>
+          {data.map((post) => (
+            <PostCard key={post.id} post={post} />
+          ))}
+          <div className="feed-end">
+            <span />
+            You’re all caught up
+            <span />
+          </div>
+        </div>
+      ) : (
+        <div className="empty-state">
+          <span className="empty-icon">
+            {scope === "drafts" ? (
+              <FilePenLine size={26} />
+            ) : (
+              <SquarePen size={26} />
+            )}
+          </span>
+          <h2>{info.empty}</h2>
+          <p>{info.hint}</p>
+          <Button variant="outline" onClick={() => compose()}>
+            {info.action}
+            <ArrowRight size={15} />
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}
+export function PostDetail({ id }: { id: string }) {
+  const { user } = useApp();
+  const { data, error, isLoading, mutate } = useSWR<{ data: Post }>(
+    user ? `/api/posts/${id}` : null,
+    clientRequest,
+    { shouldRetryOnError: false },
+  );
+  return (
+    <>
+      <header className="detail-header">
+        <Button asChild variant="ghost" size="icon">
+          <Link href="/" aria-label="Back to home">
+            <ArrowLeft size={20} />
+          </Link>
+        </Button>
+        <h1>Post</h1>
+      </header>
+      {isLoading ? (
+        <FeedSkeleton />
+      ) : error ? (
+        <ErrorState error={error} retry={() => mutate()} />
+      ) : data ? (
+        <PostCard post={data.data} detail />
+      ) : null}
+    </>
+  );
+}

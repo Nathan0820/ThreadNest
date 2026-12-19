@@ -1,0 +1,54 @@
+name: threadnest
+
+x-backend: &backend
+  image: threadnest-backend:dev
+  build:
+    context: ./backend
+  environment:
+    DATABASE_URL: postgresql+psycopg2://threadnest@db:5432/threadnest
+    PGPASSWORD: ${DOCKER_POSTGRES_PASSWORD:?Run the Docker environment setup script first}
+    JWT_SECRET_KEY: ${DOCKER_JWT_SECRET_KEY:?Run the Docker environment setup script first}
+
+services:
+  db:
+    image: postgres:18-bookworm
+    environment:
+      POSTGRES_DB: threadnest
+      POSTGRES_USER: threadnest
+      POSTGRES_PASSWORD: ${DOCKER_POSTGRES_PASSWORD:?Run the Docker environment setup script first}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U threadnest -d threadnest"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  migrate:
+    <<: *backend
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  backend:
+    <<: *backend
+    ports:
+      - "127.0.0.1:${DOCKER_API_PORT:-8001}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    init: true
+
+volumes:
+  postgres_data:

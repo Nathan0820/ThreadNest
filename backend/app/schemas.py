@@ -12,7 +12,21 @@ class PostBase(BaseModel):
 
 
 class PostCreate(PostBase):
-    pass
+    model_config = ConfigDict(extra="forbid")
+
+
+class PostResponse(PostBase):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    author_id: int | None
+    author_username: str | None = None
+    author_picture_id: str | None = None
+    created_at: datetime
+
+
+class PostEnvelope(BaseModel):
+    data: PostResponse
 
 
 class UserCreate(BaseModel):
@@ -45,8 +59,15 @@ class UserResponse(BaseModel):
 
     id: int
     username: str
+    picture_id: str | None = None
     email: EmailStr
     created_at: datetime
+
+
+class DeleteAccount(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    username: str = Field(min_length=3, max_length=30)
+    password: SecretStr = Field(min_length=1, max_length=128)
 
 
 class UserLogin(BaseModel):

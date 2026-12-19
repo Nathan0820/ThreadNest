@@ -1,6 +1,101 @@
-# Threadnest Frontend
+# Threadnest frontend
 
-This directory is reserved for the Threadnest user interface. The frontend
-framework and application setup will be chosen when frontend development starts.
+A minimal monochrome interface built with Next.js App Router, TypeScript,
+Tailwind CSS, and shadcn/ui (Radix). Manrope is self-hosted, and the interface
+supports desktop, tablet, and mobile navigation.
 
-Backend source and setup instructions are in [`../backend/`](../backend/README.md).
+## Run locally
+
+Use Node.js 24 LTS and npm. From the repository root, start the updated backend:
+
+```powershell
+python3 scripts/setup_docker_env.py
+docker compose up --build --detach --wait
+```
+
+Then, in another terminal:
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+Open **http://localhost:3000** (or **http://127.0.0.1:3000**). Keep the same
+hostname during a session because cookies are scoped to that hostname. The default
+backend address is `http://127.0.0.1:8001`, matching Docker. Register an account in this database;
+it is separate from the native and AWS databases.
+
+For a native backend on port 8000, copy `.env.example` to `.env.local` and set
+`API_BASE_URL=http://127.0.0.1:8000`. Restart Next.js after changing environment
+variables. `API_BASE_URL` is server-only; never put secrets in `NEXT_PUBLIC_*`.
+
+## Features
+
+- Register, sign in, and sign out.
+- Try the landing page without fetching posts. Sign in to read the feed and individual posts.
+- Create, edit, delete, and publish posts, or move a published post to drafts.
+- Browse your published posts and private drafts.
+- View your account details and post counts.
+- Retry failed requests and confirm deletion or discarding unsaved text.
+
+Likes, replies, following, profile editing, and pagination are future work.
+
+## API and sessions
+
+The browser calls same-origin Next.js route handlers under `/api`. Those handlers
+call FastAPI and keep the JWT in an HttpOnly, SameSite=Lax cookie, marked Secure
+in production. Tokens are never returned to browser JavaScript or stored in
+localStorage. Mutation requests must have a matching Origin. Requests and session
+responses use `no-store`; cached client data is cleared on sign-in and sign-out.
+
+No browser-to-FastAPI CORS configuration is needed for this arrangement. With a
+production reverse proxy, set `APP_ORIGIN` to the exact public HTTPS frontend
+origin and set `API_BASE_URL` to the backend origin. Serve the production frontend
+over HTTPS so its Secure session cookie works.
+
+Sign-out clears the browser cookie. A copied token can still work until its
+30-minute expiry or account deletion. The Account page asks for the current
+password before deleting all owned posts, drafts and the account. The gateway
+checks the request origin and clears the session on successful deletion.
+
+The frontend uses `GET /posts/mine?published=true|false` and
+`author_username` fields from FastAPI. Pushes to `sprint/1` release the backend
+before the Amplify preview in Tokyo. See the
+[hosting and deployment guide](../infra/aws/frontend-deployment.md).
+
+## Hosting build
+
+`npm run build:hosting` uses the pinned Amplify Next.js adapter and produces
+`.amplify/` from the normal production build. CI tests the source and promotes
+that packaged output only after the backend release succeeds. The hosting app
+uses the existing FastAPI API and authentication; it does not create an Amplify
+database or sign-in service.
+
+## Validation
+
+Stop an existing `npm run dev` process before starting browser tests, then restart
+it afterward. Install backend development dependencies as described in the
+[root testing guide](../README.md#automated-validation).
+
+```powershell
+npm run lint
+npm run build
+npm run typecheck
+npm run format:check
+npx playwright install chromium
+npm run test:e2e
+```
+
+The browser suite starts a separate FastAPI process with a temporary SQLite
+database, random JWT key, and migrated schema, plus Next.js on port 3100.
+It covers two-account draft privacy, ownership, publishing/deleting, sessions,
+cross-origin mutation rejection, both local hostnames without an origin override,
+request retries, and mobile unsaved-change flows.
+Neither the normal local database nor AWS is used. Install backend development
+dependencies first; the runner uses `../backend/venv/bin/python`, or
+`BACKEND_PYTHON` when set, or the invoking Python otherwise. Ports 8012 and 3100
+must be free. CI installs Chromium with its required Linux system dependencies.
+
+A production build uses standalone output. `npm run start` also serves a normal
+local build; production hosting must supply environment variables and HTTPS.
