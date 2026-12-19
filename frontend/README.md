@@ -59,10 +59,12 @@ Sign-out clears the browser cookie. A copied token can still work until its
 password before deleting all owned posts, drafts and the account. The gateway
 checks the request origin and clears the session on successful deletion.
 
-The frontend uses `GET /posts/mine?published=true|false` and
-`GET /posts` (`/api/posts` and `/api/posts/mine` forward `paged`, `limit` and
-`cursor`; no view pages yet) and
-`author_username` fields from FastAPI. Pushes to `sprint/2` release the backend
+The Home, Your posts and Drafts views read pages of 20 through
+`/api/posts?paged=true` and `/api/posts/mine?published=true|false&paged=true`,
+with Load more, retry and an end-of-list line. The Account page reads its totals
+from a one-post page. `src/lib/feeds.ts` refreshes every loaded page after an
+edit, publication or deletion, and clears all cached posts on sign-in and
+sign-out. The views also use the `author_username` fields from FastAPI. Pushes to `sprint/2` release the backend
 before the Amplify preview in Tokyo. See the
 [hosting and deployment guide](../infra/aws/frontend-deployment.md).
 

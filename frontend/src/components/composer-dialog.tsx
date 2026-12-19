@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSWRConfig } from "swr";
+import { refreshPosts } from "@/lib/feeds";
 import { UsersRound, Loader2, LockKeyhole } from "lucide-react";
 import { toast } from "sonner";
 import { useApp } from "@/components/app-shell";
@@ -71,9 +72,7 @@ export function ComposerDialog({
         initialPost ? `/api/posts/${initialPost.id}` : "/api/posts",
         { method: initialPost ? "PUT" : "POST", body: parsed.data },
       );
-      await mutate(
-        (key) => typeof key === "string" && key.startsWith("/api/posts"),
-      );
+      await refreshPosts(mutate);
       toast.success(
         published
           ? initialPost?.published

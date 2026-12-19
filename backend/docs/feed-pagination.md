@@ -55,8 +55,14 @@ member's complete counts, whichever `published` filter is used (S2-03).
 1. Backend first (S2-02/S2-03). The array response stays the default, so the
    current frontend keeps working.
 2. Move every first-party reader (the Next.js gateway and SWR views, and the
-   smoke tests) to `paged=true` (S2-04).
+   smoke tests) to `paged=true` (S2-04). Done for the Home, Your posts,
+   Drafts and Account views. The browser test that checks a draft stays out of
+   another member's list still reads the array.
 3. Then make pages the default and remove the unbounded array reads.
+
+Posts get their `created_at` from the app, in UTC with microseconds. SQLite's
+`now()` keeps only whole seconds, and a cursor compared as text against those
+values skipped or repeated posts.
 
 ## Test fixture
 

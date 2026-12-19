@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSWRConfig } from "swr";
+import { clearCache } from "@/lib/feeds";
 import { useState } from "react";
 import { ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
 import { NestMark } from "@/components/brand";
@@ -54,7 +55,7 @@ export function AuthForm({
         `/api/auth/${mode}`,
         { method: "POST", body: result.data },
       );
-      await mutate(() => true, undefined, { revalidate: false });
+      await clearCache(mutate);
       router.replace(
         response.requiresLogin ? "/login?registered=1" : safeReturnPath(next),
       );

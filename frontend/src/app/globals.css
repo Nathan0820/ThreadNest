@@ -461,6 +461,16 @@
   height: 1px;
   background: var(--border);
 }
+.feed-more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 28px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  text-align: center;
+}
 .empty-state {
   display: flex;
   flex-direction: column;

@@ -161,6 +161,21 @@ class MemberFeedPageTests(FeedFixture):
         # The new post shows up after a refresh, on the first page.
         self.assertEqual(self.page().json()["items"][0]["id"], created.json()["data"]["id"])
 
+    def test_posts_created_through_the_api_in_one_second_page_correctly(self):
+        new_ids = []
+        for index in range(3):
+            created = self.client.post(
+                "/posts", json={"title": f"Quick {index}", "content": "Fast", "published": True},
+                headers=self.headers["alice"],
+            )
+            self.assertEqual(created.status_code, 201, created.text)
+            new_ids.insert(0, created.json()["data"]["id"])
+        # The first cursor lands on a post the API created, not on a fixture timestamp.
+        first = self.page(limit="2").json()
+        second = self.page(limit="2", cursor=first["next_cursor"]).json()
+        ids = [item["id"] for item in first["items"] + second["items"]]
+        self.assertEqual(ids, new_ids + self.published_ids[:1])
+
     def test_member_pages_never_include_drafts(self):
         _, ids = self.walk(user="alice")
         drafts = set(self.draft_ids["alice"]) | set(self.draft_ids["bobby"])

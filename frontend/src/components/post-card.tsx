@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useSWRConfig } from "swr";
+import { refreshPosts } from "@/lib/feeds";
 import { useRouter } from "next/navigation";
 import {
   ArrowUpRight,
@@ -93,9 +94,7 @@ export function PostCard({
         method: "PUT",
         body: { title: post.title, content: post.content, published: false },
       });
-      await mutate(
-        (key) => typeof key === "string" && key.startsWith("/api/posts"),
-      );
+      await refreshPosts(mutate);
       toast.success("Moved to drafts. Only you can see it now.");
     } catch (error) {
       toast.error(errorMessage(error));
@@ -106,9 +105,7 @@ export function PostCard({
     setDeleting(true);
     try {
       await clientRequest(`/api/posts/${post.id}`, { method: "DELETE" });
-      await mutate(
-        (key) => typeof key === "string" && key.startsWith("/api/posts"),
-      );
+      await refreshPosts(mutate);
       setConfirmDelete(false);
       toast.success("Post deleted.");
       if (detail) router.replace("/mine");
