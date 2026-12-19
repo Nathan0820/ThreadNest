@@ -60,7 +60,7 @@ password before deleting all owned posts, drafts and the account. The gateway
 checks the request origin and clears the session on successful deletion.
 
 The frontend uses `GET /posts/mine?published=true|false` and
-`author_username` fields from FastAPI. Pushes to `sprint/1` release the backend
+`author_username` fields from FastAPI. Pushes to `sprint/2` release the backend
 before the Amplify preview in Tokyo. See the
 [hosting and deployment guide](../infra/aws/frontend-deployment.md).
 
