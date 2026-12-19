@@ -3,20 +3,20 @@ from sqlalchemy.orm import Session, selectinload
 
 from .. import models, schemas
 from ..database import get_db
-from ..dependencies import get_current_user, get_optional_user
+from ..dependencies import get_current_user
 
 
 router = APIRouter(prefix="/posts", tags=["Posts"])
 
 
 def visible_post(
-    post_id: int, db: Session, user: models.User | None, *, lock: bool = False
+    post_id: int, db: Session, user: models.User, *, lock: bool = False
 ) -> models.Post:
     query = db.query(models.Post).options(selectinload(models.Post.author)).filter(models.Post.id == post_id)
     if lock:
         query = query.with_for_update()
     post = query.first()
-    if post is None or (not post.published and (user is None or post.author_id != user.id)):
+    if post is None or (not post.published and post.author_id != user.id):
         raise HTTPException(status_code=404, detail="Post not found")
     return post
 
@@ -28,7 +28,7 @@ def require_author(post: models.Post, user: models.User) -> None:
 
 @router.get("", response_model=list[schemas.PostResponse])
 def list_posts(
-    db: Session = Depends(get_db), user=Depends(get_optional_user)
+    db: Session = Depends(get_db), user=Depends(get_current_user)
 ):
     return (
         db.query(models.Post)
@@ -55,7 +55,7 @@ def my_posts(
 
 @router.get("/latest", response_model=schemas.PostEnvelope)
 def latest_post(
-    db: Session = Depends(get_db), user=Depends(get_optional_user)
+    db: Session = Depends(get_db), user=Depends(get_current_user)
 ):
     post = (
         db.query(models.Post)
@@ -86,7 +86,7 @@ def create_post(
 def get_post(
     post_id: int = Path(ge=1, le=2147483647),
     db: Session = Depends(get_db),
-    user=Depends(get_optional_user),
+    user=Depends(get_current_user),
 ):
     return {"data": visible_post(post_id, db, user)}
 

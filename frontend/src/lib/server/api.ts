@@ -72,17 +72,7 @@ export function assertSameOrigin(request: Request) {
     );
   }
 }
-export async function readBody<T>(
-  request: Request,
-  schema: z.ZodType<T>,
-): Promise<T> {
-  if (
-    !request.headers
-      .get("content-type")
-      ?.toLowerCase()
-      .startsWith("application/json")
-  )
-    throw new ApiError(415, "Send a JSON request.");
+export async function readBytes(request: Request, limit: number) {
   const reader = request.body?.getReader();
   if (!reader) throw new ApiError(400, "Enter the required details.");
   const chunks: Uint8Array[] = [];
@@ -91,7 +81,7 @@ export async function readBody<T>(
     const { value, done } = await reader.read();
     if (done) break;
     length += value.byteLength;
-    if (length > 16384) {
+    if (length > limit) {
       await reader.cancel();
       throw new ApiError(413, "That request is too large.");
     }
@@ -103,6 +93,20 @@ export async function readBody<T>(
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
+  return bytes;
+}
+export async function readBody<T>(
+  request: Request,
+  schema: z.ZodType<T>,
+): Promise<T> {
+  if (
+    !request.headers
+      .get("content-type")
+      ?.toLowerCase()
+      .startsWith("application/json")
+  )
+    throw new ApiError(415, "Send a JSON request.");
+  const bytes = await readBytes(request, 16384);
   let input: unknown;
   try {
     input = JSON.parse(new TextDecoder().decode(bytes));
@@ -114,10 +118,11 @@ export async function readBody<T>(
     throw new ApiError(422, parsed.error.issues[0]?.message || messages[422]);
   return parsed.data;
 }
-export async function backend<T>(
+type BackendOptions = { method?: string; token?: string; body?: unknown };
+export async function backendResponse(
   path: string,
-  options: { method?: string; token?: string; body?: unknown } = {},
-): Promise<T> {
+  options: BackendOptions = {},
+) {
   let response: Response;
   try {
     const origin = new URL(process.env.API_BASE_URL || "http://127.0.0.1:8001");
@@ -136,11 +141,20 @@ export async function backend<T>(
       redirect: "error",
       signal: AbortSignal.timeout(10000),
       headers: {
-        Accept: "application/json",
-        ...(options.body ? { "Content-Type": "application/json" } : {}),
+        Accept: "application/json, image/jpeg",
+        ...(options.body instanceof Blob
+          ? { "Content-Type": options.body.type }
+          : options.body
+            ? { "Content-Type": "application/json" }
+            : {}),
         ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
       },
-      body: options.body ? JSON.stringify(options.body) : undefined,
+      body:
+        options.body instanceof Blob
+          ? options.body
+          : options.body
+            ? JSON.stringify(options.body)
+            : undefined,
     });
   } catch {
     throw new ApiError(
@@ -154,6 +168,13 @@ export async function backend<T>(
       messages[response.status] ||
         "We couldn’t complete that request. Please try again.",
     );
+  return response;
+}
+export async function backend<T>(
+  path: string,
+  options: BackendOptions = {},
+): Promise<T> {
+  const response = await backendResponse(path, options);
   if (response.status === 204) return undefined as T;
   try {
     return (await response.json()) as T;

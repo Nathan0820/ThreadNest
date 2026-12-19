@@ -4,14 +4,19 @@ Threadnest is a full-stack social app for short posts and conversations, inspire
 by Threads. It combines a responsive monochrome web interface with a FastAPI
 backend, PostgreSQL persistence, and an AWS deployment defined in code.
 
-The current version supports accounts, a public feed, author-owned posts, and
+The current version supports accounts, a members-only feed, author-owned posts, and
 private drafts. The focus is on making those flows work end to end, including
 authorization, database migrations, automated checks, and deployment boundaries.
 
 ## Current capabilities
 
 - **Accounts:** register, sign in, sign out, view account details, and delete your account.
-- **Public feed:** read published posts from all accounts and open individual posts.
+- **Profile pictures:** select the camera on Account to preview, replace or remove
+  a public photo. The app accepts JPG, PNG and WebP files up to 5 MB and saves
+  only a center-cropped 256 × 256 JPEG thumbnail. Initials appear by default.
+- **Appearance:** choose Light, Dark or System from the desktop sidebar or the
+  sun or moon button in the mobile header. Each browser remembers its choice.
+- **Members-only feed:** sign in to read published posts from all accounts and open individual posts.
 - **Post management:** create, edit, delete, and publish your own posts.
 - **Private drafts:** save unfinished posts, publish them later, or move a published
   post back to drafts. Other accounts cannot read your drafts.
@@ -20,8 +25,8 @@ authorization, database migrations, automated checks, and deployment boundaries.
 - **Backend operations:** explicit Alembic migrations, process/database health
   endpoints, Docker development, and automated Sprint 1 releases to AWS.
 
-Likes, replies, following, search, profile editing, and media uploads are not
-implemented. The public feed currently lists all published posts without pagination.
+Likes, replies, following, search, profile bios, and post attachments are not
+implemented. The members-only feed currently lists all published posts without pagination.
 
 ## Architecture
 
@@ -64,9 +69,10 @@ microservices, message queues, or Redis services in the current implementation.
 4. For authenticated API requests, the gateway forwards the token to FastAPI.
    The backend validates the token, resolves the user, and enforces ownership.
 
-Published posts are publicly readable. Drafts are visible only to their author;
+Signed-out visitors see an interactive introduction and a local writing preview.
+All post reads require authentication, including shared links and the latest post. Drafts are visible only to their author;
 a request by another account receives 404. Only the author can edit or delete a
-post. Public post responses expose the author's username, not their email.
+post. Post responses expose the author's username, not their email.
 
 Browser mutation requests must have a matching Origin. Local checks use the
 actual request host so both `localhost` and `127.0.0.1` work; production reverse
@@ -292,6 +298,6 @@ threadnest/
 ## Product planning
 
 The [draft PRD](docs/product/PRD.md) proposes a small-group pilot centered on
-public conversations and private drafts. The [sprint plan](docs/product/sprints.md)
+members-only conversations and private drafts. The [sprint plan](docs/product/sprints.md)
 covers Sprint 1 closeout, the Sprint 2 feed backlog, and later milestones for
 likes, comments, followers, the Following feed, activity, moderation, recovery and pilot feedback.

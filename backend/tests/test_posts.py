@@ -57,7 +57,7 @@ class PostOwnershipTests(ApiTestCase):
                 response = self.client.request(method, path, json=body)
                 self.assertEqual(response.status_code, 401, response.text)
                 self.assertEqual(response.headers["www-authenticate"], "Bearer")
-        self.assertEqual(self.client.get("/posts").json(), [])
+        self.assertEqual(self.client.get("/posts", headers=self.headers[1]).json(), [])
 
     def test_author_can_create_update_and_delete(self):
         post = self.create()
@@ -70,14 +70,14 @@ class PostOwnershipTests(ApiTestCase):
         deleted = self.client.delete(path, headers=self.headers[0])
         self.assertEqual(deleted.status_code, 204)
         self.assertEqual(deleted.content, b"")
-        self.assertEqual(self.client.get(path).status_code, 404)
+        self.assertEqual(self.client.get(path, headers=self.headers[1]).status_code, 404)
 
     def test_other_user_cannot_change_post(self):
         post = self.create()
         path = f"/posts/{post['id']}"
         self.assertEqual(self.client.put(path, json=self.payload, headers=self.headers[1]).status_code, 403)
         self.assertEqual(self.client.delete(path, headers=self.headers[1]).status_code, 403)
-        self.assertEqual(self.client.get(path).json()["data"], post)
+        self.assertEqual(self.client.get(path, headers=self.headers[1]).json()["data"], post)
 
     def test_client_cannot_spoof_or_transfer_authorship(self):
         post = self.create()
@@ -86,14 +86,14 @@ class PostOwnershipTests(ApiTestCase):
                 body = {**self.payload, field: self.users[1]}
                 self.assertEqual(self.client.post("/posts", json=body, headers=self.headers[0]).status_code, 422)
                 self.assertEqual(self.client.put(f"/posts/{post['id']}", json=body, headers=self.headers[0]).status_code, 422)
-        self.assertEqual(len(self.client.get("/posts").json()), 1)
+        self.assertEqual(len(self.client.get("/posts", headers=self.headers[1]).json()), 1)
 
     def test_drafts_are_only_visible_to_their_author(self):
         post = self.create(published=False)
         path = f"/posts/{post['id']}"
-        self.assertEqual(self.client.get("/posts").json(), [])
-        self.assertEqual(self.client.get("/posts/latest").status_code, 404)
-        self.assertEqual(self.client.get(path).status_code, 404)
+        self.assertEqual(self.client.get("/posts", headers=self.headers[1]).json(), [])
+        self.assertEqual(self.client.get("/posts/latest", headers=self.headers[1]).status_code, 404)
+        self.assertEqual(self.client.get(path).status_code, 401)
         self.assertEqual(self.client.get(path, headers=self.headers[1]).status_code, 404)
         self.assertEqual(self.client.get(path, headers=self.headers[0]).json()["data"], post)
         for method in ("PUT", "DELETE"):
@@ -108,25 +108,25 @@ class PostOwnershipTests(ApiTestCase):
             session.commit()
             identity = legacy.id
         path = f"/posts/{identity}"
-        response = self.client.get(path)
+        response = self.client.get(path, headers=self.headers[1])
         self.assertEqual(response.status_code, 200, response.text)
         self.assertIsNone(response.json()["data"]["author_id"])
         self.assertEqual(self.client.put(path, json=self.payload, headers=self.headers[0]).status_code, 403)
         self.assertEqual(self.client.delete(path, headers=self.headers[0]).status_code, 403)
 
     def test_latest_and_list_use_database_with_deterministic_order(self):
-        self.assertEqual(self.client.get("/posts/latest").status_code, 404)
+        self.assertEqual(self.client.get("/posts/latest", headers=self.headers[1]).status_code, 404)
         first = self.create()
         second = self.create(owner=1)
         self.create(published=False)
         with self.session_factory() as session:
             session.query(models.Post).update({"created_at": datetime(2026, 1, 1, tzinfo=timezone.utc)})
             session.commit()
-        posts = self.client.get("/posts").json()
+        posts = self.client.get("/posts", headers=self.headers[1]).json()
         self.assertEqual([post["id"] for post in posts], [second["id"], first["id"]])
-        self.assertEqual(self.client.get("/posts/latest").json()["data"], posts[0])
+        self.assertEqual(self.client.get("/posts/latest", headers=self.headers[1]).json()["data"], posts[0])
         self.client.delete(f"/posts/{second['id']}", headers=self.headers[1])
-        self.assertEqual(self.client.get("/posts/latest").json()["data"]["id"], first["id"])
+        self.assertEqual(self.client.get("/posts/latest", headers=self.headers[1]).json()["data"]["id"], first["id"])
 
     def test_missing_posts_and_invalid_ids(self):
         for method in ("GET", "PUT", "DELETE"):
@@ -135,7 +135,16 @@ class PostOwnershipTests(ApiTestCase):
                     response = self.client.request(method, f"/posts/{identity}", headers=self.headers[0], json=self.payload if method == "PUT" else None)
                     self.assertEqual(response.status_code, 404 if identity == 9999 else 422, response.text)
 
-    def test_invalid_token_is_rejected_on_public_and_private_routes(self):
+    def test_guests_cannot_read_published_posts(self):
+        post = self.create()
+        for path in ("/posts", "/posts/latest", f"/posts/{post['id']}"):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 401)
+                self.assertNotIn(post["content"], response.text)
+                self.assertEqual(self.client.get(path, headers=self.headers[1]).status_code, 200)
+
+    def test_invalid_token_is_rejected_on_post_routes(self):
         post = self.create()
         headers = {"Authorization": "Bearer invalid-token"}
         for path in ("/posts", "/posts/latest", f"/posts/{post['id']}"):

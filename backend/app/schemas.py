@@ -21,6 +21,7 @@ class PostResponse(PostBase):
     id: int
     author_id: int | None
     author_username: str | None = None
+    author_picture_id: str | None = None
     created_at: datetime
 
 
@@ -58,6 +59,7 @@ class UserResponse(BaseModel):
 
     id: int
     username: str
+    picture_id: str | None = None
     email: EmailStr
     created_at: datetime
 

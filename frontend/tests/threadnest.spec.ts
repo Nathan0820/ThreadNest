@@ -197,6 +197,7 @@ test("wrong credentials, protected navigation and invalid sessions are handled s
 });
 
 test("feed network failures have a working retry", async ({ page }) => {
+  await register(page, credentials("retry"));
   await page.route("**/api/posts", (route) => route.abort());
   await page.goto("/");
   await expect(
@@ -359,3 +360,260 @@ test("account removal requires confirmation and clears the session", async ({
   });
   expect(login.status()).toBe(401);
 });
+
+test("appearance follows system or remembers an explicit theme on mobile and desktop", async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  const html = page.locator("html");
+  const pick = async (name: string) => {
+    await page.getByRole("button", { name: "Appearance" }).click();
+    await page.getByRole("menuitemradio", { name, exact: true }).click();
+  };
+  await pick("Dark");
+  await expect(html).toHaveClass(/dark/);
+  await page.reload();
+  await expect(html).toHaveClass(/dark/);
+  await page.screenshot({ path: testInfo.outputPath("dark-desktop.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await pick("Light");
+  await expect(html).toHaveClass(/light/);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(html).toHaveClass(/light/);
+  await pick("System");
+  await expect(html).toHaveClass(/dark/);
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(html).toHaveClass(/light/);
+});
+
+test("a member can preview, publish and remove their photo across browsers", async ({
+  page,
+  browser,
+}, testInfo) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const user = await register(page, credentials("photo"));
+  const post = await page.request.post("/api/posts", {
+    headers: { Origin: origin },
+    data: {
+      title: "A picture test",
+      content: "My first post.",
+      published: true,
+    },
+  });
+  expect(post.status()).toBe(201);
+  await page.goto("/account");
+  const edit = page.getByRole("button", { name: "Edit profile picture" });
+  await edit.click();
+  const input = page.getByLabel("Upload profile picture");
+  await input.setInputFiles({
+    name: "bad.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from("broken"),
+  });
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
+    "Unable to read",
+  );
+  const image = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 440;
+    canvas.height = 300;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#146e5c";
+    ctx.fillRect(0, 0, 440, 300);
+    ctx.fillStyle = "#edbb6b";
+    ctx.beginPath();
+    ctx.arc(220, 150, 80, 0, Math.PI * 2);
+    ctx.fill();
+    return canvas.toDataURL().split(",")[1];
+  });
+  await input.setInputFiles({
+    name: "photo.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(image, "base64"),
+  });
+  await expect(page.getByAltText("Profile picture preview")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("picture-preview.png") });
+  await page.getByRole("button", { name: "Save picture" }).click();
+  const photo = edit.locator("img");
+  await expect(photo).toBeVisible();
+  await page.reload();
+  await expect(photo).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("dark-account.png") });
+  const url = await photo.getAttribute("src");
+  const visitor = await browser.newPage({ baseURL: origin });
+  const id = (await post.json()).data.id;
+  await visitor.goto("/");
+  await expect(visitor.getByRole("article")).toHaveCount(0);
+  await expect(visitor.getByText("A picture test")).toHaveCount(0);
+  for (const path of ["/api/posts", "/api/posts/mine", "/api/posts/" + id]) {
+    const response = await visitor.request.get(path);
+    expect(response.status()).toBe(401);
+    expect(await response.text()).not.toContain("A picture test");
+  }
+  await visitor.goto("/post/" + id);
+  await expect(visitor).toHaveURL(origin + "/login?next=/post/" + id);
+  await expect(visitor.getByRole("article")).toHaveCount(0);
+  await visitor.getByLabel("Email", { exact: true }).fill(user.email);
+  await visitor.getByLabel("Password", { exact: true }).fill(user.password);
+  await visitor.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(visitor).toHaveURL(origin + "/post/" + id);
+  await expect(visitor.getByText("A picture test")).toBeVisible();
+  await visitor.goto("/");
+  const avatar = visitor
+    .getByRole("article", { name: "Post by " + user.username })
+    .locator("img");
+  await expect(avatar).toBeVisible();
+  await expect(avatar).toHaveAttribute("src", url!);
+  expect(
+    (
+      await page.request.delete("/api/account/picture", {
+        headers: { Origin: "https://unrelated.example" },
+      })
+    ).status(),
+  ).toBe(403);
+  const stale = await page.request.delete("/api/account/picture", {
+    headers: { Origin: origin, "X-Profile-User": "0" },
+  });
+  expect(stale.status()).toBe(409);
+  await edit.click();
+  await page.getByRole("button", { name: "Remove photo" }).click();
+  const deletion = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/account/picture") &&
+      response.request().method() === "DELETE",
+  );
+  await page.getByRole("button", { name: "Confirm removal" }).click();
+  expect((await deletion).status()).toBe(204);
+  await expect(edit).toBeVisible();
+  await expect(photo).toHaveCount(0);
+  expect((await visitor.request.get(url!)).status()).toBe(404);
+  await visitor.reload();
+  await expect(
+    visitor.getByRole("article", { name: "Post by " + user.username }),
+  ).toBeVisible();
+  await expect(avatar).toHaveCount(0);
+  await visitor.close();
+});
+
+test("guests can preview, tour and join without fetching posts", async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/posts")) requests.push(request.url());
+  });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(
+    "Little thoughts.",
+  );
+  await page.screenshot({
+    path: testInfo.outputPath("welcome.png"),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({
+    path: testInfo.outputPath("welcome-mobile.png"),
+    fullPage: true,
+  });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+  const preview = page.getByRole("button", { name: "Preview" });
+  await expect(preview).toBeDisabled();
+  await page.getByRole("button", { name: "New prompt" }).click();
+  const input = page.getByRole("textbox", {
+    name: "What song is on repeat lately?",
+  });
+  await input.fill("A quiet tune");
+  await preview.click();
+  await expect(page.getByText("A quiet tune", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(input).toHaveValue("A quiet tune");
+  await page.getByRole("link", { name: "How it works" }).click();
+  await expect(
+    page.getByRole("heading", { name: /From a passing thought/ }),
+  ).toBeInViewport();
+  await page.getByRole("button", { name: /Share when/ }).click();
+  await expect(
+    page.getByText("Signed-in members", { exact: true }),
+  ).toBeVisible();
+  await page.getByText("Who can read my posts?").click();
+  await expect(
+    page.getByText(/Anyone with a Threadnest account/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Try a theme" }).click();
+  await page.getByRole("menuitemradio", { name: "Dark", exact: true }).click();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  expect(requests).toEqual([]);
+  await page.reload();
+  await expect(page.getByRole("textbox")).toHaveValue("");
+  await page.getByRole("link", { name: "Join Threadnest" }).click();
+  await expect(page).toHaveURL(origin + "/register");
+});
+
+test("landing motion tracks scrolling and respects reduced motion", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  const scene = page.locator(".vista > .landscape");
+  const scale = () =>
+    scene.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
+  await expect(scene).toHaveCSS("animation-name", "approach");
+  await page.evaluate(() => window.scrollTo(0, 300));
+  await expect.poll(scale).toBeGreaterThan(1.01);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect.poll(scale).toBeCloseTo(1, 3);
+  await page.getByRole("button", { name: /Share when/ }).click();
+  await expect(page.locator(".paper")).toHaveCSS("animation-name", "turn-page");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const selector of [
+    ".vista > .landscape",
+    ".pitch em",
+    ".paper",
+    ".tour-art",
+    ".invitation h2",
+  ]) {
+    await expect(page.locator(selector)).toHaveCSS("animation-name", "none");
+  }
+  await page.getByRole("button", { name: /Catch up at/ }).click();
+  await expect(page.locator(".paper")).toHaveText("Newest first");
+});
+
+for (const width of [1280, 390]) {
+  test(
+    "scrolling advances and reverses the tour at width " + width,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 720 });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.goto("/");
+      const tour = page.locator("#tour");
+      const panel = tour.locator(".tour");
+      const card = tour.locator(".paper");
+      await expect(panel).toHaveCSS("position", "sticky");
+      async function scrub(fraction: number, label: string) {
+        await tour.evaluate((node, value) => {
+          const height =
+            node.getBoundingClientRect().height -
+            node.querySelector<HTMLElement>(".tour")!.offsetHeight;
+          window.scrollBy(0, node.getBoundingClientRect().top + height * value);
+        }, fraction);
+        await expect(card).toHaveText(label);
+        await expect
+          .poll(async () => Math.abs((await panel.boundingBox())!.y))
+          .toBeLessThan(2);
+      }
+      await scrub(0, "Only you");
+      await scrub(0.5, "Signed-in members");
+      await scrub(0.95, "Newest first");
+      await scrub(0.1, "Only you");
+      await page.getByRole("button", { name: /Share when/ }).click();
+      await expect(card).toHaveText("Signed-in members");
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await expect(panel).toHaveCSS("position", "static");
+    },
+  );
+}

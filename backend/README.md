@@ -27,7 +27,7 @@ backend/
 │   └── routers/
 │       ├── auth.py      # Login
 │       ├── users.py     # Registration and current-user lookup
-│       ├── posts.py     # Public/personal feeds and author-protected writes
+│       ├── posts.py     # Member/personal feeds and author-protected writes
 │       └── health.py    # Process and database health checks
 ├── tests/               # Authentication, post authorization, and migration tests
 ├── migrations/          # Alembic schema history
@@ -196,6 +196,19 @@ server-side token revocation or logout endpoint; a copied token remains valid
 until expiry. Refresh tokens, email verification, recovery, and rate limits are
 not implemented yet. Tokens expire after 30 minutes; log in again to obtain one.
 
+### Profile pictures
+
+Migration `0003` adds an optional picture ID and thumbnail to each user. Run
+`alembic upgrade head` before starting the updated API. Existing users keep
+their initial until they upload a picture. Downgrading removes saved pictures.
+
+Authenticated `PUT /users/me/picture` accepts a raw 256 × 256 JPEG up to
+96 KiB. The API re-encodes it and returns a new `picture_id`. Public
+`GET /users/pictures/{picture_id}` serves the current thumbnail. Posts include
+`author_picture_id` so list queries can skip image bytes. Replacement,
+authenticated `DELETE /users/me/picture` and account deletion invalidate the
+previous URL.
+
 ### Account deletion
 
 Send an authenticated `POST /users/me/delete` with the current username and
@@ -221,9 +234,10 @@ or `owner_id`; unexpected fields return 422. You must be logged in to create,
 replace (`PUT`), or delete a post. Only its author can update/delete it. PUT
 replaces the editable fields, and DELETE returns an empty 204 response.
 
-Public list/latest endpoints return published posts only, newest first, using
+All post routes require a bearer token. Missing or invalid credentials return 401.
+The list and latest endpoints return published posts only, newest first, using
 ID as a tie-breaker. `/posts/latest` now queries the database. An author can read
-their draft through `GET /posts/{id}` with a token; everyone else receives 404.
+their draft through `GET /posts/{id}`. Other signed-in members receive 404.
 Missing posts return 404, invalid credentials return 401, and attempts to edit or
 delete another user's published post return 403. Responses include `author_id`
 and `author_username`; the username may be null for legacy posts without an author.

@@ -8,7 +8,7 @@ import {
   Check,
   Copy,
   FilePenLine,
-  Globe2,
+  UsersRound,
   LockKeyhole,
   MoreHorizontal,
   Pencil,
@@ -120,7 +120,10 @@ export function PostCard({
   }
   return (
     <article className="post-card" aria-label={`Post by ${author}`}>
-      <UserAvatar name={author} />
+      <UserAvatar
+        name={author}
+        pictureId={mine ? user.picture_id : post.author_picture_id}
+      />
       <div className="post-main">
         <div className="post-byline">
           <strong>{author}</strong>
@@ -191,8 +194,8 @@ export function PostCard({
             </span>
           ) : (
             <span>
-              <Globe2 size={13} />
-              Public
+              <UsersRound size={13} />
+              Members
             </span>
           )}
           <div>

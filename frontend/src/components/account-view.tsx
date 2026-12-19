@@ -14,7 +14,7 @@ import {
   SquarePen,
 } from "lucide-react";
 import { useApp } from "@/components/app-shell";
-import { UserAvatar } from "@/components/user-avatar";
+import { ProfilePicture } from "@/components/profile-picture";
 import { Button } from "@/components/ui/button";
 import { ClientError, clientRequest } from "@/lib/client-api";
 import type { Post } from "@/lib/types";
@@ -52,7 +52,7 @@ export function AccountView() {
       </header>
       <section className="account-content">
         <div className="account-identity">
-          <UserAvatar name={user.username} className="account-avatar" />
+          <ProfilePicture key={user.id} user={user} />
           <h2>{user.username}</h2>
           <p>@{user.username}</p>
         </div>

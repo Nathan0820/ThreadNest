@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useSWRConfig } from "swr";
+import { Appearance } from "@/components/appearance";
+import { Landing } from "@/components/landing";
 import { Brand } from "@/components/brand";
 import { UserAvatar } from "@/components/user-avatar";
 import { ComposerDialog } from "@/components/composer-dialog";
@@ -93,205 +95,224 @@ export function AppShell({
     }
   }
   const authPage = pathname === "/login" || pathname === "/register";
+  const welcome = pathname === "/" && !session.user && !session.unavailable;
   return (
     <AppContext.Provider value={{ ...session, compose, logout, loggingOut }}>
       <a href="#main-content" className="skip-link">
         Skip to content
       </a>
-      <div className="app-grid">
-        <aside className="desktop-rail" aria-label="Main navigation">
-          <Link href="/" className="brand-link" aria-label="Threadnest home">
-            <Brand />
-          </Link>
-          <nav className="desktop-navigation">
-            {links.map(({ href, label, icon: Icon }) => (
+      {welcome ? (
+        <Landing />
+      ) : (
+        <>
+          <div className="app-grid">
+            <aside className="desktop-rail" aria-label="Main navigation">
+              <Link
+                href="/"
+                className="brand-link"
+                aria-label="Threadnest home"
+              >
+                <Brand />
+              </Link>
+              <nav className="desktop-navigation">
+                {links.map(({ href, label, icon: Icon }) => (
+                  <Link
+                    key={href}
+                    href={href}
+                    className={cn(
+                      "nav-link",
+                      pathname === href && "nav-link-active",
+                    )}
+                    aria-current={pathname === href ? "page" : undefined}
+                  >
+                    <Icon
+                      aria-hidden="true"
+                      size={22}
+                      strokeWidth={pathname === href ? 2.2 : 1.7}
+                    />
+                    <span>{label}</span>
+                  </Link>
+                ))}
+              </nav>
+              <Button className="rail-compose" onClick={() => compose()}>
+                <Plus size={18} aria-hidden="true" />
+                <span>New post</span>
+              </Button>
+              <div className="rail-bottom">
+                <Appearance />
+                {session.user ? (
+                  <div className="rail-user">
+                    <UserAvatar
+                      name={session.user.username}
+                      pictureId={session.user.picture_id}
+                    />
+                    <Link href="/account" className="rail-user-name">
+                      <strong>{session.user.username}</strong>
+                      <span>Your account</span>
+                    </Link>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Sign out"
+                      onClick={logout}
+                      disabled={loggingOut}
+                    >
+                      <LogOut size={17} />
+                    </Button>
+                  </div>
+                ) : (
+                  <Button asChild variant="outline" className="rail-login">
+                    <Link href="/login">Sign in</Link>
+                  </Button>
+                )}
+                <div className="rail-footnote">
+                  <button onClick={() => setAboutOpen(true)}>
+                    About Threadnest
+                  </button>
+                  <span>A little more human.</span>
+                </div>
+              </div>
+            </aside>
+            <div className="center-column">
+              <header className="mobile-header">
+                <Link href="/" aria-label="Threadnest home">
+                  <Brand />
+                </Link>
+                <Appearance />
+                {session.user ? (
+                  <Link href="/account" aria-label="Your account">
+                    <UserAvatar
+                      name={session.user.username}
+                      pictureId={session.user.picture_id}
+                    />
+                  </Link>
+                ) : (
+                  <Button asChild variant="outline" size="sm">
+                    <Link href="/login">Sign in</Link>
+                  </Button>
+                )}
+              </header>
+              {session.unavailable && (
+                <div className="connection-banner" role="status">
+                  <CircleAlert size={16} />
+                  <span>We’re having trouble connecting.</span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => router.refresh()}
+                  >
+                    <RefreshCw size={14} />
+                    Retry
+                  </Button>
+                </div>
+              )}
+              <main
+                id="main-content"
+                className={cn("main-panel", authPage && "auth-panel")}
+              >
+                {children}
+              </main>
+              <footer className="page-footer">
+                <span>Little thoughts. Real conversations.</span>
+                <button onClick={() => setAboutOpen(true)}>About</button>
+              </footer>
+            </div>
+            <aside className="right-rail" aria-label="About your space">
+              {session.user ? (
+                <>
+                  <div className="sidebar-note">
+                    <div className="small-eyebrow">YOUR SPACE</div>
+                    <h2>
+                      Good to have
+                      <br />
+                      you here.
+                    </h2>
+                    <p>
+                      Share something on your mind.
+                      <br />
+                      It doesn’t have to be a big thing.
+                    </p>
+                    <Button
+                      variant="outline"
+                      onClick={() => compose()}
+                      className="w-full"
+                    >
+                      Write a post
+                      <ArrowUpRight size={15} />
+                    </Button>
+                  </div>
+                  <div className="quiet-tip">
+                    <FilePenLine size={17} />
+                    <p>
+                      Not quite ready to share?
+                      <br />
+                      <Link href="/drafts">Your drafts</Link> stay just yours.
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <div className="sidebar-note">
+                  <div className="small-eyebrow">A PLACE TO CONNECT</div>
+                  <h2>
+                    Your next thought
+                    <br />
+                    belongs here.
+                  </h2>
+                  <p>
+                    A fresh perspective. A passing thought. A conversation worth
+                    having.
+                  </p>
+                  <Button asChild className="w-full">
+                    <Link href="/register">
+                      Join Threadnest
+                      <ArrowUpRight size={15} />
+                    </Link>
+                  </Button>
+                  <p className="sidebar-signin">
+                    Already here? <Link href="/login">Sign in</Link>
+                  </p>
+                </div>
+              )}
+              <div className="sidebar-wordmark">
+                Less noise.
+                <br />
+                <span>More conversation.</span>
+              </div>
+            </aside>
+          </div>
+          <nav className="mobile-navigation" aria-label="Mobile navigation">
+            {links.slice(0, 2).map(({ href, label, icon: Icon }) => (
               <Link
                 key={href}
                 href={href}
-                className={cn(
-                  "nav-link",
-                  pathname === href && "nav-link-active",
-                )}
+                aria-label={label}
                 aria-current={pathname === href ? "page" : undefined}
+                className={cn(pathname === href && "active")}
               >
-                <Icon
-                  aria-hidden="true"
-                  size={22}
-                  strokeWidth={pathname === href ? 2.2 : 1.7}
-                />
-                <span>{label}</span>
+                <Icon size={23} />
+              </Link>
+            ))}
+            <button
+              className="mobile-create"
+              aria-label="New post"
+              onClick={() => compose()}
+            >
+              <Plus size={23} />
+            </button>
+            {links.slice(2).map(({ href, label, icon: Icon }) => (
+              <Link
+                key={href}
+                href={href}
+                aria-label={label}
+                aria-current={pathname === href ? "page" : undefined}
+                className={cn(pathname === href && "active")}
+              >
+                <Icon size={23} />
               </Link>
             ))}
           </nav>
-          <Button className="rail-compose" onClick={() => compose()}>
-            <Plus size={18} aria-hidden="true" />
-            <span>New post</span>
-          </Button>
-          <div className="rail-bottom">
-            {session.user ? (
-              <div className="rail-user">
-                <UserAvatar name={session.user.username} />
-                <Link href="/account" className="rail-user-name">
-                  <strong>{session.user.username}</strong>
-                  <span>Your account</span>
-                </Link>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Sign out"
-                  onClick={logout}
-                  disabled={loggingOut}
-                >
-                  <LogOut size={17} />
-                </Button>
-              </div>
-            ) : (
-              <Button asChild variant="outline" className="rail-login">
-                <Link href="/login">Sign in</Link>
-              </Button>
-            )}
-            <div className="rail-footnote">
-              <button onClick={() => setAboutOpen(true)}>
-                About Threadnest
-              </button>
-              <span>A little more human.</span>
-            </div>
-          </div>
-        </aside>
-        <div className="center-column">
-          <header className="mobile-header">
-            <Link href="/" aria-label="Threadnest home">
-              <Brand />
-            </Link>
-            {session.user ? (
-              <Link href="/account" aria-label="Your account">
-                <UserAvatar name={session.user.username} />
-              </Link>
-            ) : (
-              <Button asChild variant="outline" size="sm">
-                <Link href="/login">Sign in</Link>
-              </Button>
-            )}
-          </header>
-          {session.unavailable && (
-            <div className="connection-banner" role="status">
-              <CircleAlert size={16} />
-              <span>We’re having trouble connecting.</span>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => router.refresh()}
-              >
-                <RefreshCw size={14} />
-                Retry
-              </Button>
-            </div>
-          )}
-          <main
-            id="main-content"
-            className={cn("main-panel", authPage && "auth-panel")}
-          >
-            {children}
-          </main>
-          <footer className="page-footer">
-            <span>Little thoughts. Real conversations.</span>
-            <button onClick={() => setAboutOpen(true)}>About</button>
-          </footer>
-        </div>
-        <aside className="right-rail" aria-label="About your space">
-          {session.user ? (
-            <>
-              <div className="sidebar-note">
-                <div className="small-eyebrow">YOUR SPACE</div>
-                <h2>
-                  Good to have
-                  <br />
-                  you here.
-                </h2>
-                <p>
-                  Share something on your mind.
-                  <br />
-                  It doesn’t have to be a big thing.
-                </p>
-                <Button
-                  variant="outline"
-                  onClick={() => compose()}
-                  className="w-full"
-                >
-                  Write a post
-                  <ArrowUpRight size={15} />
-                </Button>
-              </div>
-              <div className="quiet-tip">
-                <FilePenLine size={17} />
-                <p>
-                  Not quite ready to share?
-                  <br />
-                  <Link href="/drafts">Your drafts</Link> stay just yours.
-                </p>
-              </div>
-            </>
-          ) : (
-            <div className="sidebar-note">
-              <div className="small-eyebrow">A PLACE TO CONNECT</div>
-              <h2>
-                Your next thought
-                <br />
-                belongs here.
-              </h2>
-              <p>
-                A fresh perspective. A passing thought. A conversation worth
-                having.
-              </p>
-              <Button asChild className="w-full">
-                <Link href="/register">
-                  Join Threadnest
-                  <ArrowUpRight size={15} />
-                </Link>
-              </Button>
-              <p className="sidebar-signin">
-                Already here? <Link href="/login">Sign in</Link>
-              </p>
-            </div>
-          )}
-          <div className="sidebar-wordmark">
-            Less noise.
-            <br />
-            <span>More conversation.</span>
-          </div>
-        </aside>
-      </div>
-      <nav className="mobile-navigation" aria-label="Mobile navigation">
-        {links.slice(0, 2).map(({ href, label, icon: Icon }) => (
-          <Link
-            key={href}
-            href={href}
-            aria-label={label}
-            aria-current={pathname === href ? "page" : undefined}
-            className={cn(pathname === href && "active")}
-          >
-            <Icon size={23} />
-          </Link>
-        ))}
-        <button
-          className="mobile-create"
-          aria-label="New post"
-          onClick={() => compose()}
-        >
-          <Plus size={23} />
-        </button>
-        {links.slice(2).map(({ href, label, icon: Icon }) => (
-          <Link
-            key={href}
-            href={href}
-            aria-label={label}
-            aria-current={pathname === href ? "page" : undefined}
-            className={cn(pathname === href && "active")}
-          >
-            <Icon size={23} />
-          </Link>
-        ))}
-      </nav>
+        </>
+      )}
       {composer && (
         <ComposerDialog
           initialPost={composer.post}
@@ -329,9 +350,9 @@ export function AppShell({
             </DialogDescription>
           </DialogHeader>
           <p className="text-sm leading-7 text-muted-foreground">
-            Published posts are open for everyone to read. Drafts are private to
-            their author. You’re always in control of editing or deleting your
-            own posts.
+            Only signed-in members can read published posts. Drafts are private
+            to their author. You’re always in control of editing or deleting
+            your own posts.
           </p>
         </DialogContent>
       </Dialog>

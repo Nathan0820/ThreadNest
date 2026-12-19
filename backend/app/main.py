@@ -4,7 +4,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.responses import JSONResponse
 from fastapi import Request
-from .routers import auth, health, posts, users
+from .routers import auth, health, pictures, posts, users
 from .security import get_jwt_secret
 
 
@@ -27,6 +27,7 @@ app = FastAPI(
 )
 app.include_router(health.router)
 app.include_router(users.router)
+app.include_router(pictures.router)
 app.include_router(auth.router)
 app.include_router(posts.router)
 
