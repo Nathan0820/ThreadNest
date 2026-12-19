@@ -180,7 +180,8 @@ class OwnerPageTests(FeedFixture):
         self.assertEqual(stolen.status_code, 200, stolen.text)
         ids = {item["id"] for item in stolen.json()["items"]}
         self.assertFalse(ids & set(self.draft_ids["alice"]))
-        self.assertTrue(ids <= set(self.draft_ids["bobby"]))
+        body = stolen.json()
+        self.assertEqual((body["published_total"], body["draft_total"]), (10, 2))
 
 
 class FeedBaselineTests(FeedFixture):

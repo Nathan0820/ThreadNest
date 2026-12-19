@@ -36,9 +36,11 @@ member's complete counts, whichever `published` filter is used (S2-03).
   limit. A cursor reused by another account, or on another list, only moves
   through what that account may already see. Drafts never appear in the
   member feed.
-- **Stability:** a post published after page 1 doesn't shift later pages,
+- **Stability:** a post created after page 1 doesn't shift later pages,
   because later pages start strictly after the cursor's position. It appears on
-  page 1 after a refresh.
+  page 1 after a refresh. Publishing a draft keeps its original `created_at`, so
+  it takes its original place in the feed, not the top. Whether publishing
+  should move a post to the top is a product decision for S2-04.
 
 ## Rollout
 
