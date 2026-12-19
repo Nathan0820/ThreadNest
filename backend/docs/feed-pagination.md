@@ -13,7 +13,7 @@ lands. An unexpected pass fails the suite, so a mark can't be forgotten.
 | --- | --- |
 | `paged` | `true` returns a page. Absent keeps today's array response. |
 | `limit` | Integer 1–50. Default 20. Anything else returns 422. |
-| `cursor` | The `next_cursor` from the previous page. Omit for the first page. A malformed or tampered cursor returns 422. |
+| `cursor` | The `next_cursor` from the previous page. Omit for the first page. A malformed cursor returns 422. Editing a cursor can only move the position, never widen what is visible (see Privacy). |
 | `published` | `/posts/mine` only, unchanged. |
 
 Every request still needs a signed-in member (401 otherwise).
@@ -23,6 +23,9 @@ Every request still needs a signed-in member (401 otherwise).
 ```json
 { "items": [ /* PostResponse, newest first */ ], "next_cursor": "opaque string or null" }
 ```
+
+`/posts/mine` pages also return `published_total` and `draft_total`: the
+member's complete counts, whichever `published` filter is used (S2-03).
 
 - **Order:** `created_at` descending, then `id` descending. The ID breaks ties
   between posts with the same timestamp.
@@ -47,15 +50,18 @@ Every request still needs a signed-in member (401 otherwise).
 
 ## Test fixture
 
-`FeedFixture` creates 45 published posts and 25 drafts:
+`FeedFixture` creates 60 published posts and 25 drafts:
 
-- alice: 30 published, 23 drafts
+- alice: 45 published, 23 drafts (the S2-03 acceptance case)
 - bobby: 10 published, 2 drafts
 - 5 legacy published posts with no author
 
 Every three posts share one `created_at`, and the authors are interleaved, so
-ID order differs from author order. The member feed pages as 20, 20, 5, and
-alice's drafts as 20, 3.
+ID order differs from author order. Ties fall across both default page
+boundaries, and a fixture test keeps it that way. The member feed pages as
+20, 20, 20 (and 7 × 8 + 4 with `limit=7`), alice's published posts as 20, 20, 5,
+and her drafts as 20, 3. The sprint demo's 20, 20, 5 member feed is the same
+contract with 45 posts.
 
 ## Baseline before pagination (recorded 19 December 2026)
 
@@ -65,9 +71,9 @@ query count.
 | Measure | Today |
 | --- | --- |
 | SQL statements for `GET /posts` | 3: the auth user lookup, one posts query, one batched author load (no N+1) |
-| Posts per response | All published posts (45). It grows with every post. |
-| Response size, 45 short posts | 7,397 bytes |
-| Response size, 45 posts at the 120/2,000-character limits | 102,187 bytes (about 2.3 KB a post) |
+| Posts per response | All published posts (60). It grows with every post. |
+| Response size, 60 short posts | 9,872 bytes |
+| Response size, 60 posts at the 120/2,000-character limits | 136,252 bytes (about 2.3 KB a post) |
 
 With 20-item pages, a full page of maximum-length posts is about 45 KB, no
 matter how many posts exist.
