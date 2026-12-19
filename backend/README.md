@@ -244,7 +244,8 @@ replaces the editable fields, and DELETE returns an empty 204 response.
 
 All post routes require a bearer token. Missing or invalid credentials return 401.
 The list and latest endpoints return published posts only, newest first, using
-ID as a tie-breaker. `/posts/latest` now queries the database. An author can read
+ID as a tie-breaker. Sprint 2 adds opt-in pages to the list endpoints; see the
+[feed page contract](docs/feed-pagination.md). `/posts/latest` now queries the database. An author can read
 their draft through `GET /posts/{id}`. Other signed-in members receive 404.
 Missing posts return 404, invalid credentials return 401, and attempts to edit or
 delete another user's published post return 403. Responses include `author_id`
