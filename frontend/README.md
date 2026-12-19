@@ -33,7 +33,7 @@ variables. `API_BASE_URL` is server-only; never put secrets in `NEXT_PUBLIC_*`.
 ## Features
 
 - Register, sign in, and sign out.
-- Read the public feed and individual posts.
+- Try the landing page without fetching posts. Sign in to read the feed and individual posts.
 - Create, edit, delete, and publish posts, or move a published post to drafts.
 - Browse your published posts and private drafts.
 - View your account details and post counts.
@@ -59,7 +59,7 @@ Sign-out clears the browser cookie. A copied token can still work until its
 password before deleting all owned posts, drafts and the account. The gateway
 checks the request origin and clears the session on successful deletion.
 
-The frontend uses `GET /posts/mine?published=true|false` and public
+The frontend uses `GET /posts/mine?published=true|false` and
 `author_username` fields from FastAPI. Pushes to `sprint/1` release the backend
 before the Amplify preview in Tokyo. See the
 [hosting and deployment guide](../infra/aws/frontend-deployment.md).

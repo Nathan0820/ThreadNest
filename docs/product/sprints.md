@@ -24,17 +24,17 @@ The release PR must review [the workflow](../../.github/workflows/ci.yml), [envi
 | Order | Work item | Completion test | Depends on |
 | --- | --- | --- | --- |
 | S2-01 | Specify the page contract and create deterministic fixtures. Include tied timestamps, two authors, drafts and legacy posts without owners. | A failing test describes the first page, cursor, final page, invalid input and private scope. Record current query and payload sizes. | Sprint branch ready |
-| S2-02 | Add bounded public reads in FastAPI and forward the cursor through Next.js. Use the existing descending creation time and ID order. | Traverse every original public ID exactly once despite an intervening insert. Invalid cursors fail clearly. Default 20, maximum 50. | S2-01 |
-| S2-03 | Page owner-only lists and return separate published and draft totals. | A member with 45 public posts and 23 drafts sees both complete totals. A different account cannot reuse a cursor to see them. | S2-02 |
+| S2-02 | Add bounded authenticated feed reads in FastAPI and forward the cursor through Next.js. Use the existing descending creation time and ID order. | Traverse every original published post ID exactly once despite an intervening insert. Invalid cursors fail clearly. Default 20, maximum 50. | S2-01 |
+| S2-03 | Page owner-only lists and return separate published and draft totals. | A member with 45 published posts and 23 drafts sees both complete totals. A different account cannot reuse a cursor to see them. | S2-02 |
 | S2-04 | Add Load more, retry, end-of-list and refresh to all three views. Reconcile cached pages after edits, publication, deletion and sign-out. | Run the demo on desktop and mobile. Back navigation preserves loaded items. Switching accounts exposes no previous private data. | S2-02, S2-03 |
 | S2-05 | Apply P2 validation and audience labels to create and edit. | API and browser agree on trimmed blank input, exact limits, over-limit text and emoji. Invalid edits preserve the original post. | Independent |
 | S2-06 | Prepare the release handoff described above and test against disposable data. | Verify the intended SHA, readiness, draft persistence and rollback instructions. Record actual hours and carryover. | Policy decision, S2-01 through S2-05 for release |
 
 **Proposed contract.** Add an opt-in page response containing `items` and `next_cursor`. A null cursor ends the list. Preserve existing array responses during the backend-first rollout so the old frontend continues working. Move all first-party readers and smoke tests before retiring the old contract. Apply ownership and visibility filters before the cursor and limit. A cursor conveys position only. Record the plan for removing unbounded reads.
 
-**Backend exercise.** Compare PostgreSQL query plans on a disposable dataset of 10,000 posts before and after any proposed index. Explain the tie-breaker, measure page size and database calls, and check whether adding an index helps both public and owner queries. Keep benchmark data out of the hosted demo.
+**Backend exercise.** Compare PostgreSQL query plans on a disposable dataset of 10,000 posts before and after any proposed index. Explain the tie-breaker, measure page size and database calls, and check whether adding an index helps both member feed and owner queries. Keep benchmark data out of the hosted demo.
 
-**If capacity is tight**, ship public pagination and validation first. Keep existing owner lists and totals working together until both can migrate. Move unfinished items to the next planning review and keep P1 open.
+**If capacity is tight**, ship member feed pagination and validation first. Keep existing owner lists and totals working together until both can migrate. Move unfinished items to the next planning review and keep P1 open.
 
 ## Sprint 3 · Likes and comments
 
@@ -42,9 +42,9 @@ The release PR must review [the workflow](../../.github/workflows/ci.yml), [envi
 
 | Order | Work item | Completion test |
 | --- | --- | --- |
-| S3-01 | Add post likes and viewer state (P8). Enforce a unique member and post pair in PostgreSQL. Use explicit like and unlike operations. | Two concurrent likes add one row. Repeating unlike leaves zero. Check counts from a guest and a second account. |
+| S3-01 | Add post likes and viewer state (P8). Enforce a unique member and post pair in PostgreSQL. Use explicit like and unlike operations. | Two concurrent likes add one row. Repeating unlike leaves zero. Verify counts from a second account and deny guest access. |
 | S3-02 | Show accessible like controls and totals in feeds and detail. | Counts stay consistent after navigation. A failed request restores the old state. Loading 20 posts avoids a separate query per post. |
-| S3-03 | Add one level of comments, totals and author controls (P3–P4). | Guests can read. Members can add, edit and remove their own comments. Test duplicate submission, pagination, closing and reopening comments, and denied edits by a second account. |
+| S3-03 | Add one level of comments, totals and author controls (P3–P4). | Only members can read. Members can add, edit and remove their own comments. Test duplicate submission, pagination, closing and reopening comments, and denied edits by a second account. |
 | S3-04 | Handle hidden and deleted content across both features. | Unpublish, remove an interaction through private history and republish. Only surviving interactions reappear. Delete the post or account and verify related records and counts. |
 
 **Backend exercise.** Compare counting interactions in a grouped query with maintaining counters. Start with grouped queries and test two simultaneous writes against PostgreSQL. Include a migration test with existing posts and no interactions.
@@ -55,9 +55,9 @@ The release PR must review [the workflow](../../.github/workflows/ci.yml), [envi
 
 | Order | Work item | Completion test |
 | --- | --- | --- |
-| S4-01 | Link author names to read-only profiles (P9). | Guests see the username, counts and paginated public posts. Drafts and email stay private. Legacy posts without an author have no profile link. |
+| S4-01 | Link author names to read-only profiles (P9). | Signed-in members see the username, counts and paginated published posts. Drafts and email stay private. Legacy posts without an author have no profile link. |
 | S4-02 | Add follow and unfollow controls, counts and both paginated lists. | Enforce a unique directed pair and reject self-follows. Concurrent retries leave correct totals. Verify both sides after account deletion. |
-| S4-03 | Add the Following feed beside Home (P10). | With three accounts, show the followed author’s published posts only. Verify empty state, pagination, unfollow, unpublish and sign-out. Home stays public. |
+| S4-03 | Add the Following feed beside Home (P10). | With three accounts, show the followed author’s published posts only. Verify empty state, pagination, unfollow, unpublish and sign-out. Home requires sign-in. |
 
 **Backend exercise.** Draw the two foreign keys from a follow to users. Compare indexes for listing followers versus following. Inspect the joined feed query on the Sprint 2 dataset and explain why privacy filters must run before pagination.
 

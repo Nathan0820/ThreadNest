@@ -9,9 +9,9 @@ import {
 import { postSchema } from "@/lib/validation";
 export async function GET() {
   try {
-    return json(await backend("/posts"));
+    return json(await backend("/posts", { token: await requiredToken() }));
   } catch (error) {
-    return errorResponse(error);
+    return errorResponse(error, true);
   }
 }
 export async function POST(request: Request) {

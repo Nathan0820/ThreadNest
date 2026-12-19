@@ -170,7 +170,7 @@ export function AuthForm({
       </div>
       <Button asChild variant="ghost" className="auth-browse">
         <Link href="/">
-          Explore the feed
+          Discover Threadnest
           <ArrowUpRightIcon />
         </Link>
       </Button>

@@ -80,7 +80,7 @@ def main():
         status, post = request("POST", "/posts", {"title": "Cloud role test", "content": "works", "published": False}, token)[0:2]
         assert status == 201
         post_id = post["data"]["id"]
-        assert request("GET", "/posts/" + str(post_id))[0] == 404
+        assert request("GET", "/posts/" + str(post_id))[0] == 401
         assert request("DELETE", "/posts/" + str(post_id), token=token)[0] in (200, 204)
         # SQL role must prevent schema changes and writes to migration history.
         for statement in ("CREATE TABLE public.should_be_denied(id int)", "UPDATE public.alembic_version SET version_num = 'bad'"):

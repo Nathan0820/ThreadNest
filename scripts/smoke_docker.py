@@ -78,6 +78,9 @@ def main():
             status, post = request(base, "POST", "/posts", payload, headers[0])
             assert status == 201 and post["data"]["author_id"] == user_ids[0]
             path = f"/posts/{post['data']['id']}"
+            for endpoint in ("/posts", "/posts/latest", path):
+                assert request(base, "GET", endpoint)[0] == 401
+                assert request(base, "GET", endpoint, token=headers[1])[0] == 200
             assert request(base, "PUT", path, payload, headers[1])[0] == 403
             assert request(base, "DELETE", path, token=headers[1])[0] == 403
             status, draft = request(base, "POST", "/posts", {**payload, "published": False}, headers[0])
@@ -87,7 +90,7 @@ def main():
             assert request(base, "GET", draft_path, token=headers[0])[0] == 200
             run("exec", "-T", "backend", "python", "-c", "import os,pathlib,shutil; assert os.geteuid()!=0; assert not pathlib.Path('/app/.env').exists(); assert not pathlib.Path('/app/venv').exists(); assert shutil.which('gcc') is None")
             revision = run("exec", "-T", "backend", "python", "-m", "alembic", "current").stdout
-            assert "0002" in revision
+            assert "0003" in revision
             print("Container migrations, login, ownership, and non-root runtime passed.", flush=True)
             run("down")
             base = start()

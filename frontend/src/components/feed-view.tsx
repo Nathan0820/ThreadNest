@@ -93,12 +93,11 @@ export function FeedView({ scope }: { scope: FeedScope }) {
   const { user, compose, unavailable } = useApp();
   const info = copy[scope];
   const router = useRouter();
-  const key =
-    scope === "home"
+  const key = !user
+    ? null
+    : scope === "home"
       ? "/api/posts"
-      : user
-        ? `/api/posts/mine?published=${scope === "mine"}`
-        : null;
+      : `/api/posts/mine?published=${scope === "mine"}`;
   const { data, error, isLoading, isValidating, mutate } = useSWR<Post[]>(
     key,
     clientRequest,
@@ -124,7 +123,10 @@ export function FeedView({ scope }: { scope: FeedScope }) {
       {scope === "home" ? (
         <>
           <div className="feed-composer">
-            <UserAvatar name={user?.username || "You"} />
+            <UserAvatar
+              name={user?.username || "You"}
+              pictureId={user?.picture_id}
+            />
             <button onClick={() => compose()} className="composer-prompt">
               What’s on your mind?
             </button>
@@ -157,7 +159,7 @@ export function FeedView({ scope }: { scope: FeedScope }) {
           </Link>
         </div>
       )}
-      {scope !== "home" && unavailable && !user ? (
+      {unavailable && !user ? (
         <ErrorState
           error={
             new ClientError(
@@ -203,8 +205,9 @@ export function FeedView({ scope }: { scope: FeedScope }) {
   );
 }
 export function PostDetail({ id }: { id: string }) {
+  const { user } = useApp();
   const { data, error, isLoading, mutate } = useSWR<{ data: Post }>(
-    `/api/posts/${id}`,
+    user ? `/api/posts/${id}` : null,
     clientRequest,
     { shouldRetryOnError: false },
   );

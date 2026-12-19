@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSWRConfig } from "swr";
-import { Globe2, Loader2, LockKeyhole } from "lucide-react";
+import { UsersRound, Loader2, LockKeyhole } from "lucide-react";
 import { toast } from "sonner";
 import { useApp } from "@/components/app-shell";
 import { UserAvatar } from "@/components/user-avatar";
@@ -119,14 +119,17 @@ export function ComposerDialog({
             </DialogDescription>
           </DialogHeader>
           <div className="composer-author">
-            <UserAvatar name={user?.username || "You"} />
+            <UserAvatar
+              name={user?.username || "You"}
+              pictureId={user?.picture_id}
+            />
             <div>
               <strong>{user?.username}</strong>
               <span>
                 {initialPost?.published ? (
                   <>
-                    <Globe2 size={12} />
-                    Public post
+                    <UsersRound size={12} />
+                    Members only
                   </>
                 ) : (
                   <>
@@ -189,8 +192,8 @@ export function ComposerDialog({
             )}
             <div className="composer-actions">
               <span className="composer-privacy">
-                <Globe2 size={14} />
-                Published posts are public
+                <UsersRound size={14} />
+                Only members can read published posts
               </span>
               <div>
                 {!initialPost?.published && (

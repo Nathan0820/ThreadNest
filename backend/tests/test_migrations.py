@@ -40,7 +40,7 @@ class MigrationTests(unittest.TestCase):
             command.upgrade(migration_config(connection), "head")
             self.assertEqual(connection.execute(text("SELECT id, title, content, published, created_at FROM posts")).all(), before)
             self.assertIsNone(connection.execute(text("SELECT author_id FROM posts")).scalar_one())
-            self.assertEqual(connection.execute(text("SELECT * FROM users")).all(), user_before)
+            self.assertEqual(connection.execute(text("SELECT id, username, email, password_hash, created_at FROM users")).all(), user_before)
             command.downgrade(migration_config(connection), "0001")
             self.assertEqual(connection.execute(text("SELECT * FROM posts")).all(), before)
             command.upgrade(migration_config(connection), "head")
@@ -52,7 +52,7 @@ class MigrationTests(unittest.TestCase):
             connection.execute(text("INSERT INTO posts (id, title, content) VALUES (20, 'legacy', 'unchanged')"))
             connection.exec_driver_sql("DROP TABLE alembic_version")
             adopt_database(connection)
-            self.assertEqual(connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one(), "0002")
+            self.assertEqual(connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one(), "0003")
             self.assertEqual(connection.execute(text("SELECT content FROM posts WHERE id = 20")).scalar_one(), "unchanged")
             with self.assertRaisesRegex(RuntimeError, "already uses Alembic"):
                 adopt_database(connection)

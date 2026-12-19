@@ -1,6 +1,6 @@
 from .database import Base
-from sqlalchemy import TIMESTAMP, Column, Integer, String, Boolean, ForeignKey, func
-from sqlalchemy.orm import relationship
+from sqlalchemy import LargeBinary, TIMESTAMP, Column, Integer, String, Boolean, ForeignKey, func
+from sqlalchemy.orm import deferred, relationship
 
 
 class Post(Base):
@@ -12,6 +12,10 @@ class Post(Base):
     @property
     def author_username(self):
         return self.author.username if self.author is not None else None
+
+    @property
+    def author_picture_id(self):
+        return self.author.picture_id if self.author is not None else None
 
     title = Column(String, nullable=False)
     content = Column(String, nullable=False)
@@ -28,6 +32,8 @@ class User(Base):
     username = Column(String(30), nullable=False, unique=True)
     email = Column(String(254), nullable=False, unique=True)
     posts = relationship("Post", back_populates="author", passive_deletes="all")
+    picture_id = Column(String(32), unique=True, index=True)
+    picture = deferred(Column(LargeBinary))
     password_hash = Column(String, nullable=False)
     created_at = Column(
         TIMESTAMP(timezone=True), nullable=False, server_default=func.now()

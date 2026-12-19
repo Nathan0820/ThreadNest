@@ -7,7 +7,6 @@ import {
   postId,
   readBody,
   requiredToken,
-  token,
 } from "@/lib/server/api";
 import { postSchema } from "@/lib/validation";
 type Context = { params: Promise<{ id: string }> };
@@ -15,7 +14,7 @@ export async function GET(_request: Request, context: Context) {
   try {
     return json(
       await backend("/posts/" + postId((await context.params).id), {
-        token: await token(),
+        token: await requiredToken(),
       }),
     );
   } catch (error) {
