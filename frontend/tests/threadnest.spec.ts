@@ -390,7 +390,17 @@ test("likes show at once, survive navigation and roll back on failure", async ({
   await button.click();
   await expect(count).toHaveText("1 like");
   expect((await again).status()).toBe(200);
-  // Liking several times must never leave extra hearts behind the animation.
+  // Unlike and like again on this same card: the animation must never leave extra hearts.
+  for (const method of ["DELETE", "PUT"]) {
+    const toggled = page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/api/posts/${id}/like`) &&
+        response.request().method() === method,
+    );
+    await button.click();
+    expect((await toggled).status()).toBe(200);
+  }
+  await expect(count).toHaveText("1 like");
   await expect(button.locator("svg")).toHaveCount(1);
   // The author sees the like but not as their own.
   await authorPage.goto("/");
