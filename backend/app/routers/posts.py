@@ -1,7 +1,6 @@
 import base64
 import binascii
 from datetime import datetime, timezone
-from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response, status
 from sqlalchemy import and_, case, func, or_
@@ -109,8 +108,6 @@ def page_of(
 
 
 def page_params(
-    # shortcut: paged=true is accepted and ignored so the Sprint 2 frontend keeps working mid-deploy; drop it in Sprint 4.
-    paged: Literal["true"] | None = None,
     limit: int | None = Query(None, ge=1, le=50),
     cursor: str | None = Query(None, max_length=200),
 ) -> tuple[int | None, str | None]:

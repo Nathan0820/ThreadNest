@@ -83,16 +83,12 @@ class FeedFixture(ApiTestCase):
                 self.assertEqual(self.page(path, cursor=cursor).status_code, 422)
 
     def check_pages_by_default(self, path):
-        # No paged flag still returns one page, never the whole list.
+        # A plain request returns one page, never the whole list.
         plain = self.page(path, "alice").json()
         self.assertEqual(len(plain["items"]), 20)
         self.assertIsNotNone(plain["next_cursor"])
-        # The Sprint 2 frontend sends paged=true mid-deploy; it must get the same page.
-        legacy = self.page(path, "alice", paged="true")
-        self.assertEqual(legacy.json(), plain)
-        for value in ("false", "1"):
-            with self.subTest(paged=value):
-                self.assertEqual(self.page(path, "alice", paged=value).status_code, 422)
+        # The Sprint 2 paged flag is gone; like any unknown parameter it changes nothing.
+        self.assertEqual(self.page(path, "alice", paged="false").json(), plain)
 
     def walk(self, path="/posts", user="bobby", **params):
         """Follow next_cursor to the end; return the page sizes and every item ID."""
