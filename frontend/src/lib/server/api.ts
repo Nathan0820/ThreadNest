@@ -241,3 +241,13 @@ export const memberError = (error: unknown) =>
   error instanceof ApiError && error.status === 404
     ? new ApiError(404, missingMember)
     : error;
+// Forward only the page parameters to a paged FastAPI list; FastAPI validates them.
+export function withPage(request: Request, path: string) {
+  const incoming = new URL(request.url).searchParams;
+  const query = new URLSearchParams();
+  for (const name of ["limit", "cursor"]) {
+    const value = incoming.get(name);
+    if (value !== null) query.set(name, value);
+  }
+  return query.size ? path + "?" + query : path;
+}

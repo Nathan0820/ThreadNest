@@ -40,6 +40,7 @@ class PostgreSQLMigrationTests(test_migrations.MigrationTests):
         with self.engine.begin() as connection:
             command.upgrade(migration_config(connection), "head")
             connection.execute(text("INSERT INTO users (id, username, email, password_hash) VALUES (10, 'alice', 'alice@example.com', 'hash')"))
+            connection.execute(text("INSERT INTO users (id, username, email, password_hash) VALUES (11, 'bobby', 'bobby@example.com', 'hash')"))
             connection.execute(text("INSERT INTO posts (id, title, content, author_id) VALUES (20, 'race', 'once', 10)"))
         errors = []
 
@@ -74,3 +75,6 @@ class PostgreSQLMigrationTests(test_migrations.MigrationTests):
             ),
             "comments",
         )
+
+    def test_racing_follows_add_one_row(self):
+        self.race(lambda session: insert_once(session, models.Follow, follower_id=10, followed_id=11), "follows")

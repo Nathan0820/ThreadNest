@@ -50,4 +50,18 @@ export type Profile = {
   username: string;
   picture_id: string | null;
   post_count: number;
+  follower_count: number;
+  following_count: number;
+  followed_by_me: boolean;
+  follows_me: boolean;
+};
+export type Connection = {
+  username: string;
+  picture_id: string | null;
+  followed_by_me: boolean;
+  follows_me: boolean;
+};
+export type ConnectionPage = {
+  items: Connection[];
+  next_cursor: string | null;
 };

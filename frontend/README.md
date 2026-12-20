@@ -77,8 +77,14 @@ sign-out. The views also use the `author_username` fields from FastAPI.
 Author names link to `/people/{username}`, a read-only profile with the
 member's username, published post count and published posts, read through
 `/api/people/{username}` and `/api/people/{username}/posts`. Legacy posts
-without an author have no link. `profileFeedKey` in `src/lib/feeds.ts` keeps
+without an author have no link. `peopleKey` in `src/lib/feeds.ts` keeps
 each visited profile's pages in step with likes and edits.
+
+Profiles show follower and following counts and a Follow / Follow back /
+Following button (none on your own). `/people/{username}/followers` and
+`/following` list people 20 at a time with the same button. Following goes
+through `PUT`/`DELETE /api/people/{username}/follow`, then `refreshPeople`
+reloads profile counts and every loaded list.
 
 Published posts show a like button and count in every feed and on the post
 page. A click updates the cached feeds and post at once through

@@ -2180,3 +2180,74 @@
     margin: 20px 18px 10px;
   }
 }
+/* Follows (S4-02) */
+.profile-card .profile-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+  flex: 1;
+  min-width: 0;
+}
+.profile-name .profile-counts {
+  flex-basis: 100%;
+  gap: 4px 18px;
+  flex-wrap: wrap;
+}
+.profile-counts a:hover {
+  color: var(--accent-ink);
+}
+.profile-card .follow-button {
+  align-self: flex-start;
+}
+.people-list li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 64px;
+  padding: 10px 24px;
+  border-top: 1px solid var(--border);
+}
+.people-list li:first-child {
+  border-top: 0;
+}
+.people-list li > div {
+  flex: 1;
+  min-width: 0;
+}
+.people-list li > div a {
+  display: block;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+.people-list li > div a:hover {
+  color: var(--accent-ink);
+}
+.people-list small,
+.people-you {
+  font-size: 12px;
+  color: var(--soft-text);
+}
+.people-list .people-footer {
+  display: block;
+  padding: 0;
+}
+.personal-tabs + .people-list,
+.personal-tabs + .empty-state,
+.personal-tabs + [role="status"] {
+  margin-top: 20px;
+}
+@media (max-width: 640px) {
+  .profile-card {
+    flex-wrap: wrap;
+  }
+  .profile-card .profile-name {
+    flex-basis: calc(100% - 80px);
+  }
+  .profile-card .follow-button {
+    width: 100%;
+  }
+  .people-list li {
+    padding: 10px 16px;
+  }
+}

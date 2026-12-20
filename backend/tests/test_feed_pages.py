@@ -280,7 +280,10 @@ class ProfileTests(FeedFixture):
     def test_profile_shows_username_and_published_count_only(self):
         response = self.page("/users/ALICE")
         self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(response.json(), {"username": "alice", "picture_id": None, "post_count": 45})
+        self.assertEqual(response.json(), {
+            "username": "alice", "picture_id": None, "post_count": 45,
+            "follower_count": 0, "following_count": 0, "followed_by_me": False, "follows_me": False,
+        })
         self.assertNotIn("alice@example.com", response.text)
 
     def test_profile_posts_page_through_published_posts_even_for_the_author(self):

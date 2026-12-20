@@ -129,6 +129,22 @@ class ProfileResponse(BaseModel):
     username: str
     picture_id: str | None = None
     post_count: int
+    follower_count: int
+    following_count: int
+    followed_by_me: bool
+    follows_me: bool
+
+
+class Connection(BaseModel):
+    username: str
+    picture_id: str | None = None
+    followed_by_me: bool
+    follows_me: bool
+
+
+class ConnectionPage(BaseModel):
+    items: list[Connection]
+    next_cursor: str | None
 
 
 class DeleteAccount(BaseModel):

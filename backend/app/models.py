@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 
 from .database import Base
-from sqlalchemy import LargeBinary, TIMESTAMP, Column, Index, Integer, String, Boolean, ForeignKey, UniqueConstraint, func, true
+from sqlalchemy import CheckConstraint, LargeBinary, TIMESTAMP, Column, Index, Integer, String, Boolean, ForeignKey, UniqueConstraint, func, true
 from sqlalchemy.orm import deferred, relationship
 
 
@@ -98,3 +98,27 @@ class Comment(Base):
         default=lambda: datetime.now(timezone.utc),
     )
     updated_at = Column(TIMESTAMP(timezone=True), nullable=True)
+
+
+class Follow(Base):
+    """One member following another. The composite key allows each direction once."""
+
+    __tablename__ = "follows"
+    __table_args__ = (CheckConstraint("follower_id <> followed_id", name="ck_follows_not_self"),)
+
+    # The key leads with follower_id, which serves "who do I follow".
+    follower_id = Column(
+        Integer, ForeignKey("users.id", name="fk_follows_follower_id_users", ondelete="CASCADE"), primary_key=True
+    )
+    # "Who follows me" needs followed_id first.
+    followed_id = Column(
+        Integer, ForeignKey("users.id", name="fk_follows_followed_id_users", ondelete="CASCADE"),
+        primary_key=True, index=True,
+    )
+    follower = relationship("User", foreign_keys=[follower_id])
+    followed = relationship("User", foreign_keys=[followed_id])
+    # Set by the app, with microseconds, so list cursors never tie on whole seconds.
+    created_at = Column(
+        TIMESTAMP(timezone=True), nullable=False, server_default=func.now(),
+        default=lambda: datetime.now(timezone.utc),
+    )
