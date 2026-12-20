@@ -859,6 +859,9 @@ test("home offers new posts instead of reshuffling, and long posts fold", async 
   await page.reload();
   const more = page.getByRole("link", { name: "Read more of A long one" });
   await expect(more).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Read more of First of the day" }),
+  ).toHaveCount(0);
 
   const otherContext = await browser.newContext();
   const otherPage = await otherContext.newPage();
@@ -886,6 +889,9 @@ test("moving a post to drafts can be undone", async ({ page }) => {
   await page
     .getByRole("button", { name: "Options for Second thoughts" })
     .click();
+  // An open menu keeps "n" for its own type-ahead.
+  await page.keyboard.press("n");
+  await expect(page.getByRole("dialog", { name: "New post" })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "Move to drafts" }).click();
   await expect(
     page.getByRole("heading", { name: "Second thoughts" }),

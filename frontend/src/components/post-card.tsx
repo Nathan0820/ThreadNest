@@ -1,6 +1,12 @@
 "use client";
 import Link from "next/link";
-import { useState, useSyncExternalStore, ViewTransition } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  ViewTransition,
+} from "react";
 import { useSWRConfig } from "swr";
 import { refreshPosts } from "@/lib/feeds";
 import { useRouter } from "next/navigation";
@@ -77,9 +83,6 @@ const useMinuteClock = () =>
     () => now,
     () => now,
   );
-// shortcut: guesses length from characters and line breaks, not rendered lines; measure if it misfires.
-const isLong = (text: string) =>
-  text.length > 420 || text.split("\n").length > 6;
 
 export function PostCard({
   post,
@@ -96,7 +99,18 @@ export function PostCard({
   const [copied, setCopied] = useState(false);
   const mine = !!user && post.author_id === user.id;
   useMinuteClock();
-  const clamp = !detail && isLong(post.content);
+  // Lists clamp every body; "Read more" shows only when the clamp actually cuts text.
+  const body = useRef<HTMLParagraphElement>(null);
+  const [folded, setFolded] = useState(false);
+  useEffect(() => {
+    const element = body.current;
+    if (detail || !element) return;
+    const measure = () =>
+      setFolded(element.scrollHeight > element.clientHeight + 1);
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [detail, post.content]);
   // Hand the post to the detail page so it opens without a loading state.
   function seed() {
     mutate(`/api/posts/${post.id}`, { data: post }, { revalidate: false });
@@ -240,10 +254,14 @@ export function PostCard({
             </Link>
           )}
         </ViewTransition>
-        <p className="post-content" data-clamp={clamp || undefined}>
+        <p
+          ref={body}
+          className="post-content"
+          data-clamp={detail ? undefined : ""}
+        >
           {post.content}
         </p>
-        {clamp && (
+        {folded && (
           <Link
             href={`/post/${post.id}`}
             className="read-more"

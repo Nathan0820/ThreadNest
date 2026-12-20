@@ -109,8 +109,12 @@ export function AppShell({
         event.ctrlKey ||
         event.altKey ||
         event.repeat ||
-        target.closest("input, textarea, select, [contenteditable]") ||
-        document.querySelector('[role="dialog"], [role="alertdialog"]')
+        target.closest(
+          'input, textarea, select, [contenteditable]:not([contenteditable="false"])',
+        ) ||
+        document.querySelector(
+          '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]',
+        )
       )
         return;
       event.preventDefault();

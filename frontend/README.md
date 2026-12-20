@@ -39,11 +39,12 @@ variables. `API_BASE_URL` is server-only; never put secrets in `NEXT_PUBLIC_*`.
 - View your account details and post counts.
 - Retry failed requests and confirm deletion or discarding unsaved text.
 - Unsent text in the New post composer is kept in this browser's localStorage
-  (per account) until it is saved, discarded, or you sign out or delete the
-  account. Press `n` anywhere outside a text field to start a new post.
+  (per account). Posting, saving a draft, discarding, signing out or deleting
+  the account clears it. If a session simply expires, the text stays so that
+  account can finish it after signing back in. Press `n` anywhere outside a text field to start a new post.
 - Home checks for newer posts every minute and offers a "new posts" button
-  instead of reordering the list while you read. Long posts fold after six
-  lines, with "Read more" opening the full post.
+  instead of reordering the list while you read. Posts longer than six lines
+  fold, with "Read more" opening the full post.
 - "Move to drafts" can be undone from its confirmation message.
 
 Likes, replies, following and profile editing are future work.

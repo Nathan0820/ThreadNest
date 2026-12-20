@@ -608,7 +608,6 @@
       transparent 70%
     );
     background-size: 200% 100%;
-    background-attachment: fixed;
   }
   @keyframes shimmer {
     from {
@@ -1769,7 +1768,10 @@
   padding: 1px 6px;
   border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
   border-radius: 5px;
-  font: 600 11px/1.5 inherit;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
   opacity: 0.8;
 }
 
@@ -1812,7 +1814,7 @@
   .fresh-posts [data-slot="button"] {
     animation: settle-in 0.45s var(--settle) backwards;
   }
-  [data-slot="avatar-image"] {
+  .avatar-fade {
     animation: avatar-in 0.35s ease-out;
   }
   @keyframes avatar-in {
