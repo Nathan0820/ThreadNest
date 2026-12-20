@@ -390,6 +390,8 @@ test("likes show at once, survive navigation and roll back on failure", async ({
   await button.click();
   await expect(count).toHaveText("1 like");
   expect((await again).status()).toBe(200);
+  // Liking several times must never leave extra hearts behind the animation.
+  await expect(button.locator("svg")).toHaveCount(1);
   // The author sees the like but not as their own.
   await authorPage.goto("/");
   const authorCard = authorPage.locator("article.post-card", {

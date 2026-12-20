@@ -45,6 +45,7 @@
   --soft-text: #4b5f5b;
   --accent-ink: #287269;
   --destructive: #a62525;
+  --like: #d92d4b;
   --error-bg: #fbf1f1;
   --input: #8a9b97;
   --popover: var(--card);
@@ -70,6 +71,7 @@
   --border: #22374a;
   --accent-ink: #ace5da;
   --destructive: #ff9696;
+  --like: #ff6b81;
   --error-bg: #3a2430;
   --input: #6e8494;
 }
@@ -496,8 +498,36 @@
   min-width: 1ch;
   font-variant-numeric: tabular-nums;
 }
-.like-button[aria-pressed="true"] {
-  color: var(--accent-ink);
+.like-button[data-slot="button"] {
+  position: relative;
+  overflow: visible;
+}
+/* The ring and sparks stay invisible unless motion is allowed (see below). */
+.like-burst {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 2px solid var(--like);
+  opacity: 0;
+  pointer-events: none;
+}
+.like-burst i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px;
+  border-radius: 50%;
+  background: var(--like);
+  opacity: 0;
+}
+.like-count {
+  display: inline-block;
+}
+/* Stronger than the shared hover colour, so a liked heart stays red. */
+.post-actions .like-button[data-slot="button"][aria-pressed="true"] {
+  color: var(--like);
 }
 .draft-badge {
   gap: 4px;
@@ -1665,6 +1695,64 @@
   color: var(--accent-ink);
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .like-pop {
+    animation: like-pop 0.5s var(--settle);
+  }
+  .like-burst {
+    animation: like-ring 0.55s ease-out forwards;
+  }
+  .like-burst i {
+    animation: like-spark 0.6s var(--settle) forwards;
+  }
+  .like-tick {
+    animation: like-tick 0.35s var(--settle);
+  }
+}
+@keyframes like-pop {
+  0% {
+    transform: scale(1);
+  }
+  25% {
+    transform: scale(0.7);
+  }
+  60% {
+    transform: scale(1.35);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes like-ring {
+  0% {
+    transform: scale(0.3);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+@keyframes like-spark {
+  0% {
+    transform: rotate(var(--angle)) translateY(-4px) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(var(--angle)) translateY(-17px) scale(0.2);
+    opacity: 0;
+  }
+}
+@keyframes like-tick {
+  0% {
+    transform: translateY(5px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   .nav-link svg,
   .composer-shuffle svg,

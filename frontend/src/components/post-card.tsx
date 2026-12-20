@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { useSWRConfig } from "swr";
 import { refreshPosts, setCachedLikes } from "@/lib/feeds";
 import { useRouter } from "next/navigation";
@@ -68,6 +68,8 @@ export function PostCard({
   const [deleting, setDeleting] = useState(false);
   const [copied, setCopied] = useState(false);
   const [liking, setLiking] = useState(false);
+  // Counts the likes made here; a new key replays the animation, and loading a liked post plays nothing.
+  const [burst, setBurst] = useState(0);
   const mine = !!user && post.author_id === user.id;
   const author =
     post.author_username ||
@@ -92,6 +94,7 @@ export function PostCard({
   }
   async function toggleLike() {
     const liked = !post.liked_by_me;
+    if (liked) setBurst((count) => count + 1);
     setLiking(true);
     // Show the change at once; put the old state back if the request fails.
     await setCachedLikes(mutate, {
@@ -232,11 +235,30 @@ export function PostCard({
                   aria-label={`Like ${post.title}`}
                 >
                   <Heart
+                    key={`heart-${burst}`}
                     size={15}
+                    className={burst ? "like-heart like-pop" : "like-heart"}
                     fill={post.liked_by_me ? "currentColor" : "none"}
                   />
+                  {burst > 0 && (
+                    <span
+                      key={`burst-${burst}`}
+                      className="like-burst"
+                      aria-hidden="true"
+                    >
+                      {[0, 60, 120, 180, 240, 300].map((angle) => (
+                        <i
+                          key={angle}
+                          style={{ "--angle": `${angle}deg` } as CSSProperties}
+                        />
+                      ))}
+                    </span>
+                  )}
                 </Button>
-                <span className="like-count">
+                <span
+                  key={post.like_count}
+                  className={burst ? "like-count like-tick" : "like-count"}
+                >
                   {post.like_count}
                   <span className="sr-only">
                     {post.like_count === 1 ? " like" : " likes"}
