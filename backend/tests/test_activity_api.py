@@ -90,3 +90,23 @@ class ActivityApiTests(ApiTestCase):
         statements.clear()
         self.activity(limit=20)
         self.assertEqual(len(statements), small)
+
+    def test_unread_count_and_mark_all_as_read_are_private_and_safe_to_repeat(self):
+        post_id = self.post()
+        self.call("PUT", "/users/jin/follow")
+        self.call("PUT", f"/posts/{post_id}/like")
+        self.call("PUT", "/users/maya/follow", "jin")
+        unread = lambda user="jin": self.call("GET", "/users/me/activity/unread", user).json()["count"]  # noqa: E731
+        self.assertEqual((unread(), unread("maya")), (2, 1))
+        # A drafted post's entries aren't counted, matching the list.
+        self.call("PUT", f"/posts/{post_id}", "jin", json={"title": "Lake", "content": "Still water", "published": False})
+        self.assertEqual(unread(), 1)
+        for _ in range(2):
+            self.call("PUT", "/users/me/activity/read", "jin", 204)
+        self.assertEqual((unread(), unread("maya")), (0, 1))
+        # Republishing doesn't bring back the like as new.
+        self.call("PUT", f"/posts/{post_id}", "jin", json={"title": "Lake", "content": "Still water", "published": True})
+        self.assertEqual(unread(), 0)
+        self.assertTrue(all(entry["read"] for entry in self.activity()["items"]))
+        self.assertEqual(self.client.get("/users/me/activity/unread").status_code, 401)
+        self.assertEqual(self.client.put("/users/me/activity/read").status_code, 401)

@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import useSWR, { useSWRConfig } from "swr";
-import { clearCache } from "@/lib/feeds";
+import { clearCache, unreadKey } from "@/lib/feeds";
 import { Appearance } from "@/components/appearance";
 import { Landing, prompts } from "@/components/landing";
 import { Brand } from "@/components/brand";
@@ -62,8 +62,8 @@ const links = [
   { href: "/drafts", label: "Drafts", icon: FilePenLine },
   { href: "/account", label: "Account", icon: UserRound },
 ];
-// shortcut: phones keep Drafts until S5-03 swaps it for Activity.
-const mobileLinks = links.filter(({ href }) => href !== "/activity");
+// Phones swap Drafts for Activity; drafts stay one tab away on Your posts.
+const mobileLinks = links.filter(({ href }) => href !== "/drafts");
 
 export function AppShell({
   session,
@@ -90,6 +90,23 @@ export function AppShell({
     clientRequest,
     { shouldRetryOnError: false },
   );
+  // Refreshed on focus (SWR's default) and every minute; sign-out clears it with the rest of the cache.
+  const { data: unread } = useSWR<{ count: number }>(
+    session.user ? unreadKey : null,
+    clientRequest,
+    { refreshInterval: 60_000, shouldRetryOnError: false },
+  );
+  const unreadCount = unread?.count ?? 0;
+  const linkLabel = (href: string, label: string) =>
+    href === "/activity" && unreadCount
+      ? `${label}, ${unreadCount} unread`
+      : label;
+  const unreadPill = (href: string) =>
+    href === "/activity" && unreadCount > 0 ? (
+      <span className="unread-pill" aria-hidden="true">
+        {unreadCount > 99 ? "99+" : unreadCount}
+      </span>
+    ) : null;
   function compose(post?: Post, prompt?: string) {
     previousFocus.current = document.activeElement as HTMLElement;
     if (session.unavailable) {
@@ -212,7 +229,7 @@ export function AppShell({
                 {links.map(({ href, label, icon: Icon }) => (
                   <Link
                     key={href}
-                    aria-label={label}
+                    aria-label={linkLabel(href, label)}
                     href={href}
                     className={cn(
                       "nav-link",
@@ -227,7 +244,7 @@ export function AppShell({
                         ? writing?.published_total
                         : href === "/drafts"
                           ? writing?.draft_total
-                          : null}
+                          : unreadPill(href)}
                     </span>
                   </Link>
                 ))}
@@ -410,11 +427,12 @@ export function AppShell({
               <Link
                 key={href}
                 href={href}
-                aria-label={label}
+                aria-label={linkLabel(href, label)}
                 aria-current={current(href) ? "page" : undefined}
                 className={cn(current(href) && "active")}
               >
                 <Icon size={21} />
+                {unreadPill(href)}
                 {label === "Your posts" ? "Posts" : label}
               </Link>
             ))}
@@ -429,11 +447,12 @@ export function AppShell({
               <Link
                 key={href}
                 href={href}
-                aria-label={label}
+                aria-label={linkLabel(href, label)}
                 aria-current={current(href) ? "page" : undefined}
                 className={cn(current(href) && "active")}
               >
                 <Icon size={21} />
+                {unreadPill(href)}
                 {label === "Your posts" ? "Posts" : label}
               </Link>
             ))}

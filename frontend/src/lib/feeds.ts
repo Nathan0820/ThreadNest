@@ -28,6 +28,7 @@ export const feedKey = Object.fromEntries(
   scopes.map((scope) => [scope, pager(firstPage[scope])]),
 ) as Record<FeedScope, PageKey>;
 export const activityKey = pager("/api/activity");
+export const unreadKey = "/api/activity/unread";
 // Profile lists are opened by name, so their getKeys are made on first visit and kept.
 const profilePaths = new Map<string, PageKey>();
 export function peopleKey(
