@@ -46,3 +46,8 @@ export type HistoryItem = {
   content?: string;
 };
 export type HistoryPage = { items: HistoryItem[]; next_cursor: string | null };
+export type Profile = {
+  username: string;
+  picture_id: string | null;
+  post_count: number;
+};

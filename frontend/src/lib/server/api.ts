@@ -230,3 +230,14 @@ export function postId(value: string) {
     throw new ApiError(404, messages[404]);
   return value;
 }
+const missingMember = "We couldn’t find that member.";
+export function username(value: string) {
+  if (!/^[A-Za-z0-9_]{3,30}$/.test(value))
+    throw new ApiError(404, missingMember);
+  return value.toLowerCase();
+}
+// The shared 404 copy talks about posts; on profile routes a 404 means the member.
+export const memberError = (error: unknown) =>
+  error instanceof ApiError && error.status === 404
+    ? new ApiError(404, missingMember)
+    : error;

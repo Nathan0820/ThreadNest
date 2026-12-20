@@ -118,6 +118,48 @@ export function ErrorState({
     </div>
   );
 }
+// Retry, Load more or the end of the list, under every paged post list.
+export function FeedFooter({
+  error,
+  retry,
+  hasMore,
+  loadingMore,
+  more,
+  end,
+}: {
+  error: unknown;
+  retry: () => void;
+  hasMore: boolean;
+  loadingMore: boolean;
+  more: () => void;
+  end: string;
+}) {
+  return error ? (
+    <div className="feed-more" role="alert">
+      <p>
+        <CircleAlert size={15} />
+        {errorMessage(error)}
+      </p>
+      <Button variant="outline" onClick={retry}>
+        <RefreshCw size={15} />
+        Try again
+      </Button>
+    </div>
+  ) : hasMore ? (
+    <div className="feed-more">
+      <Button variant="outline" onClick={more} disabled={loadingMore}>
+        {loadingMore && <Loader2 className="animate-spin" size={15} />}
+        {loadingMore ? "Loading…" : "Load more"}
+      </Button>
+    </div>
+  ) : (
+    <div className="feed-end">
+      <span />
+      {end}
+      <span />
+    </div>
+  );
+}
 const copy = {
   home: {
     title: "Home",
@@ -306,37 +348,18 @@ export function FeedView({ scope }: { scope: FeedScope }) {
               <PostCard post={post} />
             </Fragment>
           ))}
-          {error ? (
-            <div className="feed-more" role="alert">
-              <p>
-                <CircleAlert size={15} />
-                {errorMessage(error)}
-              </p>
-              <Button variant="outline" onClick={() => mutate()}>
-                <RefreshCw size={15} />
-                Try again
-              </Button>
-            </div>
-          ) : hasMore ? (
-            <div className="feed-more">
-              <Button
-                variant="outline"
-                onClick={() => setSize(size + 1)}
-                disabled={loadingMore}
-              >
-                {loadingMore && <Loader2 className="animate-spin" size={15} />}
-                {loadingMore ? "Loading…" : "Load more"}
-              </Button>
-            </div>
-          ) : (
-            <div className="feed-end">
-              <span />
-              {scope === "drafts"
+          <FeedFooter
+            error={error}
+            retry={() => mutate()}
+            hasMore={hasMore}
+            loadingMore={loadingMore}
+            more={() => setSize(size + 1)}
+            end={
+              scope === "drafts"
                 ? "That’s every draft."
-                : "You’re all caught up"}
-              <span />
-            </div>
-          )}
+                : "You’re all caught up"
+            }
+          />
         </div>
       ) : (
         <div className="empty-state">

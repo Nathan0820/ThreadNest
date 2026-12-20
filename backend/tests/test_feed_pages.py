@@ -272,3 +272,34 @@ class FeedQueryTests(FeedFixture):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProfileTests(FeedFixture):
+    """S4-01: read-only profiles show published posts only, never email or drafts."""
+
+    def test_profile_shows_username_and_published_count_only(self):
+        response = self.page("/users/ALICE")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json(), {"username": "alice", "picture_id": None, "post_count": 45})
+        self.assertNotIn("alice@example.com", response.text)
+
+    def test_profile_posts_page_through_published_posts_even_for_the_author(self):
+        for viewer in ("bobby", "alice"):
+            seen, cursor = [], None
+            while True:
+                params = {"cursor": cursor} if cursor else {}
+                body = self.page("/users/alice/posts", user=viewer, **params).json()
+                self.assertLessEqual(len(body["items"]), 20)
+                seen += [post["id"] for post in body["items"]]
+                cursor = body["next_cursor"]
+                if cursor is None:
+                    break
+            self.assertEqual(seen, self.own_published_ids["alice"])
+
+    def test_unknown_or_invalid_usernames_and_guests_are_rejected(self):
+        self.assertEqual(self.page("/users/nobody").status_code, 404)
+        self.assertEqual(self.page("/users/nobody/posts").status_code, 404)
+        self.assertEqual(self.page("/users/bad-name").status_code, 422)
+        self.assertEqual(self.client.get("/users/alice").status_code, 401)
+        self.assertEqual(self.client.get("/users/alice/posts").status_code, 401)
+        self.check_limits_rejected("/users/alice/posts")

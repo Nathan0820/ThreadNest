@@ -10,27 +10,33 @@ const firstPage: Record<FeedScope, string> = {
 };
 const cursorPrefix = (path: string) =>
   path + (path.includes("?") ? "&" : "?") + "cursor=";
+type PageKey = (index: number, previous: PostPage | null) => string | null;
+const pager =
+  (path: string): PageKey =>
+  (index, previous) =>
+    index === 0
+      ? path
+      : previous?.next_cursor
+        ? cursorPrefix(path) + encodeURIComponent(previous.next_cursor)
+        : null;
 // One stable getKey per feed, so unstable_serialize finds the same list again.
 export const feedKey = Object.fromEntries(
-  scopes.map((scope) => [
-    scope,
-    (index: number, previous: PostPage | null) =>
-      index === 0
-        ? firstPage[scope]
-        : previous?.next_cursor
-          ? cursorPrefix(firstPage[scope]) +
-            encodeURIComponent(previous.next_cursor)
-          : null,
-  ]),
-) as Record<
-  FeedScope,
-  (index: number, previous: PostPage | null) => string | null
->;
+  scopes.map((scope) => [scope, pager(firstPage[scope])]),
+) as Record<FeedScope, PageKey>;
+// Profiles are opened by name, so their getKeys are made on first visit and kept.
+const profilePaths = new Map<string, PageKey>();
+export function profileFeedKey(username: string) {
+  const path = `/api/people/${username}/posts`;
+  if (!profilePaths.has(path)) profilePaths.set(path, pager(path));
+  return profilePaths.get(path)!;
+}
+const allFeeds = () => [...Object.values(feedKey), ...profilePaths.values()];
 const isPostKey = (key: unknown) =>
-  typeof key === "string" && key.startsWith("/api/posts");
+  typeof key === "string" &&
+  (key.startsWith("/api/posts") || key.startsWith("/api/people/"));
 const isFeedPage = (key: unknown) =>
   typeof key === "string" &&
-  Object.values(firstPage).some(
+  [...Object.values(firstPage), ...profilePaths.keys()].some(
     (path) => key === path || key.startsWith(cursorPrefix(path)),
   );
 
@@ -40,7 +46,7 @@ export async function refreshPosts(mutate: ScopedMutator) {
   await mutate(isFeedPage, undefined, { revalidate: false });
   await Promise.all([
     mutate((key) => isPostKey(key) && !isFeedPage(key)),
-    ...scopes.map((scope) => mutate(unstable_serialize(feedKey[scope]))),
+    ...allFeeds().map((key) => mutate(unstable_serialize(key))),
   ]);
 }
 
@@ -58,9 +64,9 @@ export async function updateCachedPost(
       (current?: { data: Post }) => current && { data: swap(current.data) },
       { revalidate: false },
     ),
-    ...scopes.map((scope) =>
+    ...allFeeds().map((key) =>
       mutate(
-        unstable_serialize(feedKey[scope]),
+        unstable_serialize(key),
         (pages?: PostPage[]) =>
           pages?.map((page) => ({ ...page, items: page.items.map(swap) })),
         { revalidate: false },
@@ -73,8 +79,8 @@ export async function updateCachedPost(
 export async function clearCache(mutate: ScopedMutator) {
   await Promise.all([
     mutate(() => true, undefined, { revalidate: false }),
-    ...scopes.map((scope) =>
-      mutate(unstable_serialize(feedKey[scope]), undefined, {
+    ...allFeeds().map((key) =>
+      mutate(unstable_serialize(key), undefined, {
         revalidate: false,
       }),
     ),

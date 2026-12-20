@@ -74,6 +74,12 @@ from the request for up to two recent drafts. `src/lib/feeds.ts` refreshes every
 edit, publication or deletion, and clears all cached posts on sign-in and
 sign-out. The views also use the `author_username` fields from FastAPI.
 
+Author names link to `/people/{username}`, a read-only profile with the
+member's username, published post count and published posts, read through
+`/api/people/{username}` and `/api/people/{username}/posts`. Legacy posts
+without an author have no link. `profileFeedKey` in `src/lib/feeds.ts` keeps
+each visited profile's pages in step with likes and edits.
+
 Published posts show a like button and count in every feed and on the post
 page. A click updates the cached feeds and post at once through
 `updateCachedPost`, then calls `PUT` or `DELETE /api/posts/{id}/like`.
