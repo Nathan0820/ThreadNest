@@ -218,6 +218,8 @@ so throttled sign-ins cost no hashing. The API only sees the Next.js gateway's
 address, so per-address limits apply only when `GATEWAY_SECRET` (at least 32
 characters) is set on both sides; the gateway then sends `X-Client-Address` with
 `X-Gateway-Secret`, and a request without the matching secret is never trusted.
+The [Sprint 6 notes](docs/limits-and-operators.md) compare this with a
+read-then-write counter and per-process memory.
 
 ### Profile pictures
 
