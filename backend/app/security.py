@@ -10,7 +10,7 @@ from pwdlib import PasswordHash
 
 _password_hash = PasswordHash.recommended()
 # Each Argon2 call uses 64 MiB; cap concurrent calls so login bursts can't exhaust the 512 MB task.
-# shortcut: queues instead of rejecting, so a login flood still slows sign-in; replace with per-IP rate limiting (PRD P6)
+# Rate limits (rate_limits.py) stop repeated attempts; this still guards bursts spread across many emails.
 _hash_slots = threading.BoundedSemaphore(2)
 # Give up well before the gateway's 10 s timeout so waiting requests can't pile up and hold threads.
 HASH_WAIT_SECONDS = 5

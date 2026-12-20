@@ -57,6 +57,9 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
   binding**, an HMAC of the user's password hash, so tokens die when the account
   is deleted or a numeric ID is reused. Login on an unknown email checks
   `DUMMY_PASSWORD_HASH` anyway so response timing doesn't reveal which emails exist.
+- `rate_limits.py`: Postgres-backed fixed-window limits. Write routes depend on
+  `limit_writes` instead of `get_current_user`; login and registration call `hit()`.
+  A 429 carries `Retry-After`.
 - `dependencies.py`: `get_current_user` and `get_optional_user`. If an
   `Authorization` header is present but invalid, the request gets a 401; the
   dependency never falls back to anonymous.
@@ -94,7 +97,7 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
 ### Migrations
 
 - Alembic revisions live in `backend/migrations/versions/` and are named
-  `NNNN_description.py` with `revision = "NNNN"`. The newest is `0007`.
+  `NNNN_description.py` with `revision = "NNNN"`. The newest is `0008`.
 - **Every model change needs a new migration** with a working `downgrade()`.
   `test_migrations.py` checks that a fresh schema matches the models, and CI runs
   a schema-drift check against Postgres.

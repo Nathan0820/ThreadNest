@@ -8,7 +8,7 @@ from PIL import Image
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..dependencies import get_current_user
+from ..rate_limits import limit_writes
 from ..models import User
 
 router = APIRouter(prefix="/users", tags=["Profile pictures"])
@@ -28,7 +28,7 @@ async def read_picture(request: Request):
 
 @router.put("/me/picture")
 def upload_picture(
-    user: User = Depends(get_current_user),
+    user: User = Depends(limit_writes),
     data: bytes = Depends(read_picture),
     db: Session = Depends(get_db),
 ):
@@ -51,7 +51,7 @@ def upload_picture(
 
 @router.delete("/me/picture", status_code=204)
 def remove_picture(
-    user: User = Depends(get_current_user), db: Session = Depends(get_db)
+    user: User = Depends(limit_writes), db: Session = Depends(get_db)
 ):
     user.picture_id = None
     user.picture = None

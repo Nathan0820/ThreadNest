@@ -197,8 +197,27 @@ HTTP 401 with a Bearer authentication challenge.
 
 The frontend signs out by clearing its HttpOnly session cookie. The API has no
 server-side token revocation or logout endpoint; a copied token remains valid
-until expiry. Refresh tokens, email verification, recovery, and rate limits are
-not implemented yet. Tokens expire after 30 minutes; log in again to obtain one.
+until expiry. Refresh tokens, email verification and recovery are not implemented yet. Tokens expire after 30 minutes; log in again to obtain one.
+
+### Rate limits
+
+Counters live in the `rate_limits` table (migration `0008`), one fixed window per
+key, updated with a single atomic upsert so concurrent requests can't slip past a
+limit and every API task shares the count (`app/rate_limits.py`).
+
+| What | Key | Limit |
+| --- | --- | --- |
+| Sign-in | email | 5 attempts in 15 minutes; a successful sign-in clears it |
+| Sign-in | browser address | 20 attempts in 15 minutes |
+| Sign-up | browser address | 5 in an hour |
+| Writes (posts, comments, likes, follows, history, picture, account deletion) | account | 60 a minute |
+
+Over a limit the API answers `429` with `Retry-After` in seconds, and the gateway
+turns it into “Please try again in N minutes.” Limits are counted before Argon2,
+so throttled sign-ins cost no hashing. The API only sees the Next.js gateway's
+address, so per-address limits apply only when `GATEWAY_SECRET` (at least 32
+characters) is set on both sides; the gateway then sends `X-Client-Address` with
+`X-Gateway-Secret`, and a request without the matching secret is never trusted.
 
 ### Profile pictures
 
