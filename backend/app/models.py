@@ -42,3 +42,21 @@ class User(Base):
     created_at = Column(
         TIMESTAMP(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class Like(Base):
+    """One member's like of one post. The composite key allows at most one."""
+
+    __tablename__ = "likes"
+
+    user_id = Column(
+        Integer, ForeignKey("users.id", name="fk_likes_user_id_users", ondelete="CASCADE"), primary_key=True
+    )
+    # Counts group by post, so post_id needs its own index (the key leads with user_id).
+    post_id = Column(
+        Integer, ForeignKey("posts.id", name="fk_likes_post_id_posts", ondelete="CASCADE"),
+        primary_key=True, index=True,
+    )
+    created_at = Column(
+        TIMESTAMP(timezone=True), nullable=False, server_default=func.now()
+    )

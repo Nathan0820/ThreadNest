@@ -27,6 +27,8 @@ class PostResponse(PostBase):
     author_username: str | None = None
     author_picture_id: str | None = None
     created_at: datetime
+    like_count: int = 0
+    liked_by_me: bool = False
 
 
 class PostEnvelope(BaseModel):
