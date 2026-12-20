@@ -12,7 +12,7 @@ from botocore.exceptions import ClientError
 
 ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY = "Nathan0820/ThreadNest"
-ENVIRONMENT = "sprint-1-demo"
+ENVIRONMENT = "threadnest"
 ROLE = "threadnest-demo-github-cd"
 
 

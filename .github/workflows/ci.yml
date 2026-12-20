@@ -206,7 +206,7 @@ jobs:
       contents: read
       id-token: write
     # The AWS OIDC trust is bound to this environment name; its branch policy picks the sprint.
-    environment: sprint-1-demo
+    environment: threadnest
     outputs:
       released: ${{ steps.current.outputs.deploy }}
     steps:
@@ -273,7 +273,7 @@ jobs:
       contents: read
       id-token: write
     environment:
-      name: sprint-1-demo
+      name: threadnest
       url: ${{ steps.release.outputs.url }}
     steps:
       - name: Check out the tested commit

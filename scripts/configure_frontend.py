@@ -166,7 +166,7 @@ def main():
                 "--repo",
                 "Nathan0820/ThreadNest",
                 "--env",
-                "sprint-1-demo",
+                "threadnest",
                 "--body",
                 value,
             ],

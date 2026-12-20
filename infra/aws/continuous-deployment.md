@@ -63,7 +63,7 @@ operator-controlled in `scripts/deploy_aws.py`.
 
 ## Deployment identity
 
-The GitHub environment is `sprint-1-demo`, with a custom branch rule allowing only
+The GitHub environment is `threadnest`, with a custom branch rule allowing only
 `sprint/3` and no deployment tags. The environment contains **non-secret**
 variables for the AWS role/account and the frontend target region/app/environment. It stores no permanent AWS keys,
 database passwords, or JWT secret.
@@ -71,7 +71,7 @@ database passwords, or JWT secret.
 The IAM role is `threadnest-demo-github-cd`. Its trust policy requires:
 
 - GitHub's OIDC provider and the exact `sts.amazonaws.com` audience.
-- This repository's exact OIDC subject prefix and the `sprint-1-demo` environment.
+- This repository's exact OIDC subject prefix and the `threadnest` environment.
 
 GitHub repositories can use immutable owner/repository IDs in their subject.
 The setup helper queries the actual format rather than assuming a name-only
@@ -81,9 +81,9 @@ Do not remove the environment branch rule while retaining the environment trust.
 
 ### Moving releases to a new sprint branch
 
-The environment keeps the name `sprint-1-demo` because the IAM trust policy is
-bound to that name. Renaming it would require an IAM trust update. To release
-from a new sprint branch instead:
+Keep the GitHub environment named `threadnest` across sprints. The IAM role
+trusts this exact name. To change the release branch without changing the role,
+follow these steps.
 
 1. Change the branch in `ci.yml`, `scripts/release_aws.py`,
    `scripts/release_frontend.py`, `scripts/configure_cd.py` and
@@ -92,7 +92,7 @@ from a new sprint branch instead:
    sprint docs.
    Open a PR into the new branch.
 2. Before merging, replace the old branch with the new one in the environment's
-   deployment branch rules (**Settings → Environments → sprint-1-demo**): add
+   deployment branch rules (**Settings → Environments → threadnest**): add
    the new rule and delete the old one together. The merge's own push can then
    deploy, and the old branch can't. Never keep both rules: the old branch still
    carries release code that accepts it, and `configure_cd.py` refuses to run

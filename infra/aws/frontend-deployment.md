@@ -84,7 +84,7 @@ pass; deployment failure or timeout stops the workflow.
 
 ## Permissions and configuration
 
-The existing GitHub OIDC role remains restricted to the `sprint-1-demo` GitHub
+The existing GitHub OIDC role remains restricted to the `threadnest` GitHub
 environment, which allows only `sprint/3`. Frontend additions grant reads of this
 Amplify app, preview deployment/variable operations, and artifact upload. They do
 not grant deployment to Amplify `production`, app deletion, execution-role changes,
