@@ -5,15 +5,15 @@ Workflow: `.github/workflows/ci.yml`, displayed as **CI** in GitHub Actions.
 ## When checks run
 
 - A pull request is opened, updated, or reopened with base `main` or `sprint/**`
-  (including `sprint/5`). GitHub tests the proposed merge result by default.
+  (including `sprint/6`). GitHub tests the proposed merge result by default.
 - Changes are pushed to `main` or `sprint/**`, including merges into sprint branches.
 - Manual dispatch is declared. The Run workflow button becomes available once
   this workflow exists on the repository's default branch (`main`).
 
 Pushing an unmerged feature branch alone does not trigger CI; open a PR targeting
-`sprint/5` to run the checks. This avoids running the same expensive Docker check
+`sprint/6` to run the checks. This avoids running the same expensive Docker check
 on both a feature push and its PR event. New runs cancel outdated runs for the
-same PR or ref, except `sprint/5` push runs finish serially to avoid interrupting
+same PR or ref, except `sprint/6` push runs finish serially to avoid interrupting
 migrations or deployment. No path filters silently skip checks for documentation changes.
 
 ## Checks
@@ -54,20 +54,20 @@ GitHub-hosted runners are discarded after jobs, including cancelled runs.
 
 ## Backend deployment after CI
 
-A fifth job, **Deploy sprint 5 backend**, depends on all four validation jobs and
-runs only for pushes to `sprint/5`. It downloads the exact smoke-tested Docker
+A fifth job, **Deploy sprint 6 backend**, depends on all four validation jobs and
+runs only for pushes to `sprint/6`. It downloads the exact smoke-tested Docker
 image, authenticates with AWS through OIDC, publishes by digest, runs migrations,
 updates the existing service, and verifies readiness. The job times out after
 45 minutes. Pull requests and manual CI dispatch never deploy.
 
-This job becomes active after the workflow changes are merged into `sprint/5`.
+This job becomes active after the workflow changes are merged into `sprint/6`.
 Its `threadnest` environment must restrict deployment to that branch; the
 non-secret role/account variables are configured during administrative setup.
 See the [CD guide](../../infra/aws/continuous-deployment.md) for setup, first-run
 verification, and rollback. The four validation checks remain appropriate for
 PR branch rules; do not require the deployment job on PRs where it is skipped.
 
-A sixth job, **Deploy sprint 5 frontend**, follows a successful backend release.
+A sixth job, **Deploy sprint 6 frontend**, follows a successful backend release.
 It promotes the tested Amplify artifact to Tokyo, configures the canonical HTTPS
 origin, and verifies the frontend revision, API readiness, and registration origin
 checks. The frontend validation job builds the adapter output; only a sprint push
@@ -75,7 +75,7 @@ packages and uploads it. See the [frontend hosting guide](../../infra/aws/fronte
 
 ## Read results
 
-After pushing the CI branch, open its PR into `sprint/5`. Open the PR's Checks tab
+After pushing the CI branch, open its PR into `sprint/6`. Open the PR's Checks tab
 or the repository's Actions tab, then select **CI** and the failing job/step.
 Python test output includes migration regression names. Docker output includes
 smoke-check progress and recent service logs on unexpected failure.

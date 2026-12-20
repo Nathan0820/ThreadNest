@@ -30,13 +30,13 @@ flowchart LR
 ```
 
 The `frontend` validation job builds with the pinned Amplify Next.js adapter,
-checks types, and runs the browser suite. On a `sprint/5` push, it packages the
+checks types, and runs the browser suite. On a `sprint/6` push, it packages the
 `.amplify` output as a zip with the tested commit and Linux/amd64 identity, then
 retains it as a one-day workflow artifact.
 
-**Deploy sprint 5 frontend** runs only after **Deploy sprint 5 backend** succeeds
+**Deploy sprint 6 frontend** runs only after **Deploy sprint 6 backend** succeeds
 and confirms that it released the commit. Before obtaining temporary AWS
-credentials, the frontend job checks that the commit is still the `sprint/5`
+credentials, the frontend job checks that the commit is still the `sprint/6`
 head. PRs, other branches, manual CI dispatch, failed backend releases, and stale
 commits do not deploy the website.
 
@@ -85,7 +85,7 @@ pass; deployment failure or timeout stops the workflow.
 ## Permissions and configuration
 
 The existing GitHub OIDC role remains restricted to the `threadnest` GitHub
-environment, which allows only `sprint/5`. Frontend additions grant reads of this
+environment, which allows only `sprint/6`. Frontend additions grant reads of this
 Amplify app, preview deployment/variable operations, and artifact upload. They do
 not grant deployment to Amplify `production`, app deletion, execution-role changes,
 or creation of Amplify authentication/database resources. Artifact source upload
