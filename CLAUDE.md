@@ -154,7 +154,7 @@ Next APIs.
   branches, and on manual dispatch. It has four checks: backend + Postgres
   migrations, Docker/Compose smoke, AWS CloudFormation validation (cfn-lint +
   guard rules in `infra/aws/security.guard`), and frontend lint/build/types/Playwright.
-- **Pushes to `sprint/1` also deploy.** The tested image goes to ECR, migrations run,
+- **Pushes to the current release branch (`sprint/5`) also deploy.** It moves to the next `sprint/N` only when a sprint closes. The tested image goes to ECR, migrations run,
   the ECS Fargate service is updated (Singapore, `ap-southeast-1`), and then the
   tested Next.js bundle is deployed to Amplify Gen 3 (Tokyo, `ap-northeast-1`).
   Deploys authenticate through GitHub OIDC and use no static keys. The deploy
