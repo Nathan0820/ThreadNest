@@ -106,6 +106,8 @@ Carried over: the hosting and budget decision.
 
 ## Sprint 6 · Limits and operator controls
 
+[Sprint 6 review](../sprint-6-summary.md)
+
 **Demo** — A client keeps failing to sign in as Maya, gets a 429 with a retry time, and signs in after waiting. Jin posts too fast and is told when he can post again. Omar, an operator, hides Jin’s post with a reason, and it disappears from every feed, profile and Activity list. Maya can’t hide posts. Omar’s audit log shows who hid the post, when and why. When Omar un-hides it, it comes back.
 
 | Order | Work item | Completion test |
@@ -116,7 +118,11 @@ Carried over: the hosting and budget decision.
 
 **Client address decision.** FastAPI sees only the Next.js gateway’s address. The gateway will forward the client address in a header signed with a shared secret, and the backend will trust it only when the signature checks out. If that turns out too costly, the fallback is to limit sign-in by email only. The limits themselves (planned at 5 failed sign-ins per 15 minutes and 30 writes a minute) are set in S6-01.
 
-Carried over: the hosting and budget decision, needed before Sprint 9.
+**Verification.** The [browser suite](../../frontend/tests/threadnest.spec.ts) includes the Sprint 6 demo and the sign-in limit test. The demo also passed on the hosted preview on 21 December 2026 ([Sprint 6 review](../sprint-6-summary.md)). Run them with `npm run test:e2e -- -g "Sprint 6 demo|sign-ins are paused"` from `frontend/`.
+
+**Backend exercise.** The [limits and operator notes](../../backend/docs/limits-and-operators.md) compare an atomic upsert with read-then-write and per-process counters under 50 concurrent attempts, and measure the cost of filtering hidden posts.
+
+Carried over: `GATEWAY_SECRET` on the hosted app (per-address limits), and the hosting and budget decision, needed before Sprint 9.
 
 ## Roadmap after Sprint 6
 
