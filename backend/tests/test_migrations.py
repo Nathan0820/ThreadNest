@@ -77,13 +77,30 @@ class MigrationTests(unittest.TestCase):
             self.assertNotIn("comments_open", {c["name"] for c in inspect(connection).get_columns("posts")})
             self.assertEqual(connection.execute(text("SELECT content FROM posts WHERE id = 20")).scalar_one(), "kept")
 
+    def test_follows_migration_enforces_one_direction_once_and_downgrades(self):
+        with self.engine.begin() as connection:
+            command.upgrade(migration_config(connection), "0005")
+            for user_id, name in ((10, "alice"), (11, "bobby")):
+                connection.execute(text(
+                    f"INSERT INTO users (id, username, email, password_hash) VALUES ({user_id}, '{name}', '{name}@example.com', 'hash')"
+                ))
+            command.upgrade(migration_config(connection), "head")
+            connection.execute(text("INSERT INTO follows (follower_id, followed_id) VALUES (10, 11)"))
+            connection.execute(text("INSERT INTO follows (follower_id, followed_id) VALUES (11, 10)"))
+            for duplicate in ("(10, 11)", "(10, 10)"):
+                with self.assertRaises(IntegrityError), connection.begin_nested():
+                    connection.execute(text(f"INSERT INTO follows (follower_id, followed_id) VALUES {duplicate}"))
+            command.downgrade(migration_config(connection), "0005")
+            self.assertNotIn("follows", inspect(connection).get_table_names())
+            self.assertEqual(connection.execute(text("SELECT count(*) FROM users")).scalar_one(), 2)
+
     def test_adopts_matching_legacy_database_and_preserves_rows(self):
         with self.engine.begin() as connection:
             command.upgrade(migration_config(connection), "0001")
             connection.execute(text("INSERT INTO posts (id, title, content) VALUES (20, 'legacy', 'unchanged')"))
             connection.exec_driver_sql("DROP TABLE alembic_version")
             adopt_database(connection)
-            self.assertEqual(connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one(), "0005")
+            self.assertEqual(connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one(), "0006")
             self.assertEqual(connection.execute(text("SELECT content FROM posts WHERE id = 20")).scalar_one(), "unchanged")
             with self.assertRaisesRegex(RuntimeError, "already uses Alembic"):
                 adopt_database(connection)

@@ -10,7 +10,10 @@ const firstPage: Record<FeedScope, string> = {
 };
 const cursorPrefix = (path: string) =>
   path + (path.includes("?") ? "&" : "?") + "cursor=";
-type PageKey = (index: number, previous: PostPage | null) => string | null;
+type PageKey = (
+  index: number,
+  previous: { next_cursor: string | null } | null,
+) => string | null;
 const pager =
   (path: string): PageKey =>
   (index, previous) =>
@@ -23,22 +26,30 @@ const pager =
 export const feedKey = Object.fromEntries(
   scopes.map((scope) => [scope, pager(firstPage[scope])]),
 ) as Record<FeedScope, PageKey>;
-// Profiles are opened by name, so their getKeys are made on first visit and kept.
+// Profile lists are opened by name, so their getKeys are made on first visit and kept.
 const profilePaths = new Map<string, PageKey>();
-export function profileFeedKey(username: string) {
-  const path = `/api/people/${username}/posts`;
+export function peopleKey(
+  username: string,
+  list: "posts" | "followers" | "following",
+) {
+  const path = `/api/people/${username}/${list}`;
   if (!profilePaths.has(path)) profilePaths.set(path, pager(path));
   return profilePaths.get(path)!;
 }
-const allFeeds = () => [...Object.values(feedKey), ...profilePaths.values()];
+const allFeeds = () => [
+  ...Object.values(feedKey),
+  ...[...profilePaths].flatMap(([path, key]) =>
+    path.endsWith("/posts") ? [key] : [],
+  ),
+];
 const isPostKey = (key: unknown) =>
   typeof key === "string" &&
   (key.startsWith("/api/posts") || key.startsWith("/api/people/"));
-const isFeedPage = (key: unknown) =>
+const isPageOf = (paths: Iterable<string>) => (key: unknown) =>
   typeof key === "string" &&
-  [...Object.values(firstPage), ...profilePaths.keys()].some(
-    (path) => key === path || key.startsWith(cursorPrefix(path)),
-  );
+  [...paths].some((path) => key === path || key.startsWith(cursorPrefix(path)));
+const isFeedPage = (key: unknown) =>
+  isPageOf([...Object.values(firstPage), ...profilePaths.keys()])(key);
 
 // Filtered mutate() skips useSWRInfinite lists, so each feed is named by its own key.
 export async function refreshPosts(mutate: ScopedMutator) {
@@ -75,11 +86,29 @@ export async function updateCachedPost(
   ]);
 }
 
+// After a follow or unfollow: profile counts and every loaded follower list.
+export async function refreshPeople(mutate: ScopedMutator) {
+  const lists = [...profilePaths].filter(([path]) => !path.endsWith("/posts"));
+  // As in refreshPosts: drop cached pages so every loaded page is fetched again.
+  await mutate(isPageOf(lists.map(([path]) => path)), undefined, {
+    revalidate: false,
+  });
+  await Promise.all([
+    mutate(
+      (key) =>
+        typeof key === "string" &&
+        key.startsWith("/api/people/") &&
+        !isFeedPage(key),
+    ),
+    ...lists.map(([, key]) => mutate(unstable_serialize(key))),
+  ]);
+}
+
 // Sign-in and sign-out drop everything, so no account sees another's private posts.
 export async function clearCache(mutate: ScopedMutator) {
   await Promise.all([
     mutate(() => true, undefined, { revalidate: false }),
-    ...allFeeds().map((key) =>
+    ...[...Object.values(feedKey), ...profilePaths.values()].map((key) =>
       mutate(unstable_serialize(key), undefined, {
         revalidate: false,
       }),

@@ -1,4 +1,6 @@
 import sqlite3
+from datetime import datetime, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, status
 from sqlalchemy.exc import IntegrityError
@@ -8,7 +10,7 @@ from .. import models, schemas
 from ..database import get_db
 from ..dependencies import get_current_user
 from ..security import hash_password, verify_password
-from .posts import page_of, page_params, with_counts
+from .posts import insert_once, page_of, page_params, with_counts
 
 
 router = APIRouter(prefix="/users", tags=["Access Control"])
@@ -62,14 +64,113 @@ def published_by(db: Session, user: models.User):
     return db.query(models.Post).filter(models.Post.author_id == user.id, models.Post.published.is_(True))
 
 
+def profile(db: Session, user: models.User, viewer: models.User) -> dict:
+    follows = db.query(models.Follow)
+    return {
+        "username": user.username,
+        "picture_id": user.picture_id,
+        "post_count": published_by(db, user).count(),
+        "follower_count": follows.filter_by(followed_id=user.id).count(),
+        "following_count": follows.filter_by(follower_id=user.id).count(),
+        "followed_by_me": follows.filter_by(follower_id=viewer.id, followed_id=user.id).count() > 0,
+        "follows_me": follows.filter_by(follower_id=user.id, followed_id=viewer.id).count() > 0,
+    }
+
+
 @router.get("/{username}", response_model=schemas.ProfileResponse)
 def get_profile(
     username: str = Username,
     db: Session = Depends(get_db),
     viewer: models.User = Depends(get_current_user),
 ):
+    return profile(db, member(username, db), viewer)
+
+
+@router.put("/{username}/follow", response_model=schemas.ProfileResponse)
+def follow(
+    username: str = Username,
+    db: Session = Depends(get_db),
+    viewer: models.User = Depends(get_current_user),
+):
     user = member(username, db)
-    return {"username": user.username, "picture_id": user.picture_id, "post_count": published_by(db, user).count()}
+    if user.id == viewer.id:
+        raise HTTPException(status_code=400, detail="You can't follow yourself")
+    try:
+        insert_once(db, models.Follow, follower_id=viewer.id, followed_id=user.id, created_at=datetime.now(timezone.utc))
+        db.commit()
+    except IntegrityError:
+        # The account was deleted between the lookup and the insert.
+        db.rollback()
+        raise HTTPException(status_code=404, detail="Member not found")
+    return profile(db, user, viewer)
+
+
+@router.delete("/{username}/follow", response_model=schemas.ProfileResponse)
+def unfollow(
+    username: str = Username,
+    db: Session = Depends(get_db),
+    viewer: models.User = Depends(get_current_user),
+):
+    user = member(username, db)
+    db.query(models.Follow).filter_by(follower_id=viewer.id, followed_id=user.id).delete(synchronize_session=False)
+    db.commit()
+    return profile(db, user, viewer)
+
+
+def connections(
+    kind: Literal["followers", "following"],
+    username: str,
+    page: tuple[int | None, str | None],
+    db: Session,
+    viewer: models.User,
+) -> dict:
+    user = member(username, db)
+    # Followers are the rows pointing at this member; following, the rows leaving them.
+    mine, other, person = (
+        ("followed_id", "follower_id", models.Follow.follower)
+        if kind == "followers"
+        else ("follower_id", "followed_id", models.Follow.followed)
+    )
+    query = db.query(models.Follow).filter(getattr(models.Follow, mine) == user.id).options(selectinload(person))
+    result = page_of(query, *page, model=models.Follow, tie=other)
+    people = [getattr(row, person.key) for row in result["items"]]
+    ids = [person.id for person in people]
+    # One query each for the viewer's state on the whole page, not one per row.
+    followed = {row[0] for row in db.query(models.Follow.followed_id).filter(
+        models.Follow.follower_id == viewer.id, models.Follow.followed_id.in_(ids))}
+    follows_me = {row[0] for row in db.query(models.Follow.follower_id).filter(
+        models.Follow.followed_id == viewer.id, models.Follow.follower_id.in_(ids))}
+    result["items"] = [
+        {
+            "username": person.username,
+            "picture_id": person.picture_id,
+            "followed_by_me": person.id in followed,
+            "follows_me": person.id in follows_me,
+        }
+        for person in people
+    ]
+    return result
+
+
+# Explicit paths, not /{username}/{kind}, so /users/me/likes still reaches the history router.
+@router.get("/{username}/followers", response_model=schemas.ConnectionPage)
+def followers(
+    username: str = Username,
+    page: tuple[int | None, str | None] = Depends(page_params),
+    db: Session = Depends(get_db),
+    viewer: models.User = Depends(get_current_user),
+):
+    return connections("followers", username, page, db, viewer)
+
+
+@router.get("/{username}/following", response_model=schemas.ConnectionPage)
+def following(
+    username: str = Username,
+    page: tuple[int | None, str | None] = Depends(page_params),
+    db: Session = Depends(get_db),
+    viewer: models.User = Depends(get_current_user),
+):
+    return connections("following", username, page, db, viewer)
 
 
 @router.get("/{username}/posts", response_model=schemas.PostPage)

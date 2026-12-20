@@ -1442,7 +1442,7 @@ test("author names open read-only profiles without drafts or email", async ({
     await expect(
       jin.getByRole("heading", { name: mayaUser.username, exact: true }),
     ).toBeVisible();
-    await expect(jin.locator(".profile-counts")).toHaveText("1 post");
+    await expect(jin.locator(".profile-counts")).toContainText("1 post");
     await expect(jin.getByText("Shared on the profile")).toBeVisible();
     await expect(jin.getByText("Private profile draft")).toHaveCount(0);
     await expect(jin.getByText(mayaUser.email)).toHaveCount(0);
@@ -1451,6 +1451,77 @@ test("author names open read-only profiles without drafts or email", async ({
       jin.getByRole("heading", { name: "Nothing to read here." }),
     ).toBeVisible();
     await expect(jin.getByText("We couldn’t find that member.")).toBeVisible();
+  } finally {
+    await maya.close();
+  }
+});
+
+test("Sprint 4 demo: follow, follow back and unfollow leave only Maya’s follow", async ({
+  page: jin,
+  browser,
+}) => {
+  const maya = await browser.newPage({ baseURL: origin });
+  try {
+    const mayaUser = await register(maya, credentials("maya"));
+    const jinUser = await register(jin, credentials("jin"));
+    await jin.goto("/people/" + mayaUser.username);
+    const follow = jin.getByRole("button", {
+      name: "Follow " + mayaUser.username,
+      exact: true,
+    });
+    await follow.click();
+    const following = jin.getByRole("button", {
+      name: "Following " + mayaUser.username,
+      exact: true,
+    });
+    await expect(following).toHaveAttribute("aria-pressed", "true");
+    await expect(jin.locator(".profile-counts")).toContainText("1 follower");
+    await jin.getByRole("link", { name: "0 following" }).click();
+    await expect(jin).toHaveURL(
+      `${origin}/people/${mayaUser.username}/following`,
+    );
+    await jin.goto(`/people/${jinUser.username}/following`);
+    await expect(jin.locator(".people-list")).toContainText(mayaUser.username);
+
+    await maya.goto(`/people/${mayaUser.username}/followers`);
+    await expect(maya.locator(".people-list")).toContainText(jinUser.username);
+    await expect(maya.locator(".people-list")).toContainText("Follows you");
+    await maya
+      .getByRole("button", {
+        name: "Follow back " + jinUser.username,
+        exact: true,
+      })
+      .click();
+    await expect(
+      maya.getByRole("button", {
+        name: "Following " + jinUser.username,
+        exact: true,
+      }),
+    ).toBeVisible();
+    // Your own profile has no follow button.
+    await maya.goto("/people/" + mayaUser.username);
+    await expect(maya.locator(".profile-counts")).toContainText("1 following");
+    await expect(maya.locator(".profile-card button")).toHaveCount(0);
+
+    await jin.goto("/people/" + mayaUser.username);
+    await expect(jin.getByText("Follows you")).toBeVisible();
+    await following.click();
+    await expect(
+      jin.getByRole("button", {
+        name: "Follow back " + mayaUser.username,
+        exact: true,
+      }),
+    ).toBeVisible();
+    for (const reader of [jin, maya]) {
+      await reader.goto(`/people/${jinUser.username}/following`);
+      await expect(
+        reader.getByRole("heading", { name: "Not following anyone yet." }),
+      ).toBeVisible();
+      await reader.goto(`/people/${mayaUser.username}/following`);
+      await expect(reader.locator(".people-list li").first()).toContainText(
+        jinUser.username,
+      );
+    }
   } finally {
     await maya.close();
   }

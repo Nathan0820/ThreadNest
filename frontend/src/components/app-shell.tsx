@@ -338,12 +338,13 @@ export function AppShell({
                 </section>
               </aside>
             )}
-            {session.user && pathname.startsWith("/people/") && (
+            {session.user && /^\/people\/[^/]+$/.test(pathname) && (
               <aside className="right-rail">
                 <section className="members-see">
                   <h2>What members see</h2>
                   <p>
-                    <UsersRound size={15} /> Username and published posts.
+                    <UsersRound size={15} /> Username, published posts, and who
+                    follows whom.
                   </p>
                   <p>
                     <LockKeyhole size={15} /> Never an email address, and never
