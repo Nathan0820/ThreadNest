@@ -7,7 +7,6 @@ import { refreshPosts } from "@/lib/feeds";
 import { UsersRound, Loader2, LockKeyhole } from "lucide-react";
 import { toast } from "sonner";
 import { useApp } from "@/components/app-shell";
-import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -52,14 +51,17 @@ function readSaved(key: string | null) {
 
 export function ComposerDialog({
   initialPost,
+  prompt,
   onClose,
 }: {
   initialPost?: Post;
+  prompt?: string;
   onClose: () => void;
 }) {
-  const { user } = useApp();
+  const [published, setPublished] = useState(initialPost?.published ?? false);
   const { mutate } = useSWRConfig();
   const router = useRouter();
+  const { user } = useApp();
   const savedKey = !initialPost && user ? draftPrefix + user.id : null;
   const [restored] = useState(() => readSaved(savedKey));
   const [title, setTitle] = useState(
@@ -81,7 +83,7 @@ export function ComposerDialog({
       if (savedKey) localStorage.removeItem(savedKey);
     } catch {}
   }
-  const [saving, setSaving] = useState<"draft" | "publish" | null>(null);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
@@ -96,13 +98,13 @@ export function ComposerDialog({
     if (changed) setDiscardOpen(true);
     else onClose();
   }
-  async function save(published: boolean) {
+  async function save() {
     const parsed = postSchema.safeParse({ title, content, published });
     if (!parsed.success) {
       setError(parsed.error.issues[0].message);
       return;
     }
-    setSaving(published ? "publish" : "draft");
+    setSaving(true);
     setError(null);
     setExpired(false);
     try {
@@ -125,7 +127,7 @@ export function ComposerDialog({
       setError(errorMessage(failure));
       setExpired(failure instanceof ClientError && failure.status === 401);
     } finally {
-      setSaving(null);
+      setSaving(false);
     }
   }
   return (
@@ -152,38 +154,48 @@ export function ComposerDialog({
             </DialogTitle>
             <DialogDescription>
               {initialPost?.published
-                ? "Make it sound a little more like you."
-                : restored
+                ? "Members only"
+                : initialPost || restored
                   ? "Picking up where you left off."
-                  : "A small thought is a good place to start."}
+                  : prompt || "Private until you post"}
             </DialogDescription>
           </DialogHeader>
-          <div className="composer-author">
-            <UserAvatar
-              name={user?.username || "You"}
-              pictureId={user?.picture_id}
-            />
-            <div>
-              <strong>{user?.username}</strong>
-              <span>
-                {initialPost?.published ? (
-                  <>
-                    <UsersRound size={12} />
-                    Members only
-                  </>
-                ) : (
-                  <>
-                    <LockKeyhole size={12} />
-                    Private until you post
-                  </>
-                )}
-              </span>
-            </div>
-          </div>
           <form
-            onSubmit={(event) => event.preventDefault()}
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!saving && !empty) void save();
+            }}
             className="composer-form"
           >
+            <fieldset disabled={saving} className="audience">
+              <legend>Who can read it</legend>
+              <div>
+                <label>
+                  <input
+                    type="radio"
+                    name="visibility"
+                    checked={!published}
+                    onChange={() => setPublished(false)}
+                  />
+                  <LockKeyhole size={16} />
+                  <span>
+                    Only you<small>Save a private draft</small>
+                  </span>
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="visibility"
+                    checked={published}
+                    onChange={() => setPublished(true)}
+                  />
+                  <UsersRound size={16} />
+                  <span>
+                    Members<small>Share in the feed</small>
+                  </span>
+                </label>
+              </div>
+            </fieldset>
             <div className="field-group">
               <Label htmlFor="post-title">Title</Label>
               <Input
@@ -193,7 +205,7 @@ export function ComposerDialog({
                 onChange={(event) => setTitle(event.target.value)}
                 aria-describedby="post-title-count"
                 placeholder="Give your thought a title"
-                disabled={!!saving}
+                disabled={saving}
               />
               <span
                 id="post-title-count"
@@ -212,7 +224,7 @@ export function ComposerDialog({
                 aria-describedby="post-content-count"
                 placeholder="What’s on your mind?"
                 rows={7}
-                disabled={!!saving}
+                disabled={saving}
               />
               <span
                 id="post-content-count"
@@ -247,32 +259,23 @@ export function ComposerDialog({
                 Only members can read published posts
               </span>
               <div>
-                {!initialPost?.published && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => save(false)}
-                    disabled={empty || !!saving}
-                  >
-                    {saving === "draft" && (
-                      <Loader2 className="animate-spin" size={15} />
-                    )}
-                    Save draft
-                  </Button>
-                )}
                 <Button
                   type="button"
-                  onClick={() => save(true)}
-                  disabled={empty || !!saving}
+                  variant="ghost"
+                  onClick={close}
+                  disabled={saving}
                 >
-                  {saving === "publish" && (
-                    <Loader2 className="animate-spin" size={15} />
-                  )}
-                  {initialPost?.published
-                    ? "Save changes"
-                    : initialPost
-                      ? "Publish"
-                      : "Post"}
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={empty || saving}>
+                  {saving && <Loader2 className="animate-spin" size={15} />}
+                  {!published
+                    ? "Save draft"
+                    : initialPost?.published
+                      ? "Save changes"
+                      : initialPost
+                        ? "Publish"
+                        : "Post"}
                 </Button>
               </div>
             </div>

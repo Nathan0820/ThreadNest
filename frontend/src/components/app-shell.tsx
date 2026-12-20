@@ -9,17 +9,17 @@ import {
   Plus,
   SquarePen,
   UserRound,
-  ArrowUpRight,
+  LockKeyhole,
   CircleAlert,
   RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
-import { useSWRConfig } from "swr";
+import useSWR, { useSWRConfig } from "swr";
 import { clearCache } from "@/lib/feeds";
 import { Appearance } from "@/components/appearance";
-import { Landing } from "@/components/landing";
+import { Landing, prompts } from "@/components/landing";
 import { Brand } from "@/components/brand";
-import { Landscape } from "@/components/landscape";
+
 import { UserAvatar } from "@/components/user-avatar";
 import { ComposerDialog, forgetComposer } from "@/components/composer-dialog";
 import { Button } from "@/components/ui/button";
@@ -31,11 +31,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { clientRequest, errorMessage } from "@/lib/client-api";
-import type { Post, Session } from "@/lib/types";
+import type { Post, Session, OwnerPostPage } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 type AppContextValue = Session & {
-  compose: (post?: Post) => void;
+  writing?: OwnerPostPage;
+  writingError?: boolean;
+  compose: (post?: Post, prompt?: string) => void;
   logout: () => Promise<void>;
   loggingOut: boolean;
 };
@@ -58,20 +60,30 @@ const links = [
 
 export function AppShell({
   session,
+  promptDay,
   children,
 }: {
   session: Session;
+  promptDay: number;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
   const router = useRouter();
   const { mutate } = useSWRConfig();
-  const [composer, setComposer] = useState<{ post?: Post } | null>(null);
+  const [composer, setComposer] = useState<{
+    post?: Post;
+    prompt?: string;
+  } | null>(null);
   const [joinOpen, setJoinOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const previousFocus = useRef<HTMLElement | null>(null);
-  function compose(post?: Post) {
+  const { data: writing, error: writingError } = useSWR<OwnerPostPage>(
+    session.user ? "/api/posts/mine?published=false&limit=2" : null,
+    clientRequest,
+    { shouldRetryOnError: false },
+  );
+  function compose(post?: Post, prompt?: string) {
     previousFocus.current = document.activeElement as HTMLElement;
     if (session.unavailable) {
       toast.error("We can’t verify your session right now. Please refresh.");
@@ -81,7 +93,7 @@ export function AppShell({
       setJoinOpen(true);
       return;
     }
-    setComposer({ post });
+    setComposer({ post, prompt });
   }
   async function logout() {
     setLoggingOut(true);
@@ -97,45 +109,86 @@ export function AppShell({
       setLoggingOut(false);
     }
   }
-  // "n" opens a new post, unless the person is typing or a dialog is open.
-  const signedIn = !!session.user;
+  const authPage = pathname === "/login" || pathname === "/register";
   useEffect(() => {
-    if (!signedIn) return;
-    function onKey(event: KeyboardEvent) {
-      const target = event.target as HTMLElement;
+    if (!session.user || authPage) return;
+    function shortcut(event: KeyboardEvent) {
       if (
         event.key !== "n" ||
-        event.metaKey ||
         event.ctrlKey ||
         event.altKey ||
+        event.metaKey ||
+        event.defaultPrevented ||
         event.repeat ||
-        target.closest(
-          'input, textarea, select, [contenteditable]:not([contenteditable="false"])',
-        ) ||
         document.querySelector(
-          '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]',
-        )
+          '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]',
+        ) ||
+        (event.target instanceof HTMLElement &&
+          event.target.closest("input,textarea,select,[contenteditable]"))
       )
         return;
       event.preventDefault();
-      previousFocus.current = target;
+      previousFocus.current = document.activeElement as HTMLElement;
       setComposer({});
     }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [signedIn]);
-  const authPage = pathname === "/login" || pathname === "/register";
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, [session.user, authPage]);
+  const dailyPrompt = prompts[promptDay % prompts.length];
   const welcome = pathname === "/" && !session.user && !session.unavailable;
   return (
-    <AppContext.Provider value={{ ...session, compose, logout, loggingOut }}>
+    <AppContext.Provider
+      value={{
+        ...session,
+        writing,
+        writingError: !!writingError,
+        compose,
+        logout,
+        loggingOut,
+      }}
+    >
       <a href="#main-content" className="skip-link">
         Skip to content
       </a>
       {welcome ? (
         <Landing />
+      ) : authPage ? (
+        <main id="main-content" className="auth-panel">
+          <div className="auth-art" aria-hidden="true">
+            Little thoughts.
+            <br />
+            <em>Big connections.</em>
+            <svg viewBox="0 0 600 360" preserveAspectRatio="none">
+              <path
+                fill="var(--far)"
+                d="M0 90C90 35 165 75 250 28S450 52 600 12V360H0Z"
+              />
+              <path
+                fill="var(--mid)"
+                d="M0 150C120 105 180 150 290 100S480 130 600 88V360H0Z"
+              />
+              <path
+                fill="var(--near)"
+                d="M0 200C100 165 205 205 320 170S500 184 600 160V360H0Z"
+              />
+              <path fill="var(--forest)" d="M0 236Q300 246 600 233V360H0Z" />
+              <path fill="var(--water)" d="M0 258Q300 265 600 250V360H0Z" />
+              <path
+                fill="var(--shore)"
+                d="M0 305C160 284 360 320 600 298V360H0Z"
+              />
+            </svg>
+          </div>
+          {children}
+        </main>
       ) : (
         <>
-          <div className="app-grid">
+          <div
+            className={cn(
+              "app-grid",
+              pathname === "/account" && "account-grid",
+            )}
+          >
             <aside className="desktop-rail" aria-label="Main navigation">
               <Link
                 href="/"
@@ -148,6 +201,7 @@ export function AppShell({
                 {links.map(({ href, label, icon: Icon }) => (
                   <Link
                     key={href}
+                    aria-label={label}
                     href={href}
                     className={cn(
                       "nav-link",
@@ -155,17 +209,21 @@ export function AppShell({
                     )}
                     aria-current={pathname === href ? "page" : undefined}
                   >
-                    <Icon
-                      aria-hidden="true"
-                      size={22}
-                      strokeWidth={pathname === href ? 2.2 : 1.7}
-                    />
+                    <Icon aria-hidden="true" size={19} strokeWidth={1.8} />
                     <span>{label}</span>
+                    <span className="nav-total">
+                      {href === "/mine"
+                        ? writing?.published_total
+                        : href === "/drafts"
+                          ? writing?.draft_total
+                          : null}
+                    </span>
                   </Link>
                 ))}
               </nav>
               <Button
                 className="rail-compose"
+                aria-label="New post"
                 onClick={() => compose()}
                 aria-keyshortcuts={session.user ? "n" : undefined}
               >
@@ -178,7 +236,6 @@ export function AppShell({
                 )}
               </Button>
               <div className="rail-bottom">
-                <Appearance />
                 {session.user ? (
                   <div className="rail-user">
                     <UserAvatar
@@ -204,12 +261,7 @@ export function AppShell({
                     <Link href="/login">Sign in</Link>
                   </Button>
                 )}
-                <div className="rail-footnote">
-                  <button onClick={() => setAboutOpen(true)}>
-                    About Threadnest
-                  </button>
-                  <span>A little more human.</span>
-                </div>
+                <Appearance />
               </div>
             </aside>
             <div className="center-column">
@@ -245,10 +297,7 @@ export function AppShell({
                   </Button>
                 </div>
               )}
-              <main
-                id="main-content"
-                className={cn("main-panel", authPage && "auth-panel")}
-              >
+              <main id="main-content" className="main-panel">
                 {children}
               </main>
               <footer className="page-footer">
@@ -256,72 +305,59 @@ export function AppShell({
                 <button onClick={() => setAboutOpen(true)}>About</button>
               </footer>
             </div>
-            <aside className="right-rail" aria-label="About your space">
-              {session.user ? (
-                <>
-                  <div className="sidebar-note">
-                    <div className="sidebar-vista" aria-hidden="true">
-                      <Landscape />
-                    </div>
-                    <h2>
-                      Good to have
-                      <br />
-                      <em>you here.</em>
-                    </h2>
+            {session.user && pathname === "/" && (
+              <aside className="right-rail">
+                {!!writing?.items.length && (
+                  <section>
+                    <h2>Pick up where you left off</h2>
                     <p>
-                      Share something on your mind.
-                      <br />
-                      It doesn’t have to be a big thing.
+                      <LockKeyhole size={13} /> {writing.draft_total} private{" "}
+                      {writing.draft_total === 1 ? "draft" : "drafts"}
                     </p>
-                    <Button
-                      variant="outline"
-                      onClick={() => compose()}
-                      className="w-full"
-                    >
-                      Write a post
-                      <ArrowUpRight size={15} />
-                    </Button>
-                  </div>
-                  <div className="quiet-tip">
-                    <FilePenLine size={17} />
-                    <p>
-                      Not quite ready to share?
-                      <br />
-                      <Link href="/drafts">Your drafts</Link> stay just yours.
-                    </p>
-                  </div>
-                </>
-              ) : (
-                <div className="sidebar-note">
-                  <div className="sidebar-vista" aria-hidden="true">
-                    <Landscape />
-                  </div>
-                  <h2>
-                    Your next thought
-                    <br />
-                    <em>belongs here.</em>
-                  </h2>
-                  <p>
-                    A fresh perspective. A passing thought. A conversation worth
-                    having.
-                  </p>
-                  <Button asChild className="w-full">
-                    <Link href="/register">
-                      Join Threadnest
-                      <ArrowUpRight size={15} />
-                    </Link>
+                    {writing.items.map((post) => (
+                      <button
+                        className="resume"
+                        key={post.id}
+                        onClick={() => compose(post)}
+                      >
+                        {post.title}
+                      </button>
+                    ))}
+                  </section>
+                )}
+                <section className="daily">
+                  <h2>Today’s prompt</h2>
+                  <blockquote>{dailyPrompt}</blockquote>
+                  <Button
+                    variant="outline"
+                    onClick={() => compose(undefined, dailyPrompt)}
+                  >
+                    Write about it
                   </Button>
-                  <p className="sidebar-signin">
-                    Already here? <Link href="/login">Sign in</Link>
+                </section>
+              </aside>
+            )}
+            {(pathname === "/mine" || pathname === "/drafts") && (
+              <aside className="right-rail">
+                <section>
+                  <h2>Your writing</h2>
+                  <div className="writing-counts">
+                    <Link href="/mine">
+                      <strong>{writing?.published_total ?? "—"}</strong>Shared
+                      with members
+                    </Link>
+                    <Link href="/drafts">
+                      <strong>{writing?.draft_total ?? "—"}</strong>Private
+                      drafts
+                    </Link>
+                  </div>
+                  <p>
+                    Changed your mind about a post? Open its menu and choose
+                    Move to drafts. You can publish it again anytime.
                   </p>
-                </div>
-              )}
-              <div className="sidebar-wordmark">
-                Less noise.
-                <br />
-                <span>More conversation.</span>
-              </div>
-            </aside>
+                </section>
+              </aside>
+            )}
           </div>
           <nav className="mobile-navigation" aria-label="Mobile navigation">
             {links.slice(0, 2).map(({ href, label, icon: Icon }) => (
@@ -332,7 +368,8 @@ export function AppShell({
                 aria-current={pathname === href ? "page" : undefined}
                 className={cn(pathname === href && "active")}
               >
-                <Icon size={23} />
+                <Icon size={21} />
+                {label === "Your posts" ? "Posts" : label}
               </Link>
             ))}
             <button
@@ -350,7 +387,8 @@ export function AppShell({
                 aria-current={pathname === href ? "page" : undefined}
                 className={cn(pathname === href && "active")}
               >
-                <Icon size={23} />
+                <Icon size={21} />
+                {label === "Your posts" ? "Posts" : label}
               </Link>
             ))}
           </nav>
@@ -359,6 +397,7 @@ export function AppShell({
       {composer && (
         <ComposerDialog
           initialPost={composer.post}
+          prompt={composer.prompt}
           onClose={() => {
             setComposer(null);
             previousFocus.current?.focus();
