@@ -61,7 +61,7 @@ updates the existing service, and verifies readiness. The job times out after
 45 minutes. Pull requests and manual CI dispatch never deploy.
 
 This job becomes active after the workflow changes are merged into `sprint/3`.
-Its `sprint-1-demo` environment must restrict deployment to that branch; the
+Its `threadnest` environment must restrict deployment to that branch; the
 non-secret role/account variables are configured during administrative setup.
 See the [CD guide](../../infra/aws/continuous-deployment.md) for setup, first-run
 verification, and rollback. The four validation checks remain appropriate for
