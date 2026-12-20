@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
 
 from .database import Base
-from sqlalchemy import BigInteger, CheckConstraint, LargeBinary, TIMESTAMP, Column, Index, Integer, String, Boolean, ForeignKey, UniqueConstraint, func, true
+from sqlalchemy import BigInteger, CheckConstraint, LargeBinary, TIMESTAMP, Column, Index, Integer, String, Boolean, ForeignKey, UniqueConstraint, func, true, false, and_
+from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import deferred, relationship
 
 
@@ -23,6 +24,21 @@ class Post(Base):
     content = Column(String, nullable=False)
     published = Column(Boolean, server_default="TRUE", nullable=False)
     comments_open = Column(Boolean, server_default=true(), nullable=False)
+    # Set by an operator; a hidden post is treated like a draft for everyone but its author.
+    hidden_at = Column(TIMESTAMP(timezone=True), nullable=True)
+
+    @hybrid_property
+    def listed(self):
+        """Shown to members other than the author: published and not hidden by an operator."""
+        return self.published and self.hidden_at is None
+
+    @listed.expression
+    def listed(cls):
+        return and_(cls.published.is_(True), cls.hidden_at.is_(None))
+
+    @property
+    def hidden(self):
+        return self.hidden_at is not None
     # The app sets microseconds itself: SQLite's now() drops them, which breaks feed cursors.
     created_at = Column(
         TIMESTAMP(timezone=True), nullable=False, server_default=func.now(),
@@ -40,6 +56,8 @@ class User(Base):
     picture_id = Column(String(32), unique=True, index=True)
     picture = deferred(Column(LargeBinary))
     password_hash = Column(String, nullable=False)
+    # Granted only by scripts/set_operator.py; never through the API.
+    is_operator = Column(Boolean, server_default=false(), nullable=False)
     created_at = Column(
         TIMESTAMP(timezone=True), nullable=False, server_default=func.now()
     )
@@ -163,6 +181,20 @@ class Activity(Base):
     actor = relationship("User", foreign_keys=[actor_id])
     post = relationship("Post")
     comment = relationship("Comment")
+
+
+class ModerationAction(Base):
+    """Audit log: one row per hide or un-hide. Kept when the post or the operator is deleted."""
+
+    __tablename__ = "moderation_actions"
+    __table_args__ = (CheckConstraint("action IN ('hide', 'unhide')", name="ck_moderation_actions_action"),)
+
+    id = Column(Integer, primary_key=True)
+    operator_id = Column(Integer, ForeignKey("users.id", name="fk_moderation_actions_operator_id_users", ondelete="SET NULL"), nullable=True, index=True)
+    post_id = Column(Integer, ForeignKey("posts.id", name="fk_moderation_actions_post_id_posts", ondelete="SET NULL"), nullable=True, index=True)
+    action = Column(String(8), nullable=False)
+    reason = Column(String(500), nullable=False)
+    created_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now(), default=lambda: datetime.now(timezone.utc))
 
 
 class RateLimit(Base):

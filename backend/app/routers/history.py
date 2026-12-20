@@ -23,7 +23,7 @@ def with_titles(db: Session, page: dict, user: models.User, fields) -> dict:
 
     def title(post_id):
         post = posts[post_id]
-        return post.title if post.published or post.author_id == user.id else None
+        return post.title if post.listed or post.author_id == user.id else None
 
     items = [
         {"post_id": row.post_id, "post_title": title(row.post_id), "created_at": row.created_at,

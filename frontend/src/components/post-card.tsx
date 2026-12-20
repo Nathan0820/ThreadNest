@@ -21,6 +21,7 @@ import {
   Heart,
   MessageCircle,
   MessageCircleOff,
+  EyeOff,
   LockKeyhole,
   MoreHorizontal,
   Pencil,
@@ -276,6 +277,12 @@ export function PostCard({
             <Badge variant="secondary" className="draft-badge">
               <LockKeyhole size={11} />
               Draft
+            </Badge>
+          )}
+          {post.hidden && (
+            <Badge variant="secondary" className="draft-badge">
+              <EyeOff size={11} />
+              Hidden by an operator
             </Badge>
           )}
           {mine && (

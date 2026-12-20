@@ -24,7 +24,10 @@ def visible_post(
     if lock:
         query = query.with_for_update()
     post = query.first()
-    if post is None or (not post.published and post.author_id != user.id):
+    # Operators can still open a hidden post, so they can review and un-hide it; drafts stay private.
+    if post is None or (
+        not post.listed and post.author_id != user.id and not (user.is_operator and post.published)
+    ):
         raise HTTPException(status_code=404, detail="Post not found")
     return post
 
@@ -135,7 +138,7 @@ def list_posts(
     user=Depends(get_current_user),
 ):
     query = db.query(models.Post).options(selectinload(models.Post.author)).filter(
-        models.Post.published.is_(True)
+        models.Post.listed
     )
     result = page_of(query, *page)
     with_counts(db, result["items"], user)
@@ -154,7 +157,7 @@ def following_feed(
         db.query(models.Post)
         .join(models.Follow, models.Follow.followed_id == models.Post.author_id)
         .options(selectinload(models.Post.author))
-        .filter(models.Follow.follower_id == user.id, models.Post.published.is_(True))
+        .filter(models.Follow.follower_id == user.id, models.Post.listed)
     )
     result = page_of(query, *page)
     with_counts(db, result["items"], user)
@@ -195,7 +198,7 @@ def latest_post(
     post = (
         db.query(models.Post)
         .options(selectinload(models.Post.author))
-        .filter(models.Post.published.is_(True))
+        .filter(models.Post.listed)
         .order_by(models.Post.created_at.desc(), models.Post.id.desc())
         .first()
     )
@@ -281,4 +284,30 @@ def unlike_post(
     post = visible_post(post_id, db, user)
     remove_like(db, user.id, post.id)
     db.commit()
+    return {"data": with_counts(db, [post], user)[0]}
+
+
+@router.put("/{post_id}/hidden", response_model=schemas.PostEnvelope)
+def set_hidden(
+    setting: schemas.HiddenSetting,
+    post_id: int = Path(ge=1, le=2147483647),
+    db: Session = Depends(get_db),
+    user=Depends(limit_writes),
+):
+    """Operators hide or un-hide a post with a reason. Repeating the current state changes nothing."""
+    if not user.is_operator:
+        raise HTTPException(status_code=403, detail="Only operators can hide posts")
+    post = visible_post(post_id, db, user)
+    # Conditional UPDATE: of two operators acting at once, only the one that changes the state is logged.
+    changed = (
+        db.query(models.Post)
+        .filter(models.Post.id == post.id, models.Post.hidden_at.is_(None) if setting.hidden else models.Post.hidden_at.isnot(None))
+        .update({"hidden_at": datetime.now(timezone.utc) if setting.hidden else None}, synchronize_session=False)
+    )
+    if changed:
+        db.add(models.ModerationAction(
+            operator_id=user.id, post_id=post.id, action="hide" if setting.hidden else "unhide", reason=setting.reason
+        ))
+    db.commit()
+    db.refresh(post)
     return {"data": with_counts(db, [post], user)[0]}

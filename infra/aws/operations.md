@@ -14,6 +14,14 @@ the workflow. Its first integration PR needs to include the workflow so the
 required checks can run. Deployment jobs run after a merge to `sprint/5` and
 are intentionally excluded from the required checks.
 
+## Grant operator rights
+
+Operators can hide and un-hide posts (see `backend/README.md`). To grant the
+flag on AWS, run a one-off Fargate task from the **API** task definition with the
+container command overridden to `python -m scripts.set_operator <username>`
+(add `--revoke` to remove it), in the same subnets and security group as the API
+service. The app database role already has `UPDATE` on `users`.
+
 ## Monitoring
 
 The separate `threadnest-demo-monitoring` stack in Singapore uses

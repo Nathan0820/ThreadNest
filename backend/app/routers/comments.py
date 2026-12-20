@@ -54,7 +54,7 @@ def add_comment(
     user=Depends(limit_writes),
 ):
     post = visible_post(post_id, db, user)
-    if not post.published:
+    if not post.listed:
         raise HTTPException(status_code=409, detail="Publish the post before anyone can comment")
     if not post.comments_open:
         raise HTTPException(status_code=409, detail="Comments are closed")

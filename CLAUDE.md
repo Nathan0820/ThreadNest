@@ -86,6 +86,10 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
     through `routers/history.py` (`/users/me/likes`, `/users/me/comments`),
     which never shows a hidden post's title.
   - Responses expose `author_username`/`author_picture_id`, never the email.
+  - Filter what other members may see with `Post.listed` (published and not
+    hidden by an operator), never `Post.published` alone. Operators
+    (`users.is_operator`, set only by `scripts/set_operator.py`) hide posts
+    through `PUT /posts/{id}/hidden`; each change adds a `moderation_actions` row.
 - Profile pictures (`routers/pictures.py`): the browser crops images to a 256×256
   JPEG. The backend accepts only `image/jpeg` of 96 KB or less at exactly 256×256,
   re-encodes it with Pillow to strip metadata, and stores it in Postgres under a
@@ -97,7 +101,7 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
 ### Migrations
 
 - Alembic revisions live in `backend/migrations/versions/` and are named
-  `NNNN_description.py` with `revision = "NNNN"`. The newest is `0008`.
+  `NNNN_description.py` with `revision = "NNNN"`. The newest is `0009`.
 - **Every model change needs a new migration** with a working `downgrade()`.
   `test_migrations.py` checks that a fresh schema matches the models, and CI runs
   a schema-drift check against Postgres.
