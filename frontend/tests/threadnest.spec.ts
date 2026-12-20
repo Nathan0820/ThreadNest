@@ -1617,3 +1617,89 @@ test("Following feed shows only followed members’ published posts", async ({
     await omar.close();
   }
 });
+
+test("Sprint 5 demo: Activity marks opened entries read and drops undone ones", async ({
+  page: jin,
+  browser,
+}) => {
+  const maya = await browser.newPage({ baseURL: origin });
+  try {
+    const mayaUser = await register(maya, credentials("maya"));
+    const jinUser = await register(jin, credentials("jin"));
+    await jin.goto("/activity");
+    await expect(
+      jin.getByRole("heading", { name: "Nothing here yet." }),
+    ).toBeVisible();
+    await expect(jin.getByText("Only you can see this.")).toBeVisible();
+
+    const postId = await createPost(jin, "Weekend plans");
+    const write = { headers: { Origin: origin } };
+    for (const response of [
+      await maya.request.put(`/api/people/${jinUser.username}/follow`, write),
+      await maya.request.put(`/api/posts/${postId}/like`, write),
+      await maya.request.post(`/api/posts/${postId}/comments`, {
+        ...write,
+        data: { content: "Count me in.", client_id: "activity-0001" },
+      }),
+    ])
+      expect(response.ok()).toBe(true);
+
+    await jin.goto("/activity");
+    const unread = jin.locator(".activity-entry[data-unread]");
+    await expect(unread).toHaveCount(3);
+    await expect(jin.locator(".activity-list blockquote")).toHaveText(
+      "Count me in.",
+    );
+    const marked = () =>
+      jin.waitForResponse(
+        (response) =>
+          /\/api\/activity\/\d+\/read$/.test(response.url()) &&
+          response.status() === 204,
+      );
+    let read = marked();
+    await jin.getByRole("link", { name: /commented on Weekend plans/ }).click();
+    await read;
+    await expect(jin).toHaveURL(`${origin}/post/${postId}`);
+    await jin.goBack();
+    await expect(unread).toHaveCount(2);
+    read = marked();
+    await jin.getByRole("link", { name: /started following you/ }).click();
+    await read;
+    await expect(jin).toHaveURL(`${origin}/people/${mayaUser.username}`);
+    await jin.goto("/activity");
+    await expect(unread).toHaveCount(1);
+    await expect(unread).toContainText("liked Weekend plans");
+    await expect(jin.getByRole("heading", { name: "Earlier" })).toBeVisible();
+    await jin
+      .getByRole("button", {
+        name: "Follow back " + mayaUser.username,
+        exact: true,
+      })
+      .click();
+    await expect(
+      jin.getByRole("button", { name: "Following " + mayaUser.username }),
+    ).toBeVisible();
+
+    expect(
+      (await maya.request.delete(`/api/posts/${postId}/like`, write)).ok(),
+    ).toBe(true);
+    const drafted = await jin.request.put(`/api/posts/${postId}`, {
+      ...write,
+      data: { title: "Weekend plans", content: "Later.", published: false },
+    });
+    expect(drafted.status()).toBe(200);
+    await jin.reload();
+    await expect(jin.locator(".activity-entry")).toHaveCount(1);
+    await expect(jin.locator(".activity-entry")).toContainText(
+      "started following you",
+    );
+    await expect(jin.getByText("You’re all caught up")).toBeVisible();
+
+    await jin.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(jin).toHaveURL(origin + "/");
+    await jin.goto("/activity");
+    await expect(jin).toHaveURL(origin + "/login?next=/activity");
+  } finally {
+    await maya.close();
+  }
+});

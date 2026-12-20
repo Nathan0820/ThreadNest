@@ -65,3 +65,20 @@ export type ConnectionPage = {
   items: Connection[];
   next_cursor: string | null;
 };
+// One entry in your private Activity. post_title and comment_content are set for likes and comments.
+export type ActivityItem = {
+  id: number;
+  kind: "follow" | "like" | "comment";
+  actor_username: string;
+  actor_picture_id: string | null;
+  followed_by_me: boolean;
+  post_id: number | null;
+  post_title: string | null;
+  comment_content: string | null;
+  created_at: string;
+  read: boolean;
+};
+export type ActivityPage = {
+  items: ActivityItem[];
+  next_cursor: string | null;
+};

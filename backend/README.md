@@ -292,7 +292,17 @@ adds no entry. Unfollowing, unliking (also from private history) and deleting
 the comment remove the entry. Every foreign key cascades, so deleting the post
 or either account removes it too. `read_at` stays empty until the entry is
 read; the migration backfills existing follows, likes and comments as already
-read. The Activity API and page arrive in S5-02.
+read.
+
+| Request | What it does |
+| --- | --- |
+| `GET /users/me/activity` | Your Activity, newest first, paged like `GET /posts`: `id`, `kind` (`follow`, `like` or `comment`), `actor_username`, `actor_picture_id`, `followed_by_me` (for Follow back), `post_id`, `post_title`, `comment_content`, `created_at` and `read`. |
+| `PUT /users/me/activity/{id}/read` | Mark one entry read. Safe to repeat. Another member's entry is a 404. |
+
+Entries on a post moved to drafts are hidden, and come back if it's published
+again. The filter runs before the page limit, so pages stay full. A page costs
+two queries whatever its size: the entries with their actor, post and comment
+joined in, and one for Follow back.
 
 ### Account deletion
 

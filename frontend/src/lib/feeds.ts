@@ -27,6 +27,7 @@ const pager =
 export const feedKey = Object.fromEntries(
   scopes.map((scope) => [scope, pager(firstPage[scope])]),
 ) as Record<FeedScope, PageKey>;
+export const activityKey = pager("/api/activity");
 // Profile lists are opened by name, so their getKeys are made on first visit and kept.
 const profilePaths = new Map<string, PageKey>();
 export function peopleKey(
@@ -87,10 +88,14 @@ export async function updateCachedPost(
   ]);
 }
 
-// After a follow or unfollow: profile counts, every loaded follower list and the Following feed.
+// After a follow or unfollow: profile counts, every loaded follower list, the Following feed
+// and Activity (for Follow back).
 export async function refreshPeople(mutate: ScopedMutator) {
   const lists = [...profilePaths].filter(([path]) => !path.endsWith("/posts"));
-  lists.push([firstPage.following, feedKey.following]);
+  lists.push(
+    [firstPage.following, feedKey.following],
+    ["/api/activity", activityKey],
+  );
   // As in refreshPosts: drop cached pages so every loaded page is fetched again.
   await mutate(isPageOf(lists.map(([path]) => path)), undefined, {
     revalidate: false,
@@ -110,10 +115,11 @@ export async function refreshPeople(mutate: ScopedMutator) {
 export async function clearCache(mutate: ScopedMutator) {
   await Promise.all([
     mutate(() => true, undefined, { revalidate: false }),
-    ...[...Object.values(feedKey), ...profilePaths.values()].map((key) =>
-      mutate(unstable_serialize(key), undefined, {
-        revalidate: false,
-      }),
+    ...[...Object.values(feedKey), ...profilePaths.values(), activityKey].map(
+      (key) =>
+        mutate(unstable_serialize(key), undefined, {
+          revalidate: false,
+        }),
     ),
   ]);
 }

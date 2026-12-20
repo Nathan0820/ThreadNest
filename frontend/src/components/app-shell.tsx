@@ -3,6 +3,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import {
+  Bell,
+  EyeOff,
   FilePenLine,
   House,
   LogOut,
@@ -55,10 +57,13 @@ export function useApp() {
 }
 const links = [
   { href: "/", label: "Home", icon: House },
+  { href: "/activity", label: "Activity", icon: Bell },
   { href: "/mine", label: "Your posts", icon: SquarePen },
   { href: "/drafts", label: "Drafts", icon: FilePenLine },
   { href: "/account", label: "Account", icon: UserRound },
 ];
+// shortcut: phones keep Drafts until S5-03 swaps it for Activity.
+const mobileLinks = links.filter(({ href }) => href !== "/activity");
 
 export function AppShell({
   session,
@@ -363,6 +368,21 @@ export function AppShell({
                 </section>
               </aside>
             )}
+            {session.user && pathname === "/activity" && (
+              <aside className="right-rail">
+                <section className="members-see">
+                  <h2>What shows up here</h2>
+                  <p>
+                    <Bell size={15} /> New followers, and likes and comments on
+                    your posts.
+                  </p>
+                  <p>
+                    <EyeOff size={15} /> Not your own actions. Anything undone,
+                    deleted or moved to drafts disappears.
+                  </p>
+                </section>
+              </aside>
+            )}
             {(pathname === "/mine" || pathname === "/drafts") && (
               <aside className="right-rail">
                 <section>
@@ -386,7 +406,7 @@ export function AppShell({
             )}
           </div>
           <nav className="mobile-navigation" aria-label="Mobile navigation">
-            {links.slice(0, 2).map(({ href, label, icon: Icon }) => (
+            {mobileLinks.slice(0, 2).map(({ href, label, icon: Icon }) => (
               <Link
                 key={href}
                 href={href}
@@ -405,7 +425,7 @@ export function AppShell({
             >
               <Plus size={23} />
             </button>
-            {links.slice(2).map(({ href, label, icon: Icon }) => (
+            {mobileLinks.slice(2).map(({ href, label, icon: Icon }) => (
               <Link
                 key={href}
                 href={href}
