@@ -206,6 +206,53 @@ Migration `0003` adds an optional picture ID and thumbnail to each user. Run
 `alembic upgrade head` before starting the updated API. Existing users keep
 their initial until they upload a picture. Downgrading removes saved pictures.
 
+### Likes
+
+Migration `0004` adds a `likes` table with one row per member and post.
+Existing posts start with no likes; downgrading removes every like.
+
+Signed-in members call `PUT /posts/{id}/like` to like a post and
+`DELETE /posts/{id}/like` to unlike it. Both are safe to repeat: liking twice
+keeps one like, and unliking a post you never liked is fine. Both return the
+post as `{"data": ...}`. Every post response includes `like_count` and
+`liked_by_me` for the signed-in member. Drafts follow the usual rule, so only
+their author can like them. Deleting a post or an account removes its likes.
+
+### Comments
+
+Migration `0005` adds a `comments` table and a `comments_open` flag on posts
+(existing posts start open).
+
+| Request | What it does |
+| --- | --- |
+| `GET /posts/{id}/comments` | Comments oldest first, 20 a page (`limit` up to 50, `cursor` as for feeds) |
+| `POST /posts/{id}/comments` | `{"content", "client_id"}` adds a comment of 1–1,000 characters after trimming. Send the same `client_id` on a retry to get the first comment back instead of a second one. |
+| `PUT /posts/{id}/comments/{comment_id}` | The comment's author edits it; sets `updated_at` |
+| `DELETE /posts/{id}/comments/{comment_id}` | The comment's author removes it |
+| `PUT /posts/{id}/comments-open` | The post's author closes or reopens comments with `{"open": false}` or `{"open": true}` |
+
+Only signed-in members can read or write. Others get 403 on someone else's
+comment, including the post's owner. Closed comments stay readable and their
+authors can still delete them, but nobody can add or edit (409). Drafts take
+no comments (409 for the author, 404 for everyone else). Post responses add
+`comment_count` and `comments_open`. Deleting a post or an account removes its
+comments.
+
+### Private history
+
+Each member can list and remove their own likes and comments, including on
+posts that were unpublished and are now hidden from them. `post_title` is
+`null` for those, so the history never reveals a hidden post.
+
+| Request | What it does |
+| --- | --- |
+| `GET /users/me/likes` | My likes, newest first, 20 a page (`limit`, `cursor` as for feeds): `post_id`, `post_title`, `created_at` |
+| `GET /users/me/comments` | My comments, newest first, the same fields plus `id` and `content` |
+| `DELETE /users/me/likes/{post_id}` | Removes my like. Always 204, so it reveals nothing about the post. |
+| `DELETE /users/me/comments/{comment_id}` | Removes my comment; 404 if it isn't mine |
+
+Republishing a post brings back only the likes and comments that remain.
+
 Authenticated `PUT /users/me/picture` accepts a raw 256 × 256 JPEG up to
 96 KiB. The API re-encodes it and returns a new `picture_id`. Public
 `GET /users/pictures/{picture_id}` serves the current thumbnail. Posts include
@@ -218,7 +265,7 @@ previous URL.
 Send an authenticated `POST /users/me/delete` with the current username and
 password as JSON. The session selects the account. A username mismatch returns
 409 to guard against a stale browser tab. Incorrect passwords return 403.
-Success returns 204 after removing owned posts, drafts and the account together.
+Success returns 204 after removing owned posts, drafts, the member’s likes and comments and the account together.
 Deploying the new token format requires one sign-in for existing sessions.
 
 ## Posts and ownership

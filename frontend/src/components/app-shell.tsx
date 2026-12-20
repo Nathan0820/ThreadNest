@@ -21,7 +21,7 @@ import { Landing, prompts } from "@/components/landing";
 import { Brand } from "@/components/brand";
 
 import { UserAvatar } from "@/components/user-avatar";
-import { ComposerDialog } from "@/components/composer-dialog";
+import { ComposerDialog, forgetComposer } from "@/components/composer-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -99,6 +99,7 @@ export function AppShell({
     setLoggingOut(true);
     try {
       await clientRequest("/api/auth/logout", { method: "POST" });
+      forgetComposer();
       await clearCache(mutate);
       router.replace("/");
       router.refresh();
@@ -120,7 +121,7 @@ export function AppShell({
         event.defaultPrevented ||
         event.repeat ||
         document.querySelector(
-          '[role="dialog"],[role="alertdialog"],[role="menu"]',
+          '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]',
         ) ||
         (event.target instanceof HTMLElement &&
           event.target.closest("input,textarea,select,[contenteditable]"))
@@ -223,12 +224,16 @@ export function AppShell({
               <Button
                 className="rail-compose"
                 aria-label="New post"
-                aria-keyshortcuts="n"
                 onClick={() => compose()}
+                aria-keyshortcuts={session.user ? "n" : undefined}
               >
                 <Plus size={18} aria-hidden="true" />
                 <span>New post</span>
-                <kbd aria-hidden="true">N</kbd>
+                {session.user && (
+                  <kbd className="rail-kbd" aria-hidden="true">
+                    N
+                  </kbd>
+                )}
               </Button>
               <div className="rail-bottom">
                 {session.user ? (

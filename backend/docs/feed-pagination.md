@@ -84,7 +84,9 @@ contract with 45 posts.
 ## Baseline before pagination (recorded 19 December 2026)
 
 Measured on the fixture with SQLite in tests. `FeedQueryTests` now checks
-that a page still takes 3 statements and sends 20 posts.
+that a page takes 5 statements (the grouped like and comment counts were added
+in Sprint 3) and sends 20 posts, however many likes or comments they have.
+Comments use the same cursor, oldest first (`page_of(..., newest_first=False)`).
 
 | Measure | Today |
 | --- | --- |

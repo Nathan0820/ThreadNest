@@ -1,6 +1,6 @@
 import type { ScopedMutator } from "swr";
 import { unstable_serialize } from "swr/infinite";
-import type { FeedScope, PostPage } from "@/lib/types";
+import type { FeedScope, Post, PostPage } from "@/lib/types";
 
 const scopes: FeedScope[] = ["home", "mine", "drafts"];
 const firstPage: Record<FeedScope, string> = {
@@ -41,6 +41,31 @@ export async function refreshPosts(mutate: ScopedMutator) {
   await Promise.all([
     mutate((key) => isPostKey(key) && !isFeedPage(key)),
     ...scopes.map((scope) => mutate(unstable_serialize(feedKey[scope]))),
+  ]);
+}
+
+// Change one post in every cached feed and its detail view, without refetching.
+export async function updateCachedPost(
+  mutate: ScopedMutator,
+  id: number,
+  changes: Partial<Post>,
+) {
+  const swap = (post: Post) =>
+    post.id === id ? { ...post, ...changes } : post;
+  await Promise.all([
+    mutate(
+      `/api/posts/${id}`,
+      (current?: { data: Post }) => current && { data: swap(current.data) },
+      { revalidate: false },
+    ),
+    ...scopes.map((scope) =>
+      mutate(
+        unstable_serialize(feedKey[scope]),
+        (pages?: PostPage[]) =>
+          pages?.map((page) => ({ ...page, items: page.items.map(swap) })),
+        { revalidate: false },
+      ),
+    ),
   ]);
 }
 

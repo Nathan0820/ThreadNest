@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ErrorState } from "@/components/feed-view";
 import { ThemeChoices } from "./appearance";
-import { CalendarDays, Mail, LogOut } from "lucide-react";
+import { CalendarDays, Heart, ArrowUpRight, Mail, LogOut } from "lucide-react";
 import { useHydrated } from "@/lib/use-hydrated";
 import { useApp } from "@/components/app-shell";
 import { ProfilePicture } from "@/components/profile-picture";
@@ -103,12 +103,20 @@ export function AccountView() {
             <p>This browser remembers your choice.</p>
             <ThemeChoices />
           </section>
+          <Link className="history-shortcut" href="/history">
+            <Heart size={20} />
+            <span>
+              <strong>Likes and comments</strong>
+              <small>Your private history</small>
+            </span>
+            <ArrowUpRight size={16} />
+          </Link>
           <section className="leave">
             <div>
               <h2>Leave Threadnest</h2>
               <p>
-                Deleting your account permanently removes all your posts and
-                drafts. We’ll ask for your password.
+                Deleting your account permanently removes all your posts,
+                drafts, likes and comments. We’ll ask for your password.
               </p>
             </div>
             <DeleteAccount username={user.username} />

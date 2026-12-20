@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { clientRequest, errorMessage } from "@/lib/client-api";
+import { forgetComposer } from "@/components/composer-dialog";
 
 export function DeleteAccount({ username }: { username: string }) {
   const [open, setOpen] = useState(false);
@@ -37,8 +38,9 @@ export function DeleteAccount({ username }: { username: string }) {
         <AlertDialogHeader>
           <AlertDialogTitle>Delete @{username}?</AlertDialogTitle>
           <AlertDialogDescription>
-            This permanently deletes your account, published posts and private
-            drafts. You can’t undo this.
+            This permanently deletes your account, published posts, private
+            drafts, and your likes and comments on other posts. You can’t undo
+            this.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <form
@@ -54,6 +56,7 @@ export function DeleteAccount({ username }: { username: string }) {
                 method: "POST",
                 body: { username, password },
               });
+              forgetComposer();
               window.location.replace("/");
             } catch (e) {
               setError(errorMessage(e));

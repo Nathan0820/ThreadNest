@@ -45,6 +45,7 @@
   --soft-text: #4b5f5b;
   --accent-ink: #287269;
   --destructive: #a62525;
+  --like: #d92d4b;
   --error-bg: #fbf1f1;
   --input: #8a9b97;
   --popover: var(--card);
@@ -70,6 +71,7 @@
   --border: #22374a;
   --accent-ink: #ace5da;
   --destructive: #ff9696;
+  --like: #ff6b81;
   --error-bg: #3a2430;
   --input: #6e8494;
 }
@@ -295,6 +297,9 @@
   border-radius: 10px;
   background: var(--card);
 }
+.page-footer button {
+  min-height: 24px;
+}
 .center-column {
   min-width: 0;
 }
@@ -414,10 +419,180 @@
   gap: 4px;
   /* A taller hit area without moving the row. */
   padding: 8px 0;
-  margin: -8px 0;
+  margin: -8px 0 -8px auto;
 }
 .view-post:hover {
   color: var(--foreground);
+}
+.share-button[data-size="icon"],
+.like-button[data-slot="button"] {
+  width: 27px;
+  height: 27px;
+}
+.comment-link {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 4px;
+  margin: -6px 0;
+  font-variant-numeric: tabular-nums;
+}
+.comment-link:hover {
+  color: var(--accent-ink);
+}
+.comments {
+  padding: 22px 24px 32px;
+  scroll-margin-top: 80px;
+}
+.comments h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 14px;
+  font-size: 16px;
+  font-weight: 750;
+}
+.comment-total {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.comment-list {
+  display: grid;
+  gap: 18px;
+  margin-bottom: 20px;
+}
+.comment {
+  display: flex;
+  gap: 12px;
+}
+.comment-main {
+  flex: 1;
+  min-width: 0;
+}
+.comment-content {
+  margin-top: 3px;
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.comment-edited {
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.comment-actions {
+  display: flex;
+  gap: 2px;
+  margin: 4px 0 0 -10px;
+}
+.comment-form {
+  display: grid;
+  gap: 8px;
+}
+.comment-form .character-count {
+  justify-self: end;
+}
+.comment-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.history {
+  padding: 22px 24px 32px;
+  border-top: 1px solid var(--border);
+}
+.history h2 {
+  margin-bottom: 14px;
+  font-size: 16px;
+  font-weight: 750;
+}
+.history-list {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.history-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+.history-row > div {
+  min-width: 0;
+}
+.history-row a {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.history-row a:hover {
+  text-decoration: underline;
+}
+.history-meta {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.history-meta a {
+  font-weight: 600;
+}
+.history-hidden {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-style: italic;
+  color: var(--muted-foreground);
+}
+.comments-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 18px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.like-control {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.like-count {
+  min-width: 1ch;
+  font-variant-numeric: tabular-nums;
+}
+.like-button[data-slot="button"] {
+  position: relative;
+  overflow: visible;
+}
+/* The ring and sparks stay invisible unless motion is allowed (see below). */
+.like-burst {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 2px solid var(--like);
+  opacity: 0;
+  pointer-events: none;
+}
+.like-burst i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px;
+  border-radius: 50%;
+  background: var(--like);
+  opacity: 0;
+}
+.like-count {
+  display: inline-block;
+}
+/* Stronger than the shared hover colour, so a liked heart stays red. */
+.post-actions .like-button[data-slot="button"][aria-pressed="true"] {
+  color: var(--like);
 }
 .draft-badge {
   gap: 4px;
@@ -502,8 +677,55 @@
   background: var(--error-bg);
   color: var(--destructive);
 }
-.skeleton-post {
-  padding-bottom: 30px;
+/* Mirrors .post-card line boxes so content lands without a jump. */
+.skeleton-post [data-slot="skeleton"] {
+  background-color: var(--secondary);
+}
+.skeleton-title,
+.skeleton-line {
+  display: flex;
+  align-items: center;
+}
+.skeleton-title {
+  height: 24px;
+  margin: 7px 0 6px;
+}
+.skeleton-title > * {
+  height: 13px;
+}
+.skeleton-line {
+  height: 27px;
+}
+.skeleton-line > * {
+  height: 10px;
+}
+.skeleton-post .post-actions {
+  height: 27px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton-post [data-slot="skeleton"] {
+    animation: shimmer 1.6s ease-in-out infinite;
+    background-image: linear-gradient(
+      100deg,
+      transparent 30%,
+      color-mix(in srgb, var(--card) 70%, transparent) 50%,
+      transparent 70%
+    );
+    background-size: 200% 100%;
+  }
+  @keyframes shimmer {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: -100% 0;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-post [data-slot="skeleton"] {
+    animation: none;
+  }
 }
 .page-footer {
   display: flex;
@@ -890,10 +1112,69 @@
   text-decoration-color: currentColor;
 }
 .view-post:hover,
-.share-button[data-slot="button"]:hover {
+.share-button[data-slot="button"]:hover,
+.like-button[data-slot="button"]:hover {
   color: var(--accent-ink);
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .like-pop {
+    animation: like-pop 0.5s var(--settle);
+  }
+  .like-burst {
+    animation: like-ring 0.55s ease-out forwards;
+  }
+  .like-burst i {
+    animation: like-spark 0.6s var(--settle) forwards;
+  }
+  .like-tick {
+    animation: like-tick 0.35s var(--settle);
+  }
+}
+@keyframes like-pop {
+  0% {
+    transform: scale(1);
+  }
+  25% {
+    transform: scale(0.7);
+  }
+  60% {
+    transform: scale(1.35);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes like-ring {
+  0% {
+    transform: scale(0.3);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+@keyframes like-spark {
+  0% {
+    transform: rotate(var(--angle)) translateY(-4px) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(var(--angle)) translateY(-17px) scale(0.2);
+    opacity: 0;
+  }
+}
+@keyframes like-tick {
+  0% {
+    transform: translateY(5px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   .nav-link svg,
   .composer-shuffle svg,
@@ -1219,6 +1500,8 @@
     grid-column: 1/-1;
   }
   .post-info {
+    grid-column: 2;
+    grid-row: 2;
     margin: 0;
   }
   .account-grid .center-column {
@@ -1693,5 +1976,132 @@
   }
   .leave button {
     width: 100%;
+  }
+}
+
+/* Keyboard hint on the rail's New post button. */
+.rail-kbd {
+  margin-left: auto;
+  min-width: 20px;
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: 5px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  opacity: 0.8;
+}
+
+/* Long posts stop after a few lines in lists; the full text is one click away. */
+.post-content[data-clamp] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
+}
+.read-more {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 4px;
+}
+.read-more:hover {
+  text-decoration-color: currentColor;
+}
+
+/* Sticks to the top of the panel so new posts are offered, not forced. */
+.fresh-posts {
+  position: sticky;
+  top: 12px;
+  z-index: 5;
+  display: flex;
+  justify-content: center;
+  height: 0;
+}
+.fresh-posts [data-slot="button"] {
+  margin-top: 12px;
+  border-radius: 40px;
+  box-shadow: 0 6px 18px #102e3526;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fresh-posts [data-slot="button"] {
+    animation: settle-in 0.45s var(--settle) backwards;
+  }
+  .avatar-fade {
+    animation: avatar-in 0.35s ease-out;
+  }
+  @keyframes avatar-in {
+    from {
+      opacity: 0;
+    }
+  }
+  /* The post title glides from its card into the post page. */
+  ::view-transition-group(.morph) {
+    animation-duration: 380ms;
+    animation-timing-function: cubic-bezier(0.2, 0.78, 0.22, 1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+@media (max-width: 640px) {
+  .fresh-posts {
+    top: 72px;
+  }
+}
+
+.comments,
+.history,
+.history-shortcut {
+  min-width: 0;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+}
+.comments,
+.history {
+  margin-top: 20px;
+}
+.history-shortcut {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 20px 24px;
+}
+.history-shortcut:hover {
+  background: var(--subtle);
+}
+.history-shortcut span {
+  flex: 1;
+}
+.history-shortcut small {
+  display: block;
+  color: var(--soft-text);
+}
+@media (max-width: 640px) {
+  .comment-link {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .comments,
+  .history {
+    border-radius: 0;
+    border-inline: 0;
+    padding: 18px;
+  }
+  .post-actions {
+    gap: 6px;
+  }
+  .post-actions .view-post svg {
+    display: none;
   }
 }

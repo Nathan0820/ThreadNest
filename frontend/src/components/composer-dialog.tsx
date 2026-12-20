@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSWRConfig } from "swr";
 import { refreshPosts } from "@/lib/feeds";
 import { UsersRound, Loader2, LockKeyhole } from "lucide-react";
 import { toast } from "sonner";
+import { useApp } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -31,6 +32,23 @@ import { ClientError, clientRequest, errorMessage } from "@/lib/client-api";
 import { characters, postSchema } from "@/lib/validation";
 import type { Post } from "@/lib/types";
 
+const draftPrefix = "threadnest:composer:";
+// Unsent words live only in this browser; sign-out and account deletion clear them.
+export function forgetComposer() {
+  try {
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith(draftPrefix)) localStorage.removeItem(key);
+  } catch {}
+}
+function readSaved(key: string | null) {
+  try {
+    const saved = key && JSON.parse(localStorage.getItem(key) || "null");
+    return saved && typeof saved.title === "string" ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
 export function ComposerDialog({
   initialPost,
   prompt,
@@ -43,8 +61,28 @@ export function ComposerDialog({
   const [published, setPublished] = useState(initialPost?.published ?? false);
   const { mutate } = useSWRConfig();
   const router = useRouter();
-  const [title, setTitle] = useState(initialPost?.title || "");
-  const [content, setContent] = useState(initialPost?.content || "");
+  const { user } = useApp();
+  const savedKey = !initialPost && user ? draftPrefix + user.id : null;
+  const [restored] = useState(() => readSaved(savedKey));
+  const [title, setTitle] = useState(
+    initialPost?.title || restored?.title || "",
+  );
+  const [content, setContent] = useState(
+    initialPost?.content || restored?.content || "",
+  );
+  useEffect(() => {
+    if (!savedKey) return;
+    try {
+      if (title || content)
+        localStorage.setItem(savedKey, JSON.stringify({ title, content }));
+      else localStorage.removeItem(savedKey);
+    } catch {}
+  }, [savedKey, title, content]);
+  function forget() {
+    try {
+      if (savedKey) localStorage.removeItem(savedKey);
+    } catch {}
+  }
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
@@ -82,6 +120,7 @@ export function ComposerDialog({
             : "Your thought is out there."
           : "Draft saved. Just for you.",
       );
+      forget();
       onClose();
       router.refresh();
     } catch (failure) {
@@ -114,11 +153,11 @@ export function ComposerDialog({
                 : "New post"}
             </DialogTitle>
             <DialogDescription>
-              {initialPost
-                ? initialPost.published
-                  ? "Members only"
-                  : "Picking up where you left off."
-                : prompt || "Private until you post"}
+              {initialPost?.published
+                ? "Members only"
+                : initialPost || restored
+                  ? "Picking up where you left off."
+                  : prompt || "Private until you post"}
             </DialogDescription>
           </DialogHeader>
           <form
@@ -254,7 +293,12 @@ export function ComposerDialog({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep writing</AlertDialogCancel>
-            <AlertDialogAction onClick={onClose}>
+            <AlertDialogAction
+              onClick={() => {
+                forget();
+                onClose();
+              }}
+            >
               Discard changes
             </AlertDialogAction>
           </AlertDialogFooter>
