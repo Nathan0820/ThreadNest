@@ -147,7 +147,9 @@ export function PostCard({
         body: { title: post.title, content: post.content, published: false },
       });
       await refreshPosts(mutate);
-      toast.success("Moved to drafts. Only you can see it now.");
+      toast.success(
+        "Moved to drafts. Its likes and comments are hidden too and come back if you publish again.",
+      );
     } catch (error) {
       toast.error(errorMessage(error));
     }
@@ -336,7 +338,8 @@ export function PostCard({
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this post?</AlertDialogTitle>
             <AlertDialogDescription>
-              “{post.title}” will be permanently deleted. This can’t be undone.
+              “{post.title}” and its likes and comments will be permanently
+              deleted. This can’t be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

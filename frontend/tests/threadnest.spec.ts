@@ -563,6 +563,100 @@ test("comments: add once despite a retry, edit, close, reopen and page", async (
   await ownerContext.close();
 });
 
+test("hidden posts: remove from private history, republish, only survivors return", async ({
+  page,
+  browser,
+}) => {
+  const ownerContext = await browser.newContext({ baseURL: origin });
+  const ownerPage = await ownerContext.newPage();
+  await register(ownerPage, credentials("hider"));
+  const title = `Hide me ${Date.now().toString(36)}`;
+  const created = await ownerPage.request.post("/api/posts", {
+    headers: { Origin: origin },
+    data: { title, content: "Now you see it.", published: true },
+  });
+  const id = (await created.json()).data.id;
+  const write = { headers: { Origin: origin } };
+
+  // Two members like and comment.
+  const otherContext = await browser.newContext({ baseURL: origin });
+  const other = await otherContext.newPage();
+  await register(other, credentials("stayer"));
+  await register(page, credentials("leaver"));
+  for (const member of [other, page]) {
+    expect(
+      (await member.request.put(`/api/posts/${id}/like`, write)).status(),
+    ).toBe(200);
+    const sent = await member.request.post(`/api/posts/${id}/comments`, {
+      ...write,
+      data: {
+        content: member === page ? "Leaving soon" : "Staying put",
+        client_id: crypto.randomUUID(),
+      },
+    });
+    expect(sent.status()).toBe(201);
+  }
+
+  // The owner unpublishes and is told what happens to them.
+  await ownerPage.goto(`/post/${id}`);
+  await ownerPage.getByRole("button", { name: `Options for ${title}` }).click();
+  await ownerPage.getByRole("menuitem", { name: "Move to drafts" }).click();
+  await expect(
+    ownerPage.getByText("Its likes and comments are hidden too"),
+  ).toBeVisible();
+
+  // The member removes both from private history without seeing the post.
+  await page.goto("/account");
+  await page.getByRole("link", { name: /Likes and comments/ }).click();
+  await expect(page).toHaveURL(`${origin}/history`);
+  const rows = page.locator("li.history-row");
+  await expect(rows).toHaveCount(2);
+  await expect(
+    rows.filter({ hasText: "A post that’s no longer available" }),
+  ).toHaveCount(2);
+  await expect(page.getByText(title)).toHaveCount(0);
+  await expect(rows.filter({ hasText: "Leaving soon" })).toHaveCount(1);
+  await page.getByRole("button", { name: "Unlike" }).click();
+  await expect(page.getByText("No likes yet.")).toBeVisible();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByText("No comments yet.")).toBeVisible();
+  await expect(rows).toHaveCount(0);
+
+  // Republished, only the other member's like and comment come back.
+  const republished = await ownerPage.request.put(`/api/posts/${id}`, {
+    ...write,
+    data: { title, content: "Now you see it.", published: true },
+  });
+  expect(republished.status()).toBe(200);
+  await page.goto(`/post/${id}`);
+  const like = page.getByRole("button", { name: `Like ${title}` });
+  await expect(like).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".comment-total")).toHaveText("1");
+  await expect(page.locator("li.comment")).toHaveText([/Staying put/]);
+  const counts = (await (await page.request.get(`/api/posts/${id}`)).json())
+    .data;
+  expect([counts.like_count, counts.comment_count]).toEqual([1, 1]);
+
+  // History is private to members and refuses cross-site removals.
+  const guest = await browser.newContext({ baseURL: origin });
+  expect((await guest.request.get("/api/account/history/likes")).status()).toBe(
+    401,
+  );
+  await guest.close();
+  const forged = await other.request.delete(
+    `/api/account/history/likes/${id}`,
+    {
+      headers: { Origin: "https://evil.example" },
+    },
+  );
+  expect(forged.status()).toBe(403);
+  expect((await page.request.get("/api/account/history/nope")).status()).toBe(
+    404,
+  );
+  await ownerContext.close();
+  await otherContext.close();
+});
+
 test("browser and API agree on emoji limits, and rejected edits keep the original", async ({
   page,
 }) => {

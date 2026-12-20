@@ -45,7 +45,7 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
 ## Backend architecture (`backend/app`)
 
 - `main.py` builds the app and includes the routers `health`, `users`, `pictures`,
-  `auth`, `posts` and `comments`. At startup it calls `get_jwt_secret()`, so the API **refuses to
+  `auth`, `posts`, `comments` and `history`. At startup it calls `get_jwt_secret()`, so the API **refuses to
   start without `JWT_SECRET_KEY` of at least 32 bytes**. For `/users`, `/login` and
   `/users/me/delete`, a custom 422 handler removes the echoed input so passwords
   never appear in error bodies. Add any new credential-bearing route to that set.
@@ -78,6 +78,10 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
   - Only the author can mutate a post (403 otherwise).
   - Use `visible_post()`/`require_author()`, and `selectinload(Post.author)` to
     avoid N+1 queries.
+  - Unpublishing hides a post's likes and comments with it; republishing brings
+    back the ones that remain. Members remove their own likes and comments
+    through `routers/history.py` (`/users/me/likes`, `/users/me/comments`),
+    which never shows a hidden post's title.
   - Responses expose `author_username`/`author_picture_id`, never the email.
 - Profile pictures (`routers/pictures.py`): the browser crops images to a 256×256
   JPEG. The backend accepts only `image/jpeg` of 96 KB or less at exactly 256×256,

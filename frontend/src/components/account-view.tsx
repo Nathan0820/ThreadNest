@@ -8,6 +8,7 @@ import {
   ArrowUpRight,
   CalendarDays,
   FilePenLine,
+  Heart,
   LockKeyhole,
   Mail,
   LogOut,
@@ -110,6 +111,14 @@ export function AccountView() {
             <div>
               <strong>Private drafts</strong>
               <span>Good thoughts take their time.</span>
+            </div>
+            <ArrowUpRight size={16} />
+          </Link>
+          <Link href="/history">
+            <Heart size={20} />
+            <div>
+              <strong>Likes and comments</strong>
+              <span>Your private history.</span>
             </div>
             <ArrowUpRight size={16} />
           </Link>
