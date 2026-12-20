@@ -1,6 +1,13 @@
 "use client";
 import Link from "next/link";
-import { useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  ViewTransition,
+  type CSSProperties,
+} from "react";
 import { useSWRConfig } from "swr";
 import { refreshPosts, updateCachedPost } from "@/lib/feeds";
 import { useRouter } from "next/navigation";
@@ -56,6 +63,31 @@ export function timeAgo(value: string) {
   if (seconds < 604800) return Math.floor(seconds / 86400) + "d";
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
+// One shared clock, so every "5m" on screen moves forward together.
+const listeners = new Set<() => void>();
+let now = Date.now();
+let clock: ReturnType<typeof setInterval> | undefined;
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  clock ??= setInterval(() => {
+    now = Date.now();
+    listeners.forEach((notify) => notify());
+  }, 30_000);
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size) {
+      clearInterval(clock);
+      clock = undefined;
+    }
+  };
+}
+const useMinuteClock = () =>
+  useSyncExternalStore(
+    subscribe,
+    () => now,
+    () => now,
+  );
+
 export function PostCard({
   post,
   detail = false,
@@ -73,6 +105,23 @@ export function PostCard({
   // Counts the likes made here; a new key replays the animation, and loading a liked post plays nothing.
   const [burst, setBurst] = useState(0);
   const mine = !!user && post.author_id === user.id;
+  useMinuteClock();
+  // Lists clamp every body; "Read more" shows only when the clamp actually cuts text.
+  const body = useRef<HTMLParagraphElement>(null);
+  const [folded, setFolded] = useState(false);
+  useEffect(() => {
+    const element = body.current;
+    if (detail || !element) return;
+    const measure = () =>
+      setFolded(element.scrollHeight > element.clientHeight + 1);
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [detail, post.content]);
+  // Hand the post to the detail page so it opens without a loading state.
+  function seed() {
+    mutate(`/api/posts/${post.id}`, { data: post }, { revalidate: false });
+  }
   const author =
     post.author_username ||
     (mine
@@ -149,7 +198,22 @@ export function PostCard({
       await refreshPosts(mutate);
       toast.success(
         "Moved to drafts. Its likes and comments are hidden too and come back if you publish again.",
+        {
+          action: { label: "Undo", onClick: republish },
+        },
       );
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  }
+  async function republish() {
+    try {
+      await clientRequest(`/api/posts/${post.id}`, {
+        method: "PUT",
+        body: { title: post.title, content: post.content, published: true },
+      });
+      await refreshPosts(mutate);
+      toast.success("It’s back with members.");
     } catch (error) {
       toast.error(errorMessage(error));
     }
@@ -241,14 +305,40 @@ export function PostCard({
             </DropdownMenu>
           )}
         </div>
-        {detail ? (
-          <h1 className="post-title detail-title">{post.title}</h1>
-        ) : (
-          <Link href={`/post/${post.id}`} className="post-title-link">
-            <h2 className="post-title">{post.title}</h2>
+        <ViewTransition
+          name={`post-title-${post.id}`}
+          share="morph"
+          default="none"
+        >
+          {detail ? (
+            <h1 className="post-title detail-title">{post.title}</h1>
+          ) : (
+            <Link
+              href={`/post/${post.id}`}
+              className="post-title-link"
+              onClick={seed}
+            >
+              <h2 className="post-title">{post.title}</h2>
+            </Link>
+          )}
+        </ViewTransition>
+        <p
+          ref={body}
+          className="post-content"
+          data-clamp={detail ? undefined : ""}
+        >
+          {post.content}
+        </p>
+        {folded && (
+          <Link
+            href={`/post/${post.id}`}
+            className="read-more"
+            onClick={seed}
+            aria-label={`Read more of ${post.title}`}
+          >
+            Read more
           </Link>
         )}
-        <p className="post-content">{post.content}</p>
         <div className="post-actions">
           {!post.published ? (
             <span>
@@ -316,7 +406,11 @@ export function PostCard({
               </Link>
             )}
             {!detail && (
-              <Link href={`/post/${post.id}`} className="view-post">
+              <Link
+                href={`/post/${post.id}`}
+                className="view-post"
+                onClick={seed}
+              >
                 View post
                 <ArrowUpRight size={13} />
               </Link>

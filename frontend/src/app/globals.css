@@ -308,6 +308,10 @@
 .rail-footnote button {
   align-self: start;
 }
+.rail-footnote button,
+.page-footer button {
+  min-height: 24px;
+}
 .rail-footnote button:hover {
   color: var(--foreground);
   text-decoration: underline;
@@ -737,8 +741,55 @@
   background: var(--error-bg);
   color: var(--destructive);
 }
-.skeleton-post {
-  padding-bottom: 30px;
+/* Mirrors .post-card line boxes so content lands without a jump. */
+.skeleton-post [data-slot="skeleton"] {
+  background-color: var(--secondary);
+}
+.skeleton-title,
+.skeleton-line {
+  display: flex;
+  align-items: center;
+}
+.skeleton-title {
+  height: 24px;
+  margin: 7px 0 6px;
+}
+.skeleton-title > * {
+  height: 13px;
+}
+.skeleton-line {
+  height: 27px;
+}
+.skeleton-line > * {
+  height: 10px;
+}
+.skeleton-post .post-actions {
+  height: 27px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton-post [data-slot="skeleton"] {
+    animation: shimmer 1.6s ease-in-out infinite;
+    background-image: linear-gradient(
+      100deg,
+      transparent 30%,
+      color-mix(in srgb, var(--card) 70%, transparent) 50%,
+      transparent 70%
+    );
+    background-size: 200% 100%;
+  }
+  @keyframes shimmer {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: -100% 0;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-post [data-slot="skeleton"] {
+    animation: none;
+  }
 }
 .page-footer {
   display: flex;
@@ -1375,6 +1426,7 @@
   .appearance-switch,
   .nav-link > span,
   .rail-compose > span,
+  .rail-kbd,
   .rail-footnote,
   .rail-user-name,
   .rail-user > button {
@@ -1935,7 +1987,83 @@
     }
   }
 }
-.private-note,
-.draft-badge {
-  font-size: 10px;
+
+/* Keyboard hint on the rail's New post button. */
+.rail-kbd {
+  margin-left: auto;
+  min-width: 20px;
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: 5px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  opacity: 0.8;
+}
+
+/* Long posts stop after a few lines in lists; the full text is one click away. */
+.post-content[data-clamp] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
+}
+.read-more {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 4px;
+}
+.read-more:hover {
+  text-decoration-color: currentColor;
+}
+
+/* Sticks to the top of the panel so new posts are offered, not forced. */
+.fresh-posts {
+  position: sticky;
+  top: 12px;
+  z-index: 5;
+  display: flex;
+  justify-content: center;
+  height: 0;
+}
+.fresh-posts [data-slot="button"] {
+  margin-top: 12px;
+  border-radius: 40px;
+  box-shadow: 0 6px 18px #102e3526;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fresh-posts [data-slot="button"] {
+    animation: settle-in 0.45s var(--settle) backwards;
+  }
+  .avatar-fade {
+    animation: avatar-in 0.35s ease-out;
+  }
+  @keyframes avatar-in {
+    from {
+      opacity: 0;
+    }
+  }
+  /* The post title glides from its card into the post page. */
+  ::view-transition-group(.morph) {
+    animation-duration: 380ms;
+    animation-timing-function: cubic-bezier(0.2, 0.78, 0.22, 1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+@media (max-width: 640px) {
+  .fresh-posts {
+    top: 72px;
+  }
 }
