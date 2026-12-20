@@ -70,7 +70,7 @@ class FeedFixture(ApiTestCase):
             }
 
     def page(self, path="/posts", user="bobby", **params):
-        return self.client.get(path, params={"paged": "true", **params}, headers=self.headers[user])
+        return self.client.get(path, params=params, headers=self.headers[user])
 
     def check_limits_rejected(self, path):
         for limit in ("0", "51", "-1", "ten"):
@@ -82,15 +82,17 @@ class FeedFixture(ApiTestCase):
             with self.subTest(cursor=cursor):
                 self.assertEqual(self.page(path, cursor=cursor).status_code, 422)
 
-    def check_paged_required(self, path):
-        # A caller that drops paged=true must not silently get the whole array.
-        # A real cursor, so a 422 can't come from cursor parsing instead of the paged rule.
-        cursor = self.page(path, limit="1").json()["next_cursor"]
-        self.assertIsNotNone(cursor)
-        for params in ({"limit": "5"}, {"cursor": cursor}, {"paged": "false"}, {"paged": "1"}):
-            with self.subTest(params=params):
-                response = self.client.get(path, params=params, headers=self.headers["bobby"])
-                self.assertEqual(response.status_code, 422, response.text)
+    def check_pages_by_default(self, path):
+        # No paged flag still returns one page, never the whole list.
+        plain = self.page(path, "alice").json()
+        self.assertEqual(len(plain["items"]), 20)
+        self.assertIsNotNone(plain["next_cursor"])
+        # The Sprint 2 frontend sends paged=true mid-deploy; it must get the same page.
+        legacy = self.page(path, "alice", paged="true")
+        self.assertEqual(legacy.json(), plain)
+        for value in ("false", "1"):
+            with self.subTest(paged=value):
+                self.assertEqual(self.page(path, "alice", paged=value).status_code, 422)
 
     def walk(self, path="/posts", user="bobby", **params):
         """Follow next_cursor to the end; return the page sizes and every item ID."""
@@ -123,11 +125,6 @@ class FixtureTests(FeedFixture):
         # An ID-only cursor must fail: newest-first by ID differs from feed order.
         self.assertNotEqual(sorted(self.published_ids, reverse=True), self.published_ids)
 
-    def test_legacy_array_response_is_unchanged(self):
-        # Existing frontends keep working until every reader moves to pages.
-        response = self.client.get("/posts", headers=self.headers["bobby"])
-        self.assertEqual([post["id"] for post in response.json()], self.published_ids)
-
 
 class MemberFeedPageTests(FeedFixture):
     def test_default_pages_are_20_in_feed_order(self):
@@ -145,8 +142,8 @@ class MemberFeedPageTests(FeedFixture):
     def test_invalid_cursors_are_rejected(self):
         self.check_cursors_rejected("/posts")
 
-    def test_page_parameters_need_paged_true(self):
-        self.check_paged_required("/posts")
+    def test_lists_are_paged_by_default(self):
+        self.check_pages_by_default("/posts")
 
     def test_every_post_appears_once_despite_an_insert_between_pages(self):
         first = self.page().json()
@@ -183,7 +180,7 @@ class MemberFeedPageTests(FeedFixture):
         self.assertEqual(len(ids), 60)
 
     def test_guests_cannot_page(self):
-        response = self.client.get("/posts", params={"paged": "true"})
+        response = self.client.get("/posts")
         self.assertEqual(response.status_code, 401)
 
 
@@ -194,8 +191,8 @@ class OwnerPageTests(FeedFixture):
     def test_owner_invalid_cursors_are_rejected(self):
         self.check_cursors_rejected("/posts/mine")
 
-    def test_owner_page_parameters_need_paged_true(self):
-        self.check_paged_required("/posts/mine")
+    def test_owner_lists_are_paged_by_default(self):
+        self.check_pages_by_default("/posts/mine")
 
     def test_owner_draft_pages_list_all_their_drafts(self):
         sizes, ids = self.walk("/posts/mine", user="alice", published="false")
@@ -237,10 +234,10 @@ class OwnerPageTests(FeedFixture):
         self.assertFalse(drafts & set(ids))
 
 
-class FeedBaselineTests(FeedFixture):
-    """Today's unbounded feed: every read sends all 60 posts (recorded in the doc)."""
+class FeedQueryTests(FeedFixture):
+    """A feed read sends one page, in the same three statements the unbounded feed used."""
 
-    def test_current_feed_sends_everything_in_three_statements(self):
+    def test_first_page_sends_20_posts_in_three_statements(self):
         from sqlalchemy import event
 
         statements = []
@@ -252,7 +249,7 @@ class FeedBaselineTests(FeedFixture):
         finally:
             event.remove(self.engine, "before_cursor_execute", listener)
         posts = [s for s in statements if "FROM posts" in s]
-        self.assertEqual(len(response.json()), 60)
+        self.assertEqual(len(response.json()["items"]), 20)
         # One query for posts plus one batched author load (no N+1), after auth's user lookup.
         self.assertEqual(len(posts), 1)
         self.assertEqual(len(statements), 3)

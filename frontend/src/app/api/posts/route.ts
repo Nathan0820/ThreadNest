@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     const incoming = new URL(request.url).searchParams;
     // Forward only the page parameters; FastAPI validates them.
     const query = new URLSearchParams();
-    for (const name of ["paged", "limit", "cursor"]) {
+    for (const name of ["limit", "cursor"]) {
       const value = incoming.get(name);
       if (value !== null) query.set(name, value);
     }

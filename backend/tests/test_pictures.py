@@ -42,7 +42,7 @@ class PictureTests(ApiTestCase):
         self.assertEqual(picture.headers["content-type"], "image/jpeg")
         self.assertNotIn(b"private metadata", picture.content)
         self.assertEqual(Image.open(BytesIO(picture.content)).size, (256, 256))
-        self.assertEqual(self.client.get("/posts", headers=self.headers["kai"]).json()[0]["author_picture_id"], key)
+        self.assertEqual(self.client.get("/posts", headers=self.headers["kai"]).json()["items"][0]["author_picture_id"], key)
         self.assertEqual(
             self.client.get("/users/me", headers=auth).json()["picture_id"], key
         )
@@ -59,7 +59,7 @@ class PictureTests(ApiTestCase):
         self.assertEqual(
             self.client.delete("/users/me/picture", headers=auth).status_code, 204
         )
-        self.assertIsNone(self.client.get("/posts", headers=self.headers["kai"]).json()[0]["author_picture_id"])
+        self.assertIsNone(self.client.get("/posts", headers=self.headers["kai"]).json()["items"][0]["author_picture_id"])
         self.assertEqual(
             self.client.get(f"/users/pictures/{replacement}").status_code, 404
         )

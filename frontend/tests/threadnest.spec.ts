@@ -80,7 +80,7 @@ test("real sign-up, private drafts, publication, owner-only edits and deletes, a
     "/api/posts/mine?published=false",
   );
   expect(
-    (await privateList.json()).some(
+    (await privateList.json()).items.some(
       (post: { id: number }) => post.id === draft.id,
     ),
   ).toBe(false);

@@ -4,10 +4,12 @@ import type { FeedScope, PostPage } from "@/lib/types";
 
 const scopes: FeedScope[] = ["home", "mine", "drafts"];
 const firstPage: Record<FeedScope, string> = {
-  home: "/api/posts?paged=true",
-  mine: "/api/posts/mine?published=true&paged=true",
-  drafts: "/api/posts/mine?published=false&paged=true",
+  home: "/api/posts",
+  mine: "/api/posts/mine?published=true",
+  drafts: "/api/posts/mine?published=false",
 };
+const cursorPrefix = (path: string) =>
+  path + (path.includes("?") ? "&" : "?") + "cursor=";
 // One stable getKey per feed, so unstable_serialize finds the same list again.
 export const feedKey = Object.fromEntries(
   scopes.map((scope) => [
@@ -16,7 +18,8 @@ export const feedKey = Object.fromEntries(
       index === 0
         ? firstPage[scope]
         : previous?.next_cursor
-          ? `${firstPage[scope]}&cursor=${encodeURIComponent(previous.next_cursor)}`
+          ? cursorPrefix(firstPage[scope]) +
+            encodeURIComponent(previous.next_cursor)
           : null,
   ]),
 ) as Record<
@@ -27,7 +30,9 @@ const isPostKey = (key: unknown) =>
   typeof key === "string" && key.startsWith("/api/posts");
 const isFeedPage = (key: unknown) =>
   typeof key === "string" &&
-  Object.values(firstPage).some((path) => key.startsWith(path));
+  Object.values(firstPage).some(
+    (path) => key === path || key.startsWith(cursorPrefix(path)),
+  );
 
 // Filtered mutate() skips useSWRInfinite lists, so each feed is named by its own key.
 export async function refreshPosts(mutate: ScopedMutator) {

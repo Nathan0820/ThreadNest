@@ -252,9 +252,9 @@ Missing posts return 404, invalid credentials return 401, and attempts to edit o
 delete another user's published post return 403. Responses include `author_id`
 and `author_username`; the username may be null for legacy posts without an author.
 Responses do not include the author's email or password hash;
-list responses are arrays, while individual/create/update/latest responses use
-`{"data": ...}`. `GET /posts?paged=true` returns pages of 20 (`limit` up to 50)
-with a `next_cursor`. `GET /posts/mine?paged=true` pages the same way and adds
+list responses are pages, while individual/create/update/latest responses use
+`{"data": ...}`. `GET /posts` returns pages of 20 (`limit` up to 50) as
+`{items, next_cursor}`. `GET /posts/mine` pages the same way and adds
 `published_total` and `draft_total`, your complete counts for any filter.
 
 For your own collection, call authenticated `GET /posts/mine`. It returns only
