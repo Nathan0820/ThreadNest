@@ -1,6 +1,8 @@
 import os
 from unittest.mock import patch
 
+from fastapi import Request
+
 from app import rate_limits
 from tests.base import ApiTestCase
 
@@ -50,6 +52,9 @@ class RateLimitTests(ApiTestCase):
                 self.login(email="jin@example.com", **trusted)
             self.assertEqual(self.login(**trusted).status_code, 429)
             self.assertEqual(self.login(**{**trusted, "X-Client-Address": "203.0.113.10"}).status_code, 200)
+        long = Request({"type": "http", "headers": [(b"x-gateway-secret", GATEWAY.encode()), (b"x-client-address", b"9" * 500)]})
+        with patch.dict(os.environ, {"GATEWAY_SECRET": GATEWAY}):
+            self.assertEqual(len(rate_limits.client_address(long)), 64)
 
     def test_sign_ups_are_limited_per_trusted_address(self):
         trusted = {"X-Client-Address": "203.0.113.9", "X-Gateway-Secret": GATEWAY}

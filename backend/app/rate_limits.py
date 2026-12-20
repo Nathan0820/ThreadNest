@@ -67,7 +67,8 @@ def client_address(request: Request) -> str | None:
     given = request.headers.get("x-gateway-secret", "")
     if len(secret) < 32 or not hmac.compare_digest(secret.encode(), given.encode()):
         return None
-    return request.headers.get("x-client-address") or None
+    # An IPv6 address is at most 45 characters; the cap keeps a forged value inside rate_limits.key.
+    return request.headers.get("x-client-address", "")[:64] or None
 
 
 def limit_writes(db: Session = Depends(get_db), user: models.User = Depends(get_current_user)) -> models.User:
