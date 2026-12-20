@@ -84,7 +84,12 @@ Profiles show follower and following counts and a Follow / Follow back /
 Following button (none on your own). `/people/{username}/followers` and
 `/following` list people 20 at a time with the same button. Following goes
 through `PUT`/`DELETE /api/people/{username}/follow`, then `refreshPeople`
-reloads profile counts and every loaded list.
+reloads profile counts, every loaded list and the Following feed.
+
+Home has Everyone and Following tabs. `/following` (signed in only) reads
+`/api/posts/following`: published posts from the people you follow, 20 at a
+time, with a "You follow N people" panel beside it. With no one followed it
+links back to Home.
 
 Published posts show a like button and count in every feed and on the post
 page. A click updates the cached feeds and post at once through

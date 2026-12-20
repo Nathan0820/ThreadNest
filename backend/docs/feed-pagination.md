@@ -101,6 +101,57 @@ race two likes and two retries of the same comment, checking for one row in
 each case. Migration tests upgrade existing posts and check for empty interaction
 tables and open comments.
 
+## Sprint 4 Following feed
+
+A follow is one row with two foreign keys to the same table:
+
+```text
+users.id <── follows.follower_id   (who follows)
+users.id <── follows.followed_id   (who is followed)
+             PRIMARY KEY (follower_id, followed_id)
+             CHECK (follower_id <> followed_id)
+```
+
+Both keys cascade on delete. The primary key orders rows by `follower_id`
+first, so "who does X follow" (`/users/X/following` and the feed) is a range
+scan of the key. "Who follows X" (`/users/X/followers`) needs
+`ix_follows_followed_id`; without it, every follower list reads the whole
+table.
+
+`GET /posts/following` runs one joined query before the page:
+
+```sql
+SELECT posts.* FROM posts
+JOIN follows ON follows.followed_id = posts.author_id
+WHERE follows.follower_id = :me AND posts.published IS true
+  -- page_of adds the cursor condition here
+ORDER BY posts.created_at DESC, posts.id DESC
+LIMIT 21
+```
+
+SQLite's plan for it (the test database, recorded 20 December 2026):
+
+```text
+SEARCH follows USING COVERING INDEX sqlite_autoindex_follows_1 (follower_id=?)
+SEARCH posts USING INDEX ix_posts_author_id (author_id=?)
+USE TEMP B-TREE FOR ORDER BY
+```
+
+It reads only the reader's follows, then each followed author's posts, and
+sorts those. The sort grows with the followed authors' post count, not the
+whole table. An index on `posts (author_id, created_at, id)` would let
+PostgreSQL merge the authors in order and stop at 21 rows. Add it only if
+timings on the 10,000-post dataset show the sort matters; those timings are
+not recorded yet.
+
+**Why the filters come before the page.** `LIMIT` and the cursor must see
+only rows the reader may read. If the query paged all posts and then dropped
+drafts and unfollowed authors in Python, a page of 20 could come back with 3
+posts, or none while more exist. `next_cursor` would also point at a post the
+reader can't see. `FollowingFeedTests` interleaves Maya's drafts with other
+members' posts and checks that page one is still full and that both pages
+together hold exactly Maya's 25 published posts.
+
 ## Baseline before pagination (recorded 19 December 2026)
 
 Measured on the fixture with SQLite in tests. `FeedQueryTests` now checks

@@ -53,7 +53,7 @@ export const commentsOpenSchema = z.object({ open: z.boolean() }).strict();
 
 export function safeReturnPath(value: string | null | undefined) {
   return value &&
-    (/^\/(mine|drafts|account)$/.test(value) ||
+    (/^\/(mine|drafts|account|following)$/.test(value) ||
       /^\/post\/[1-9]\d*$/.test(value))
     ? value
     : "/";

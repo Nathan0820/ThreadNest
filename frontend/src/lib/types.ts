@@ -31,7 +31,7 @@ export type Comment = {
 };
 export type CommentPage = { items: Comment[]; next_cursor: string | null };
 export type Session = { user: User | null; unavailable: boolean };
-export type FeedScope = "home" | "mine" | "drafts";
+export type FeedScope = "home" | "following" | "mine" | "drafts";
 export type PostPage = { items: Post[]; next_cursor: string | null };
 export type OwnerPostPage = PostPage & {
   published_total: number;

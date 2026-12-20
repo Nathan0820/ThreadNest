@@ -80,7 +80,7 @@ The release PR must review [the workflow](../../.github/workflows/ci.yml), [envi
 | S4-02 | Add follow and unfollow controls, counts and both paginated lists. | Enforce a unique directed pair and reject self-follows. Concurrent retries leave correct totals. Verify both sides after account deletion. |
 | S4-03 | Add the Following feed beside Home (P10). | With three accounts, show the followed author’s published posts only. Verify empty state, pagination, unfollow, unpublish and sign-out. Home requires sign-in. |
 
-**Backend exercise.** Draw the two foreign keys from a follow to users. Compare indexes for listing followers versus following. Inspect the joined feed query on the Sprint 2 dataset and explain why privacy filters must run before pagination.
+**Backend exercise.** The [Following feed notes](../../backend/docs/feed-pagination.md#sprint-4-following-feed) draw both foreign keys from a follow to users, compare the indexes for each list and inspect the joined feed query. Timings on the 10,000-post PostgreSQL dataset are still to be recorded.
 
 ## Roadmap after Sprint 4
 

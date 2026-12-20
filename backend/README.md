@@ -272,6 +272,10 @@ self-follows. The key also serves "who does X follow"; `ix_follows_followed_id`
 serves "who follows X". Both foreign keys cascade, so deleting an account
 removes its follows in both directions.
 
+`GET /posts/following` is the Following feed: published posts by the members
+you follow, newest first and paged like `GET /posts`. Following nobody gives an
+empty page. See [the feed query notes](docs/feed-pagination.md#sprint-4-following-feed).
+
 Authenticated `PUT /users/me/picture` accepts a raw 256 × 256 JPEG up to
 96 KiB. The API re-encodes it and returns a new `picture_id`. Public
 `GET /users/pictures/{picture_id}` serves the current thumbnail. Posts include
