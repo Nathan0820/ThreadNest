@@ -102,7 +102,7 @@ export function Landscape() {
         d="M0 276Q112 298 221 364T625 435H837Q979 374 1080 372T1301 320L1440 269V457H0Z"
       />
       <path fill={"url(#" + prefix + "lake)"} d="M0 435H1440V650H0Z" />
-      <g fill="var(--mist)" opacity=".8">
+      <g className="ripples" fill="var(--mist)" opacity=".8">
         {Array.from({ length: 40 }, (_, i) => (
           <rect
             key={i}
