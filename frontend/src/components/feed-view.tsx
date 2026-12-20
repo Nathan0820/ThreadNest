@@ -17,6 +17,7 @@ import {
   SquarePen,
 } from "lucide-react";
 import { useApp } from "@/components/app-shell";
+import { Comments } from "@/components/comments";
 import { PostCard } from "@/components/post-card";
 import { prompts } from "@/components/landing";
 import { UserAvatar } from "@/components/user-avatar";
@@ -264,7 +265,10 @@ export function PostDetail({ id }: { id: string }) {
       ) : error ? (
         <ErrorState error={error} retry={() => mutate()} />
       ) : data ? (
-        <PostCard post={data.data} detail />
+        <>
+          <PostCard post={data.data} detail />
+          <Comments post={data.data} />
+        </>
       ) : null}
     </>
   );

@@ -39,6 +39,17 @@ export const postSchema = z
     published: z.boolean(),
   })
   .strict();
+const commentText = z
+  .string()
+  .trim()
+  .min(1, "Write something before sending.")
+  .max(1000, "Keep your comment to 1,000 characters or fewer.");
+export const commentEditSchema = z.object({ content: commentText }).strict();
+// client_id is chosen once per comment and resent on retry, so a retry can't post twice.
+export const commentSchema = commentEditSchema
+  .extend({ client_id: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) })
+  .strict();
+export const commentsOpenSchema = z.object({ open: z.boolean() }).strict();
 
 export function safeReturnPath(value: string | null | undefined) {
   return value &&

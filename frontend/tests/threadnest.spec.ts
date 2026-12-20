@@ -356,7 +356,7 @@ test("likes show at once, survive navigation and roll back on failure", async ({
   await expect(button).toHaveAttribute("aria-pressed", "true");
 
   // Unliking on the post page also updates the cached Home feed.
-  await card.getByRole("link", { name: title }).click();
+  await card.getByRole("link", { name: title, exact: true }).click();
   await expect(page).toHaveURL(origin + "/post/" + id);
   await expect(count).toHaveText("1 like");
   // Wait for the unlike to be saved, so Home's refetch after goBack() can't race it.
@@ -424,6 +424,124 @@ test("likes show at once, survive navigation and roll back on failure", async ({
   expect(anonymous.status()).toBe(401);
   await guest.close();
   await authorContext.close();
+});
+
+test("comments: add once despite a retry, edit, close, reopen and page", async ({
+  page,
+  browser,
+}) => {
+  const ownerContext = await browser.newContext({ baseURL: origin });
+  const ownerPage = await ownerContext.newPage();
+  await register(ownerPage, credentials("host"));
+  const title = `Talk to me ${Date.now().toString(36)}`;
+  const created = await ownerPage.request.post("/api/posts", {
+    headers: { Origin: origin },
+    data: { title, content: "Comments welcome.", published: true },
+  });
+  const id = (await created.json()).data.id;
+  const commentsPath = `/api/posts/${id}/comments`;
+
+  await register(page, credentials("talker"));
+  const card = page.locator("article.post-card", { hasText: title });
+  await card.getByRole("link", { name: `0 comments on ${title}` }).click();
+  await expect(page).toHaveURL(`${origin}/post/${id}#comments`);
+  await expect(page.getByText("No comments yet.")).toBeVisible();
+
+  // The first send is saved but its answer is lost; resending must not post twice.
+  await page.route(
+    (url) => url.pathname === commentsPath,
+    async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  const box = page.getByLabel("Add a comment");
+  await box.fill("First thought");
+  const send = page.getByRole("button", { name: "Comment", exact: true });
+  await send.click();
+  await expect(page.getByText("You appear to be offline.")).toBeVisible();
+  await send.click();
+  const comments = page.locator("li.comment");
+  await expect(comments).toHaveCount(1);
+  await expect(box).toHaveValue("");
+  await expect(page.locator(".comment-total")).toHaveText("1");
+
+  // Edit, and the post's owner can't change someone else's comment.
+  const mine = comments.first();
+  await mine.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByLabel("Edit your comment").fill("First thought, edited");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(mine.locator(".comment-content")).toHaveText(
+    "First thought, edited",
+  );
+  await expect(mine.getByText("edited", { exact: true })).toBeVisible();
+  const commentId = (await (await page.request.get(commentsPath)).json())
+    .items[0].id;
+  const hijack = await ownerPage.request.put(`${commentsPath}/${commentId}`, {
+    headers: { Origin: origin },
+    data: { content: "Not yours" },
+  });
+  expect(hijack.status()).toBe(403);
+
+  // The owner closes comments: still readable and removable, but no new ones.
+  await ownerPage.goto(`/post/${id}`);
+  await ownerPage.getByRole("button", { name: `Options for ${title}` }).click();
+  await ownerPage.getByRole("menuitem", { name: "Close comments" }).click();
+  await expect(ownerPage.getByText("Comments are closed.")).toBeVisible();
+  await expect(
+    ownerPage.locator("li.comment").getByRole("button", { name: "Edit" }),
+  ).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText("Comments are closed.")).toBeVisible();
+  await expect(box).toHaveCount(0);
+  await expect(mine.getByRole("button", { name: "Edit" })).toHaveCount(0);
+  const closed = await page.request.post(commentsPath, {
+    headers: { Origin: origin },
+    data: { content: "Too late", client_id: "closed-0001" },
+  });
+  expect(closed.status()).toBe(409);
+  expect((await closed.json()).message).toBe(
+    "Comments are closed on this post.",
+  );
+  await mine.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "Delete comment" }).click();
+  await expect(comments).toHaveCount(0);
+  await expect(page.locator(".comment-total")).toHaveText("0");
+
+  // Reopened, a long thread loads 20 at a time, oldest first.
+  await ownerPage.getByRole("button", { name: `Options for ${title}` }).click();
+  await ownerPage.getByRole("menuitem", { name: "Reopen comments" }).click();
+  await expect(ownerPage.getByLabel("Add a comment")).toBeVisible();
+  for (let index = 1; index <= 21; index++) {
+    const response = await page.request.post(commentsPath, {
+      headers: { Origin: origin },
+      data: { content: `Reply ${index}`, client_id: `page-${index}-${id}` },
+    });
+    expect(response.status()).toBe(201);
+  }
+  await page.reload();
+  await expect(comments).toHaveCount(20);
+  await expect(comments.first()).toContainText("Reply 1");
+  await page.getByRole("button", { name: "Load more comments" }).click();
+  await expect(comments).toHaveCount(21);
+  await expect(comments.last()).toContainText("Reply 21");
+  await page.goto("/");
+  await expect(
+    card.getByRole("link", { name: `21 comments on ${title}` }),
+  ).toBeVisible();
+
+  // Guests and cross-site requests are refused.
+  const guest = await browser.newContext({ baseURL: origin });
+  expect((await guest.request.get(commentsPath)).status()).toBe(401);
+  await guest.close();
+  const forged = await page.request.post(commentsPath, {
+    headers: { Origin: "https://evil.example" },
+    data: { content: "Forged", client_id: "forged-0001" },
+  });
+  expect(forged.status()).toBe(403);
+  await ownerContext.close();
 });
 
 test("browser and API agree on emoji limits, and rejected edits keep the original", async ({

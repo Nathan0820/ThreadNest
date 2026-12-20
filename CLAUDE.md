@@ -16,8 +16,7 @@ A members-only short-post social app (like Threads). It has two deployables:
   fixed set of operations to FastAPI.
 
 The app has no microservices, queues or Redis. Following and search are not
-built yet; likes are, and comments have an API but no UI yet (see
-`docs/product/sprints.md`). Post lists are paged
+built yet; likes and comments are (see `docs/product/sprints.md`). Post lists are paged
 with a cursor (`backend/docs/feed-pagination.md`).
 
 ## Commands
