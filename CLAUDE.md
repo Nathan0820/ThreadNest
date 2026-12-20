@@ -15,8 +15,9 @@ A members-only short-post social app (like Threads). It has two deployables:
   gateway** under `src/app/api/**` that holds the browser session and forwards a
   fixed set of operations to FastAPI.
 
-The app has no microservices, queues or Redis. Replies, following and search
-are not built yet; likes are (see `docs/product/sprints.md`). Post lists are paged
+The app has no microservices, queues or Redis. Following and search are not
+built yet; likes are, and comments have an API but no UI yet (see
+`docs/product/sprints.md`). Post lists are paged
 with a cursor (`backend/docs/feed-pagination.md`).
 
 ## Commands
@@ -45,7 +46,7 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
 ## Backend architecture (`backend/app`)
 
 - `main.py` builds the app and includes the routers `health`, `users`, `pictures`,
-  `auth` and `posts`. At startup it calls `get_jwt_secret()`, so the API **refuses to
+  `auth`, `posts` and `comments`. At startup it calls `get_jwt_secret()`, so the API **refuses to
   start without `JWT_SECRET_KEY` of at least 32 bytes**. For `/users`, `/login` and
   `/users/me/delete`, a custom 422 handler removes the echoed input so passwords
   never appear in error bodies. Add any new credential-bearing route to that set.
@@ -60,13 +61,17 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
 - `dependencies.py`: `get_current_user` and `get_optional_user`. If an
   `Authorization` header is present but invalid, the request gets a 401; the
   dependency never falls back to anonymous.
-- `models.py` has three tables. `User` stores the username, email, Argon2 hash,
+- `models.py` has four tables. `User` stores the username, email, Argon2 hash,
   optional `picture_id` and a deferred `picture` blob. `Post` stores the title,
   content, `published` flag and a nullable `author_id` FK with `ON DELETE RESTRICT`.
   Legacy posts may have no author, and nobody can edit those. `Like` has a
   composite (`user_id`, `post_id`) key and cascades when either side is deleted.
-  Post responses carry `like_count` and `liked_by_me` from one grouped query
-  per response (`with_likes()`); likes use `INSERT … ON CONFLICT DO NOTHING`.
+  `Comment` is one level deep, cascades the same way and is unique per
+  (`author_id`, `client_id`), so a retried submission creates one comment.
+  `Post.comments_open` lets the author close comments. Post responses carry
+  `like_count`, `liked_by_me` and `comment_count` from one grouped query each
+  per response (`with_counts()`); likes and comments are written with
+  `insert_once()` (`INSERT … ON CONFLICT DO NOTHING`).
 - Visibility rules (`routers/posts.py`):
   - **Every post read needs authentication.**
   - A draft (`published=false`) is visible only to its author. Everyone else gets
@@ -86,7 +91,7 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
 ### Migrations
 
 - Alembic revisions live in `backend/migrations/versions/` and are named
-  `NNNN_description.py` with `revision = "NNNN"`. The newest is `0004`.
+  `NNNN_description.py` with `revision = "NNNN"`. The newest is `0005`.
 - **Every model change needs a new migration** with a working `downgrade()`.
   `test_migrations.py` checks that a fresh schema matches the models, and CI runs
   a schema-drift check against Postgres.
