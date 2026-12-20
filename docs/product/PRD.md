@@ -27,7 +27,7 @@ Signed-out visitors get a product tour and a local writing preview. All post API
 
 ## Requirements and acceptance criteria
 
-The **social milestone** covers P1–P4 and P8–P10 with test accounts. The **pilot** also needs P5–P7. Proposed limits can change after the first usability test.
+The **social milestone** covers P1–P4 and P8–P10 with test accounts. The **pilot** also needs P5–P7 and P11–P12. Proposed limits can change after the first usability test.
 
 | ID | User need | Acceptance criteria |
 | --- | --- | --- |
@@ -36,11 +36,13 @@ The **social milestone** covers P1–P4 and P8–P10 with test accounts. The **p
 | P3 | Comment on a post | Signed-in members can add a plain-text comment of 1–1,000 characters after trimming to a published post. Guests must sign in before reading posts or comments. Show the total on the post and comments oldest first in pages of 20. Duplicate submissions from a retry create one comment. |
 | P4 | Control my comments | Only the comment author can edit or delete their comment. A post owner can close or reopen comments. Closing leaves existing comments readable and lets their authors remove them. |
 | P5 | See who interacted with me | Private Activity shows new followers and other people’s likes and comments on my posts. Open the actor’s profile or relevant post. Exclude self-interactions, undone actions and unavailable targets. Reopening an item does not increase the unread count. |
-| P6 | Get help and handle unwanted behavior | Members can report a published post or comment and mute an author. A designated operator can review and hide reported content. Ordinary users cannot access reports. Repeated login and write attempts have tested limits and a clear retry path. |
+| P6 | Stay safe from abuse | Repeated login and write attempts have tested limits and a clear retry path. A designated operator can hide and un-hide any post with a reason, and every decision is recorded; ordinary members cannot. (Reports and mute were dropped on 20 December 2026 to keep the project focused.) |
 | P7 | Keep control of my account | Members can recover access through a verified email address, sign out and delete their account. Recovery links expire after one use or 30 minutes. Recovery invalidates old sessions. Deletion requires the current password and removes the member’s authored content. |
 | P8 | Like a post | Signed-in members can like or unlike a published post from a feed or post detail. Show a members-only total and an accessible pressed state for the viewer. One like per member and post. Repeated requests cannot inflate counts. Undo a failed UI change and offer retry. |
 | P9 | Follow people | Tap an author’s username to open a member profile with username, published posts and follower and following counts. Signed-in members can browse both lists in pages of 20, follow or unfollow instantly and never follow themselves. One direction does not imply the reverse. No email or drafts appear. |
 | P10 | Catch up with people I follow | Signed-in readers can switch between the members-only Home feed and Following. Following shows only published posts from followed accounts, newest first, using P1 pagination. Unfollowing removes that author’s posts from Following without affecting Home. An empty feed links to Home to find authors. |
+| P11 | Choose who sees my posts | A member can make their account private. Only approved followers then see their published posts, likes and comments on them, and their profile’s post list; others see the profile’s name and counts only. Following a private account sends a request that shows in the owner’s Activity. Public and private accounts are both members-only. |
+| P12 | Share photos and short videos | Members can attach photos and short MP4 videos (about 60 seconds, 50 MB) to a post. Files are checked, photos are re-encoded without metadata, and media is served only to members who may read the post. Deleting or unpublishing the post removes or hides its media. |
 
 ### Decisions that affect more than one feature
 
