@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 
 from .database import Base
-from sqlalchemy import CheckConstraint, LargeBinary, TIMESTAMP, Column, Index, Integer, String, Boolean, ForeignKey, UniqueConstraint, func, true
+from sqlalchemy import BigInteger, CheckConstraint, LargeBinary, TIMESTAMP, Column, Index, Integer, String, Boolean, ForeignKey, UniqueConstraint, func, true
 from sqlalchemy.orm import deferred, relationship
 
 
@@ -163,3 +163,14 @@ class Activity(Base):
     actor = relationship("User", foreign_keys=[actor_id])
     post = relationship("Post")
     comment = relationship("Comment")
+
+
+class RateLimit(Base):
+    """One fixed-window counter per key, such as "login:email:maya@example.com"."""
+
+    __tablename__ = "rate_limits"
+
+    key = Column(String(400), primary_key=True)
+    hits = Column(Integer, nullable=False)
+    # Unix seconds; BigInteger so the column outlives 2038.
+    expires_at = Column(BigInteger, nullable=False)

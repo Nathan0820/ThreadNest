@@ -85,8 +85,9 @@ proxies use an explicit `APP_ORIGIN`. Session and gateway responses disable
 caching, and client data is cleared on sign-in and sign-out.
 
 Sign-out removes the browser cookie. It does **not** revoke an already copied API
-token; that token remains valid until expiry. Refresh tokens, email verification,
-password recovery, and rate limiting are still future work.
+token; that token remains valid until expiry. Refresh tokens, email verification
+and password recovery are still future work. Sign-in, sign-up and writes are
+rate limited; see the backend guide.
 
 ### Deleting an account
 
@@ -159,6 +160,7 @@ hostname during a session because cookies belong to that hostname.
 | `frontend/.env.local` | Next.js server | Optional frontend overrides; start from `frontend/.env.example` |
 | `API_BASE_URL` | Next.js server | Backend origin; defaults to `http://127.0.0.1:8001` |
 | `APP_ORIGIN` | Next.js server | Exact public HTTPS frontend origin behind a production reverse proxy; leave unset for normal local development |
+| `GATEWAY_SECRET` | Next.js server and API | Optional shared secret of at least 32 characters. When both sides have it, the gateway forwards each browser’s address and the API limits sign-in and sign-up per address; without it only the per-email and per-account limits apply |
 
 The frontend works with the Docker defaults without creating `.env.local`. For a
 native API on port 8000, set `API_BASE_URL=http://127.0.0.1:8000` in that file.

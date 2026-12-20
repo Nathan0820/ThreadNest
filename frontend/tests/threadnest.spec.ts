@@ -1787,3 +1787,24 @@ test("Activity unread badge survives reloads, stays private and clears with Mark
     await maya.close();
   }
 });
+
+test("repeated failed sign-ins are paused with a retry time", async ({
+  page,
+}) => {
+  const user = credentials("limited");
+  await page.goto("/login");
+  await page.getByLabel("Email", { exact: true }).fill(user.email);
+  await page.getByLabel("Password", { exact: true }).fill("wrong-password");
+  const signIn = page.getByRole("button", { name: "Sign in", exact: true });
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const response = page.waitForResponse("**/api/auth/login");
+    await signIn.click();
+    expect((await response).status()).toBe(401);
+  }
+  const response = page.waitForResponse("**/api/auth/login");
+  await signIn.click();
+  expect((await response).status()).toBe(429);
+  await expect(
+    page.getByRole("alert").filter({ hasText: "try again in 15 minutes" }),
+  ).toBeVisible();
+});

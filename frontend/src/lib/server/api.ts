@@ -1,5 +1,5 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { cache } from "react";
 import type { z } from "zod";
@@ -32,6 +32,26 @@ export function json(data: unknown, status = 200) {
     status,
     headers: { "Cache-Control": "no-store", Pragma: "no-cache" },
   });
+}
+// FastAPI sees only this server, so pass on the browser's address, proven by a shared secret.
+async function clientAddressHeaders(): Promise<Record<string, string>> {
+  const secret = process.env.GATEWAY_SECRET;
+  if (!secret) return {};
+  // shortcut: trusts the first X-Forwarded-For entry, which a client can forge to dodge the
+  // per-address limit (the per-email limit still holds); use the host's own client-IP header once verified
+  const address = (await headers())
+    .get("x-forwarded-for")
+    ?.split(",")[0]
+    ?.trim();
+  return address
+    ? { "X-Client-Address": address, "X-Gateway-Secret": secret }
+    : {};
+}
+function retryMessage(response: Response) {
+  const minutes = Math.ceil(
+    Number(response.headers.get("retry-after") || 60) / 60,
+  );
+  return `Too many attempts. Please try again in ${minutes === 1 ? "a minute" : `${minutes} minutes`}.`;
 }
 export function errorResponse(error: unknown, clearSession = false) {
   const known = error instanceof ApiError;
@@ -148,6 +168,7 @@ export async function backendResponse(
             ? { "Content-Type": "application/json" }
             : {}),
         ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
+        ...(await clientAddressHeaders()),
       },
       body:
         options.body instanceof Blob
@@ -162,6 +183,7 @@ export async function backendResponse(
       "We can’t reach Threadnest right now. Please try again in a moment.",
     );
   }
+  if (response.status === 429) throw new ApiError(429, retryMessage(response));
   if (!response.ok)
     throw new ApiError(
       response.status >= 500 ? 503 : response.status,

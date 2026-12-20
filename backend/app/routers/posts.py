@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, selectinload
 from .. import models, schemas
 from ..database import get_db
 from ..dependencies import get_current_user
+from ..rate_limits import limit_writes
 
 
 router = APIRouter(prefix="/posts", tags=["Posts"])
@@ -207,7 +208,7 @@ def latest_post(
 def create_post(
     post: schemas.PostCreate,
     db: Session = Depends(get_db),
-    user=Depends(get_current_user),
+    user=Depends(limit_writes),
 ):
     new_post = models.Post(**post.model_dump(), author_id=user.id)
     db.add(new_post)
@@ -230,7 +231,7 @@ def update_post(
     post: schemas.PostCreate,
     post_id: int = Path(ge=1, le=2147483647),
     db: Session = Depends(get_db),
-    user=Depends(get_current_user),
+    user=Depends(limit_writes),
 ):
     existing = visible_post(post_id, db, user, lock=True)
     require_author(existing, user)
@@ -245,7 +246,7 @@ def update_post(
 def delete_post(
     post_id: int = Path(ge=1, le=2147483647),
     db: Session = Depends(get_db),
-    user=Depends(get_current_user),
+    user=Depends(limit_writes),
 ):
     post = visible_post(post_id, db, user, lock=True)
     require_author(post, user)
@@ -258,7 +259,7 @@ def delete_post(
 def like_post(
     post_id: int = Path(ge=1, le=2147483647),
     db: Session = Depends(get_db),
-    user=Depends(get_current_user),
+    user=Depends(limit_writes),
 ):
     post = visible_post(post_id, db, user)
     try:
@@ -275,7 +276,7 @@ def like_post(
 def unlike_post(
     post_id: int = Path(ge=1, le=2147483647),
     db: Session = Depends(get_db),
-    user=Depends(get_current_user),
+    user=Depends(limit_writes),
 ):
     post = visible_post(post_id, db, user)
     remove_like(db, user.id, post.id)
