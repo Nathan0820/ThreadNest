@@ -325,6 +325,30 @@ again. The filter runs before the page limit, so pages stay full. A page costs
 two queries whatever its size: the entries with their actor, post and comment
 joined in, and one for Follow back.
 
+### Operators
+
+An operator can hide and un-hide any published post with
+`PUT /posts/{id}/hidden` and a body of `{"hidden": true|false, "reason": "..."}`
+(reason 1–500 characters). Members get `403`. A hidden post is treated like a
+draft for everyone except its author, who sees it flagged with `"hidden": true`,
+and operators, who can still open it to review it. It drops out of feeds,
+profiles, post counts, comments and Activity, and returns when un-hidden;
+republishing doesn't undo a hide. Each change writes one `moderation_actions`
+row (operator, post, action, reason, time) in the same transaction; repeating
+the current state writes nothing. Audit rows survive deletion of the post or
+the operator (their IDs become null). Migration `0009` adds the table,
+`posts.hidden_at` and `users.is_operator`.
+
+The flag can only be set from the command line, never through the API:
+
+```sh
+cd backend
+venv/bin/python -m scripts.set_operator omar            # grant
+venv/bin/python -m scripts.set_operator omar --revoke   # revoke
+```
+
+`GET /users/me` returns `is_operator`.
+
 ### Account deletion
 
 Send an authenticated `POST /users/me/delete` with the current username and

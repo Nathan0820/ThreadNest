@@ -31,6 +31,14 @@ class PostResponse(PostBase):
     liked_by_me: bool = False
     comment_count: int = 0
     comments_open: bool = True
+    hidden: bool = False
+
+
+class HiddenSetting(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    hidden: bool
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
 
 class PostEnvelope(BaseModel):
@@ -122,6 +130,7 @@ class UserResponse(BaseModel):
     picture_id: str | None = None
     email: EmailStr
     created_at: datetime
+    is_operator: bool = False
 
 
 class ProfileResponse(BaseModel):

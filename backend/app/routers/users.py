@@ -62,7 +62,7 @@ def member(username: str, db: Session) -> models.User:
 
 
 def published_by(db: Session, user: models.User):
-    return db.query(models.Post).filter(models.Post.author_id == user.id, models.Post.published.is_(True))
+    return db.query(models.Post).filter(models.Post.author_id == user.id, models.Post.listed)
 
 
 def profile(db: Session, user: models.User, viewer: models.User) -> dict:

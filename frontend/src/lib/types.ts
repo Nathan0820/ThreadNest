@@ -4,6 +4,7 @@ export type User = {
   picture_id?: string | null;
   email: string;
   created_at: string;
+  is_operator?: boolean;
 };
 export type Post = {
   id: number;
@@ -18,6 +19,7 @@ export type Post = {
   liked_by_me: boolean;
   comment_count: number;
   comments_open: boolean;
+  hidden?: boolean;
 };
 export type Comment = {
   id: number;
