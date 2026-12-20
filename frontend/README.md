@@ -38,8 +38,16 @@ variables. `API_BASE_URL` is server-only; never put secrets in `NEXT_PUBLIC_*`.
 - Browse your published posts and private drafts.
 - View your account details and post counts.
 - Retry failed requests and confirm deletion or discarding unsaved text.
+- Unsent text in the New post composer is kept in this browser's localStorage
+  (per account). Posting, saving a draft, discarding, signing out or deleting
+  the account clears it. If a session simply expires, the text stays so that
+  account can finish it after signing back in. Press `n` anywhere outside a text field to start a new post.
+- Home checks for newer posts every minute and offers a "new posts" button
+  instead of reordering the list while you read. Posts longer than six lines
+  fold, with "Read more" opening the full post.
+- "Move to drafts" can be undone from its confirmation message.
 
-Likes, replies, following, profile editing, and pagination are future work.
+Members can like posts and comment on them. Following and profile editing are future work.
 
 ## API and sessions
 
@@ -60,11 +68,36 @@ password before deleting all owned posts, drafts and the account. The gateway
 checks the request origin and clears the session on successful deletion.
 
 The Home, Your posts and Drafts views read pages of 20 through
-`/api/posts?paged=true` and `/api/posts/mine?published=true|false&paged=true`,
-with Load more, retry and an end-of-list line. The Account page reads its totals
-from a one-post page. `src/lib/feeds.ts` refreshes every loaded page after an
+`/api/posts` and `/api/posts/mine?published=true|false`,
+with Load more, retry and an end-of-list line. The navigation and Account page share totals
+from the request for up to two recent drafts. `src/lib/feeds.ts` refreshes every loaded page after an
 edit, publication or deletion, and clears all cached posts on sign-in and
-sign-out. The views also use the `author_username` fields from FastAPI. Pushes to `sprint/2` release the backend
+sign-out. The views also use the `author_username` fields from FastAPI.
+
+Published posts show a like button and count in every feed and on the post
+page. A click updates the cached feeds and post at once through
+`updateCachedPost`, then calls `PUT` or `DELETE /api/posts/{id}/like`.
+The server returns the confirmed count. On failure the card restores the previous
+count and pressed state and offers **Retry like** or **Retry unlike**. Drafts show no like button.
+
+Cards also show a comment count that links to the post's comments. The post
+page lists comments oldest first, 20 at a time, with a box for a new one
+(1–1,000 characters). The browser picks a `client_id` for each new comment and
+keeps it until the comment is saved, so resending after a lost answer can't
+post twice. Members edit and delete their own comments. The post's owner closes
+or reopens comments from the post menu; closed comments stay readable and
+their authors can still delete them. Gateway routes:
+`/api/posts/[id]/comments`, `/api/posts/[id]/comments/[commentId]` and
+`/api/posts/[id]/comments-open`; a 409 from them means comments are closed.
+
+The account page links to `/history`, a private list of the member's own likes
+and comments with Unlike and Delete. Posts hidden from them show as “A post
+that’s no longer available”. Choosing **Only you** while editing a published post warns the owner before saving.
+Moving a post to drafts hides its likes and comments. Republishing restores only those that remain. Gateway routes:
+`/api/account/history/[kind]` and `/api/account/history/[kind]/[id]`, where
+`kind` is `likes` or `comments`.
+
+Pushes to `sprint/3` release the backend
 before the Amplify preview in Tokyo. See the
 [hosting and deployment guide](../infra/aws/frontend-deployment.md).
 

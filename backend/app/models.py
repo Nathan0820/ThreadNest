@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 
 from .database import Base
-from sqlalchemy import LargeBinary, TIMESTAMP, Column, Integer, String, Boolean, ForeignKey, func
+from sqlalchemy import LargeBinary, TIMESTAMP, Column, Index, Integer, String, Boolean, ForeignKey, UniqueConstraint, func, true
 from sqlalchemy.orm import deferred, relationship
 
 
@@ -22,6 +22,7 @@ class Post(Base):
     title = Column(String, nullable=False)
     content = Column(String, nullable=False)
     published = Column(Boolean, server_default="TRUE", nullable=False)
+    comments_open = Column(Boolean, server_default=true(), nullable=False)
     # The app sets microseconds itself: SQLite's now() drops them, which breaks feed cursors.
     created_at = Column(
         TIMESTAMP(timezone=True), nullable=False, server_default=func.now(),
@@ -42,3 +43,58 @@ class User(Base):
     created_at = Column(
         TIMESTAMP(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class Like(Base):
+    """One member's like of one post. The composite key allows at most one."""
+
+    __tablename__ = "likes"
+
+    user_id = Column(
+        Integer, ForeignKey("users.id", name="fk_likes_user_id_users", ondelete="CASCADE"), primary_key=True
+    )
+    # Counts group by post, so post_id needs its own index (the key leads with user_id).
+    post_id = Column(
+        Integer, ForeignKey("posts.id", name="fk_likes_post_id_posts", ondelete="CASCADE"),
+        primary_key=True, index=True,
+    )
+    created_at = Column(
+        TIMESTAMP(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class Comment(Base):
+    """One level of plain-text comments on a post, oldest first."""
+
+    __tablename__ = "comments"
+    __table_args__ = (
+        # A retried submission carries the same client_id, so it can only create one comment.
+        UniqueConstraint("author_id", "client_id", name="uq_comments_author_id_client_id"),
+        Index("ix_comments_post_id_created_at_id", "post_id", "created_at", "id"),
+    )
+
+    id = Column(Integer, primary_key=True, nullable=False)
+    post_id = Column(
+        Integer, ForeignKey("posts.id", name="fk_comments_post_id_posts", ondelete="CASCADE"), nullable=False
+    )
+    author_id = Column(
+        Integer, ForeignKey("users.id", name="fk_comments_author_id_users", ondelete="CASCADE"), nullable=False
+    )
+    author = relationship("User")
+
+    @property
+    def author_username(self):
+        return self.author.username
+
+    @property
+    def author_picture_id(self):
+        return self.author.picture_id
+
+    content = Column(String, nullable=False)
+    client_id = Column(String(64), nullable=False)
+    # Set by the app, with microseconds, for the same cursor reason as posts.
+    created_at = Column(
+        TIMESTAMP(timezone=True), nullable=False, server_default=func.now(),
+        default=lambda: datetime.now(timezone.utc),
+    )
+    updated_at = Column(TIMESTAMP(timezone=True), nullable=True)

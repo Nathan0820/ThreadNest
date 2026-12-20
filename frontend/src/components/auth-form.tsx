@@ -5,8 +5,8 @@ import { useSWRConfig } from "swr";
 import { clearCache } from "@/lib/feeds";
 import { useState } from "react";
 import { ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
-import { NestMark } from "@/components/brand";
-import { Landscape } from "@/components/landscape";
+import { Brand } from "@/components/brand";
+
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -69,14 +69,14 @@ export function AuthForm({
   return (
     <section className="auth-content">
       <Link href="/" className="auth-mark" aria-label="Threadnest home">
-        <NestMark />
+        <Brand />
       </Link>
       <div className="auth-heading">
-        <h1>{registering ? "Find your people." : "A familiar place."}</h1>
+        <h1>{registering ? "Find your people." : "Welcome back."}</h1>
         <p>
           {registering
             ? "A small thought. A fresh perspective. A place for you."
-            : "Sign in and pick up the conversation."}
+            : "Sign in to see what members are sharing."}
         </p>
       </div>
       {(expired || registered) && (
@@ -155,7 +155,7 @@ export function AuthForm({
         </Button>
       </form>
       <p className="auth-switch">
-        {registering ? "Already part of the conversation?" : "New around here?"}{" "}
+        {registering ? "Already part of the conversation?" : "New here?"}{" "}
         <Link
           href={
             (registering ? "/login" : "/register") +
@@ -165,36 +165,6 @@ export function AuthForm({
           {registering ? "Sign in" : "Create an account"}
         </Link>
       </p>
-      <div className="auth-divider">
-        <span />
-        or take a look around
-        <span />
-      </div>
-      <Button asChild variant="ghost" className="auth-browse">
-        <Link href="/">
-          Discover Threadnest
-          <ArrowUpRightIcon />
-        </Link>
-      </Button>
-      <p className="auth-footnote">A little more human. A little more you.</p>
-      <div className="auth-vista" aria-hidden="true">
-        <Landscape />
-      </div>
     </section>
-  );
-}
-function ArrowUpRightIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-    >
-      <path d="M7 17 17 7M7 7h10v10" />
-    </svg>
   );
 }

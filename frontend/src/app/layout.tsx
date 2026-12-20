@@ -26,7 +26,9 @@ export default async function RootLayout({
           enableSystem
           disableTransitionOnChange
         >
-          <AppShell session={session}>{children}</AppShell>
+          <AppShell session={session} promptDay={new Date().getUTCDate()}>
+            {children}
+          </AppShell>
           <Toaster position="bottom-right" closeButton />
         </ThemeProvider>
       </body>

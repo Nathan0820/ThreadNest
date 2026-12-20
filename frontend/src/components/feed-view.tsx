@@ -1,22 +1,25 @@
 "use client";
+import { apiDate } from "@/lib/api-date";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import useSWR from "swr";
 import useSWRInfinite from "swr/infinite";
 import {
-  ArrowDown,
+  LockKeyhole,
   ArrowLeft,
+  ArrowUp,
   ArrowRight,
   CircleAlert,
   FilePenLine,
-  Globe2,
+  UsersRound,
   Loader2,
   RefreshCw,
   Shuffle,
   SquarePen,
 } from "lucide-react";
 import { useApp } from "@/components/app-shell";
+import { Comments } from "@/components/comments";
 import { PostCard } from "@/components/post-card";
 import { prompts } from "@/components/landing";
 import { UserAvatar } from "@/components/user-avatar";
@@ -27,20 +30,48 @@ import { feedKey } from "@/lib/feeds";
 import type { FeedScope, Post, PostPage } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-export function FeedSkeleton({ count = 3 }: { count?: number }) {
+// Varied line lengths so a loading feed reads like posts, not a grid of blocks.
+const skeletonShapes = [
+  { title: "58%", lines: ["100%", "72%"] },
+  { title: "44%", lines: ["94%", "100%", "38%"] },
+  { title: "66%", lines: ["81%"] },
+];
+export function FeedSkeleton({
+  count = 3,
+  detail = false,
+}: {
+  count?: number;
+  detail?: boolean;
+}) {
   return (
     <div role="status" aria-label="Loading posts">
-      {Array.from({ length: count }, (_, key) => (
-        <div className="post-card skeleton-post" key={key}>
-          <Skeleton className="size-10 rounded-full" />
-          <div className="flex-1 space-y-3">
-            <Skeleton className="h-3 w-32" />
-            <Skeleton className="h-4 w-3/4" />
-            <Skeleton className="h-3 w-full" />
-            <Skeleton className="h-3 w-4/5" />
+      {Array.from({ length: count }, (_, key) => {
+        const shape = skeletonShapes[key % skeletonShapes.length];
+        const lines = detail ? ["100%", "96%", "100%", "64%"] : shape.lines;
+        return (
+          <div className="post-card skeleton-post" key={key} aria-hidden="true">
+            <Skeleton className="size-10 shrink-0 rounded-full" />
+            <div className="post-main">
+              <div className="post-byline">
+                <Skeleton className="h-3 w-24" />
+                <Skeleton className="h-2.5 w-10" />
+              </div>
+              <div className="skeleton-title">
+                <Skeleton style={{ width: shape.title }} />
+              </div>
+              {lines.map((width, line) => (
+                <div className="skeleton-line" key={line}>
+                  <Skeleton style={{ width }} />
+                </div>
+              ))}
+              <div className="post-actions">
+                <Skeleton className="h-2.5 w-16" />
+                <Skeleton className="h-2.5 w-20" />
+              </div>
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -52,16 +83,31 @@ export function ErrorState({
   retry: () => void;
 }) {
   const expired = error instanceof ClientError && error.status === 401;
+  // A 404 won't change on retry, so offer a way out instead.
+  const missing = error instanceof ClientError && error.status === 404;
   return (
     <div className="empty-state error-state" role="alert">
       <span className="empty-icon">
         <CircleAlert size={24} />
       </span>
-      <h2>{expired ? "Let’s get you signed in." : "A little interruption."}</h2>
+      <h2>
+        {expired
+          ? "Let’s get you signed in."
+          : missing
+            ? "Nothing to read here."
+            : "A little interruption."}
+      </h2>
       <p>{errorMessage(error)}</p>
       {expired ? (
         <Button asChild>
           <Link href="/login">Sign in again</Link>
+        </Button>
+      ) : missing ? (
+        <Button asChild variant="outline">
+          <Link href="/">
+            <ArrowLeft size={15} />
+            Back to Home
+          </Link>
         </Button>
       ) : (
         <Button variant="outline" onClick={retry}>
@@ -75,37 +121,69 @@ export function ErrorState({
 const copy = {
   home: {
     title: "Home",
-    description: "A fresh thought starts here.",
+    description: "Newest first. Only signed-in members can read this feed.",
     empty: "A quiet start.",
     hint: "Be the first to put a thought out into the world.",
     action: "Write the first post",
   },
   mine: {
     title: "Your posts",
-    description: "A little collection of your thoughts.",
+    description: "Everything you’ve written, shared or private.",
     empty: "Your story starts here.",
     hint: "The posts you share will have a home right here.",
     action: "Write a post",
   },
   drafts: {
-    title: "Drafts",
-    description: "A little more time to find the words.",
+    title: "Your posts",
+    description: "Everything you’ve written, shared or private.",
     empty: "Room for a work in progress.",
     hint: "Save a thought as a draft. It stays private until you’re ready to share.",
     action: "Start a draft",
   },
 };
+function dayLabel(value: string, today: Date) {
+  const date = apiDate(value);
+  if (date.toDateString() === today.toDateString()) return "Today";
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return date.toLocaleDateString(undefined, {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
+}
 export function FeedView({ scope }: { scope: FeedScope }) {
-  const { user, compose, unavailable } = useApp();
+  const { user, compose, unavailable, writing } = useApp();
   const info = copy[scope];
   const router = useRouter();
   const { data, error, isLoading, isValidating, mutate, size, setSize } =
     useSWRInfinite<PostPage>(
       user ? feedKey[scope] : () => null,
       clientRequest,
-      { shouldRetryOnError: false },
+      // Home doesn't reshuffle under a reader; the "new posts" check below asks first.
+      { shouldRetryOnError: false, revalidateOnFocus: scope !== "home" },
     );
   const posts = data?.flatMap((page) => page.items) ?? [];
+  const today = new Date();
+  const days = posts.map((post) => dayLabel(post.created_at, today));
+  const { data: latest } = useSWR<PostPage>(
+    user && scope === "home" && data ? "/api/posts?limit=20" : null,
+    clientRequest,
+    { refreshInterval: 60_000, shouldRetryOnError: false },
+  );
+  const seen = new Set(posts.map((post) => post.id));
+  const fresh =
+    latest && posts.length
+      ? latest.items.filter(
+          (post) =>
+            !seen.has(post.id) && post.created_at >= posts[0].created_at,
+        ).length
+      : 0;
+  function showFresh() {
+    mutate();
+    window.scrollTo({ top: 0 });
+  }
   const hasMore = !!data?.at(-1)?.next_cursor;
   const loadingMore = !!data && size > data.length && !error;
   const [prompt, setPrompt] = useState(0);
@@ -114,7 +192,10 @@ export function FeedView({ scope }: { scope: FeedScope }) {
       <header className="feed-header">
         <div>
           <h1>{info.title}</h1>
-          <p>{info.description}</p>
+          <p>
+            {scope === "home" && <UsersRound size={15} />}
+            {info.description}
+          </p>
         </div>
         <Button
           variant="ghost"
@@ -133,8 +214,14 @@ export function FeedView({ scope }: { scope: FeedScope }) {
               name={user?.username || "You"}
               pictureId={user?.picture_id}
             />
-            <button onClick={() => compose()} className="composer-prompt">
+            <button
+              onClick={() => compose(undefined, prompts[prompt])}
+              className="composer-prompt"
+            >
               <span key={prompt}>{prompts[prompt]}</span>
+              <small>
+                <LockKeyhole size={12} /> Private until you post
+              </small>
             </button>
             <button
               type="button"
@@ -145,33 +232,45 @@ export function FeedView({ scope }: { scope: FeedScope }) {
               <Shuffle size={15} />
             </button>
             <Button
-              variant="outline"
-              onClick={() => compose()}
+              onClick={() => compose(undefined, prompts[prompt])}
               className="composer-post-button"
             >
-              Post
+              Write
             </Button>
-          </div>
-          <div className="feed-divider">
-            <span>
-              <Globe2 size={13} />
-              From the community
-            </span>
-            <span>
-              Latest
-              <ArrowDown size={12} />
-            </span>
           </div>
         </>
       ) : (
-        <div className="personal-tabs">
-          <Link href="/mine" className={cn(scope === "mine" && "selected")}>
-            Published
-          </Link>
-          <Link href="/drafts" className={cn(scope === "drafts" && "selected")}>
-            Drafts<span className="private-note">Only you</span>
-          </Link>
-        </div>
+        <>
+          <div className="personal-tabs">
+            <Link
+              href="/mine"
+              aria-current={scope === "mine" ? "page" : undefined}
+              className={cn(scope === "mine" && "selected")}
+            >
+              <UsersRound size={15} /> Published {writing?.published_total}
+            </Link>
+            <Link
+              href="/drafts"
+              aria-current={scope === "drafts" ? "page" : undefined}
+              className={cn(scope === "drafts" && "selected")}
+            >
+              <LockKeyhole size={14} /> Drafts {writing?.draft_total}
+            </Link>
+          </div>
+          <p className="visibility">
+            {scope === "drafts" ? (
+              <>
+                <LockKeyhole size={14} />
+                Only you can see drafts, even with the link.
+              </>
+            ) : (
+              <>
+                <UsersRound size={14} />
+                Only signed-in members can read these posts.
+              </>
+            )}
+          </p>
+        </>
       )}
       {unavailable && !user ? (
         <ErrorState
@@ -188,9 +287,24 @@ export function FeedView({ scope }: { scope: FeedScope }) {
       ) : error && !data ? (
         <ErrorState error={error} retry={() => mutate()} />
       ) : posts.length ? (
-        <div aria-busy={isValidating}>
-          {posts.map((post) => (
-            <PostCard key={post.id} post={post} />
+        <div className="post-list" aria-busy={isValidating}>
+          <div className="fresh-posts" role="status">
+            {fresh > 0 && (
+              <Button size="sm" onClick={showFresh}>
+                <ArrowUp size={14} />
+                {fresh === 1
+                  ? "1 new post"
+                  : `${fresh}${latest?.next_cursor && fresh === latest.items.length ? "+" : ""} new posts`}
+              </Button>
+            )}
+          </div>
+          {posts.map((post, index) => (
+            <Fragment key={post.id}>
+              {scope === "home" && days[index] !== days[index - 1] && (
+                <h2 className="day">{days[index]}</h2>
+              )}
+              <PostCard post={post} />
+            </Fragment>
           ))}
           {error ? (
             <div className="feed-more" role="alert">
@@ -217,7 +331,9 @@ export function FeedView({ scope }: { scope: FeedScope }) {
           ) : (
             <div className="feed-end">
               <span />
-              You’re all caught up
+              {scope === "drafts"
+                ? "That’s every draft."
+                : "You’re all caught up"}
               <span />
             </div>
           )}
@@ -252,19 +368,47 @@ export function PostDetail({ id }: { id: string }) {
   return (
     <>
       <header className="detail-header">
-        <Button asChild variant="ghost" size="icon">
-          <Link href="/" aria-label="Back to home">
-            <ArrowLeft size={20} />
-          </Link>
-        </Button>
-        <h1>Post</h1>
+        <Link href="/">
+          <ArrowLeft size={17} /> Home
+        </Link>
       </header>
       {isLoading ? (
-        <FeedSkeleton count={1} />
+        <FeedSkeleton count={1} detail />
       ) : error ? (
         <ErrorState error={error} retry={() => mutate()} />
       ) : data ? (
-        <PostCard post={data.data} detail />
+        <>
+          <PostCard post={data.data} detail />
+          <aside className="post-info">
+            <section>
+              <h2>About this post</h2>
+              <p>Who can read it</p>
+              <strong>
+                {data.data.published ? (
+                  <>
+                    <UsersRound size={15} /> Signed-in members
+                  </>
+                ) : (
+                  <>
+                    <LockKeyhole size={15} /> Only you
+                  </>
+                )}
+              </strong>
+              <p>Who can change it</p>
+              <strong>
+                {user?.id === data.data.author_id
+                  ? "Only you"
+                  : "Only the author"}
+              </strong>
+              <p>
+                {data.data.published
+                  ? "Sharing the link still requires sign-in."
+                  : "Sharing the link won’t give anyone access."}
+              </p>
+            </section>
+          </aside>
+          <Comments post={data.data} />
+        </>
       ) : null}
     </>
   );

@@ -38,10 +38,10 @@ class PostOwnershipTests(ApiTestCase):
         invalid = self.client.post(path, headers=auth, json={**body, "id": self.users[0]})
         self.assertEqual(invalid.status_code, 422)
         self.assertNotIn(body["password"], invalid.text)
-        self.assertEqual(len(self.client.get("/posts/mine", headers=auth).json()), 2)
+        self.assertEqual(len(self.client.get("/posts/mine", headers=auth).json()["items"]), 2)
         self.assertEqual(self.client.post(path, headers=auth, json=body).status_code, 204)
         self.assertEqual(self.client.get("/users/me", headers=auth).status_code, 401)
-        self.assertEqual(self.client.get("/posts/mine", headers=self.headers[0]).json(), [other])
+        self.assertEqual(self.client.get("/posts/mine", headers=self.headers[0]).json()["items"], [other])
         with self.session_factory() as session:
             self.assertEqual(session.query(models.Post).count(), 1)
         # SQLite can assign the deleted numeric ID to the next registration.
@@ -57,7 +57,7 @@ class PostOwnershipTests(ApiTestCase):
                 response = self.client.request(method, path, json=body)
                 self.assertEqual(response.status_code, 401, response.text)
                 self.assertEqual(response.headers["www-authenticate"], "Bearer")
-        self.assertEqual(self.client.get("/posts", headers=self.headers[1]).json(), [])
+        self.assertEqual(self.client.get("/posts", headers=self.headers[1]).json()["items"], [])
 
     def test_author_can_create_update_and_delete(self):
         post = self.create()
@@ -87,7 +87,7 @@ class PostOwnershipTests(ApiTestCase):
                 self.assertEqual(created.status_code, 422, created.text)
                 replaced = self.client.put(path, json=body, headers=self.headers[0])
                 self.assertEqual(replaced.status_code, 422, replaced.text)
-        self.assertEqual(len(self.client.get("/posts", headers=self.headers[0]).json()), 1)
+        self.assertEqual(len(self.client.get("/posts", headers=self.headers[0]).json()["items"]), 1)
 
     def test_limits_count_emoji_once_and_trim_unicode_spaces(self):
         # The browser counts code points too, so both sides agree on emoji.
@@ -120,12 +120,12 @@ class PostOwnershipTests(ApiTestCase):
                 body = {**self.payload, field: self.users[1]}
                 self.assertEqual(self.client.post("/posts", json=body, headers=self.headers[0]).status_code, 422)
                 self.assertEqual(self.client.put(f"/posts/{post['id']}", json=body, headers=self.headers[0]).status_code, 422)
-        self.assertEqual(len(self.client.get("/posts", headers=self.headers[1]).json()), 1)
+        self.assertEqual(len(self.client.get("/posts", headers=self.headers[1]).json()["items"]), 1)
 
     def test_drafts_are_only_visible_to_their_author(self):
         post = self.create(published=False)
         path = f"/posts/{post['id']}"
-        self.assertEqual(self.client.get("/posts", headers=self.headers[1]).json(), [])
+        self.assertEqual(self.client.get("/posts", headers=self.headers[1]).json()["items"], [])
         self.assertEqual(self.client.get("/posts/latest", headers=self.headers[1]).status_code, 404)
         self.assertEqual(self.client.get(path).status_code, 401)
         self.assertEqual(self.client.get(path, headers=self.headers[1]).status_code, 404)
@@ -133,7 +133,7 @@ class PostOwnershipTests(ApiTestCase):
         for method in ("PUT", "DELETE"):
             response = self.client.request(method, path, headers=self.headers[1], json=self.payload if method == "PUT" else None)
             self.assertEqual(response.status_code, 404, response.text)
-        self.assertEqual(self.client.get("/posts", headers=self.headers[0]).json(), [])
+        self.assertEqual(self.client.get("/posts", headers=self.headers[0]).json()["items"], [])
 
     def test_unassigned_legacy_posts_are_preserved_but_not_editable(self):
         with self.session_factory() as session:
@@ -156,7 +156,7 @@ class PostOwnershipTests(ApiTestCase):
         with self.session_factory() as session:
             session.query(models.Post).update({"created_at": datetime(2026, 1, 1, tzinfo=timezone.utc)})
             session.commit()
-        posts = self.client.get("/posts", headers=self.headers[1]).json()
+        posts = self.client.get("/posts", headers=self.headers[1]).json()["items"]
         self.assertEqual([post["id"] for post in posts], [second["id"], first["id"]])
         self.assertEqual(self.client.get("/posts/latest", headers=self.headers[1]).json()["data"], posts[0])
         self.client.delete(f"/posts/{second['id']}", headers=self.headers[1])
@@ -192,10 +192,10 @@ class PostOwnershipTests(ApiTestCase):
         self.assertEqual(self.client.get("/posts/mine").status_code, 401)
         mine = self.client.get("/posts/mine", headers=self.headers[0])
         self.assertEqual(mine.status_code, 200)
-        self.assertEqual({p["id"] for p in mine.json()}, {own_public["id"], own_draft["id"]})
+        self.assertEqual({p["id"] for p in mine.json()["items"]}, {own_public["id"], own_draft["id"]})
         for published, expected in (("true", own_public), ("false", own_draft)):
             response = self.client.get("/posts/mine?published=" + published, headers=self.headers[0])
-            self.assertEqual(response.json(), [expected])
+            self.assertEqual(response.json()["items"], [expected])
         self.assertEqual(self.client.get("/posts/mine", headers={"Authorization": "Bearer invalid"}).status_code, 401)
 
     def test_post_authorship_contains_username_without_private_account_fields(self):

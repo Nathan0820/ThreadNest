@@ -1,12 +1,11 @@
 # Threadnest
 
 Threadnest is a full-stack social app for short posts and conversations, inspired
-by Threads. It combines a responsive monochrome web interface with a FastAPI
+by Threads. It combines a responsive web interface with a FastAPI
 backend, PostgreSQL persistence, and an AWS deployment defined in code.
 
-The current version supports accounts, a members-only feed, author-owned posts, and
-private drafts. The focus is on making those flows work end to end, including
-authorization, database migrations, automated checks, and deployment boundaries.
+Members can keep private drafts, publish posts, like them and join conversations.
+The backend enforces ownership and visibility across feeds, shared links and private history.
 
 ## Current capabilities
 
@@ -19,6 +18,10 @@ authorization, database migrations, automated checks, and deployment boundaries.
   the mobile header. Each browser then remembers that choice.
 - **Members-only feed:** sign in to read published posts from all accounts and open individual posts.
 - **Post management:** create, edit, delete, and publish your own posts.
+- **Interactions:** like or unlike published posts, add comments, and edit or delete
+  your own comments. Post authors can close and reopen comments.
+- **Private history:** open **Account → Likes and comments** to remove your
+  interactions, even when the author has moved a post back to drafts.
 - **Private drafts:** save unfinished posts, publish them later, or move a published
   post back to drafts. Other accounts cannot read your drafts.
 - **Responsive interface:** desktop and mobile navigation, loading and empty
@@ -26,8 +29,8 @@ authorization, database migrations, automated checks, and deployment boundaries.
 - **Backend operations:** explicit Alembic migrations, process/database health
   endpoints, Docker development, and automated sprint-branch releases to AWS.
 
-Likes, replies, following, search, profile bios, and post attachments are not
-implemented. Feeds load 20 posts at a time with Load more.
+Feeds load 20 posts at a time with **Load more**. Following, search, profile
+bios and post attachments are still outside the current release.
 
 ## Architecture
 
@@ -89,7 +92,8 @@ password recovery, and rate limiting are still future work.
 On the Account page, select **Delete account**, enter the current password and
 confirm. The browser sends the displayed username and password to the same-origin
 gateway. FastAPI checks the active session and credentials at `POST /users/me/delete`.
-It removes the account, published posts and drafts in one transaction. Other
+It removes the account, its posts and drafts, all interactions on those posts,
+and the member’s likes and comments on other posts in one transaction. Other
 accounts remain intact. Existing backups follow their normal retention schedule.
 
 Deletion invalidates existing sessions. The first deployment of this change
@@ -181,8 +185,13 @@ volume deletes local records; normal shutdown does not require removing it.
 2. Save another post as a draft and confirm it appears under Drafts.
 3. Use an incognito window with a second account. The published post should be
    visible; the first account's draft and editing controls should be unavailable.
-4. Edit, publish, move to drafts, and delete posts as their author.
-5. Sign out and confirm private pages require sign-in again.
+4. Like the post from the second account and add a comment. Reload the post as
+   the author and check for one like and one comment.
+5. Edit the comment and unlike the post from the second account. Reload both
+   windows and verify the edited text, one comment and zero likes.
+6. Move the post to drafts as the author. From the second account, remove the
+   comment in private history. Republish and check that the comment stays gone.
+7. Delete the post and sign out. Confirm private pages require sign-in again.
 
 For direct API testing, register through `POST /users`, sign in through
 `POST /login`, and paste the returned token alone into Swagger's **Authorize**
@@ -248,7 +257,7 @@ These checks use disposable resources on the runner and require no production
 AWS credentials. See the [CI guide](backend/docs/ci.md) for exact triggers and
 local reproduction commands.
 
-**Backend and frontend CD target `sprint/2`.** Each push or PR merge into that
+**Backend and frontend CD target `sprint/3`.** Each push or PR merge into that
 branch runs all four checks, then promotes the exact tested
 Docker image to ECR, runs migrations, updates the existing ECS service, and checks
 HTTPS readiness. The frontend job then deploys the tested Next.js artifact to
@@ -300,5 +309,5 @@ threadnest/
 
 The [draft PRD](docs/product/PRD.md) proposes a small-group pilot centered on
 members-only conversations and private drafts. The [sprint plan](docs/product/sprints.md)
-covers Sprint 1 closeout, the Sprint 2 feed backlog, and later milestones for
-likes, comments, followers, the Following feed, activity, moderation, recovery and pilot feedback.
+covers paginated feeds, likes and comments through Sprint 3. Upcoming milestones
+include profiles, following, activity, moderation, recovery and pilot feedback.

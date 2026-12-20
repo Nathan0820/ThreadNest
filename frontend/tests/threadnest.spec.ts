@@ -80,7 +80,7 @@ test("real sign-up, private drafts, publication, owner-only edits and deletes, a
     "/api/posts/mine?published=false",
   );
   expect(
-    (await privateList.json()).some(
+    (await privateList.json()).items.some(
       (post: { id: number }) => post.id === draft.id,
     ),
   ).toBe(false);
@@ -93,6 +93,7 @@ test("real sign-up, private drafts, publication, owner-only edits and deletes, a
   await edit
     .getByLabel("Your thought", { exact: true })
     .fill("A small thought can start a real conversation.");
+  await edit.getByRole("radio", { name: /Members/ }).check();
   await edit.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(edit).not.toBeVisible();
   await page.getByRole("link", { name: "Your posts", exact: true }).click();
@@ -319,6 +320,352 @@ test("long lists load more, survive back navigation and stay private across acco
   ).toHaveCount(0);
 });
 
+test("likes show at once, survive navigation and roll back on failure", async ({
+  page,
+  browser,
+}) => {
+  const authorContext = await browser.newContext({ baseURL: origin });
+  const authorPage = await authorContext.newPage();
+  await register(authorPage, credentials("liked"));
+  const title = `Like me ${Date.now().toString(36)}`;
+  const created = await authorPage.request.post("/api/posts", {
+    headers: { Origin: origin },
+    data: { title, content: "A post worth a heart.", published: true },
+  });
+  expect(created.status()).toBe(201);
+  const id = (await created.json()).data.id;
+
+  await register(page, credentials("liker"));
+  const card = page.locator("article.post-card", { hasText: title });
+  const button = card.getByRole("button", { name: `Like ${title}` });
+  const count = card.locator(".like-count");
+  await expect(count).toHaveText("0 likes");
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+
+  // The count changes before the server answers; wait for it before reloading.
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/api/posts/${id}/like`) &&
+      response.request().method() === "PUT",
+  );
+  await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+  await expect(count).toHaveText("1 like");
+  expect((await saved).status()).toBe(200);
+  await page.reload();
+  await expect(count).toHaveText("1 like");
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+
+  // Unliking on the post page also updates the cached Home feed.
+  await card.getByRole("link", { name: title, exact: true }).click();
+  await expect(page).toHaveURL(origin + "/post/" + id);
+  await expect(count).toHaveText("1 like");
+  // Wait for the unlike to be saved, so Home's refetch after goBack() can't race it.
+  const removed = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/api/posts/${id}/like`) &&
+      response.request().method() === "DELETE",
+  );
+  await button.click();
+  await expect(count).toHaveText("0 likes");
+  expect((await removed).status()).toBe(200);
+  await page.goBack();
+  await expect(page).toHaveURL(origin + "/");
+  await expect(count).toHaveText("0 likes");
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+
+  // A failed like puts the old state back and says why.
+  const likes = (url: URL) => url.pathname === `/api/posts/${id}/like`;
+  await page.route(likes, (route) => route.abort());
+  await button.click();
+  await expect(page.getByText("You appear to be offline.")).toBeVisible();
+  await expect(count).toHaveText("0 likes");
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+  await page.unroute(likes);
+
+  const again = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/api/posts/${id}/like`) &&
+      response.request().method() === "PUT",
+  );
+  await card.getByRole("button", { name: "Retry like" }).click();
+  await expect(count).toHaveText("1 like");
+  await expect(card.getByRole("alert")).toHaveCount(0);
+  expect((await again).status()).toBe(200);
+  // A failed unlike must retry DELETE and keep the existing like until it succeeds.
+  await page.route(likes, (route) => route.abort(), { times: 1 });
+  await button.click();
+  const retryUnlike = card.getByRole("button", { name: "Retry unlike" });
+  await expect(retryUnlike).toBeVisible();
+  await expect(count).toHaveText("1 like");
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+  // Unlike and like again on this same card: the animation must never leave extra hearts.
+  for (const method of ["DELETE", "PUT"]) {
+    const toggled = page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/api/posts/${id}/like`) &&
+        response.request().method() === method,
+    );
+    await (method === "DELETE" ? retryUnlike : button).click();
+    expect((await toggled).status()).toBe(200);
+  }
+  await expect(count).toHaveText("1 like");
+  await expect(button.locator("svg")).toHaveCount(1);
+  // The author sees the like but not as their own.
+  await authorPage.goto("/");
+  const authorCard = authorPage.locator("article.post-card", {
+    hasText: title,
+  });
+  await expect(authorCard.locator(".like-count")).toHaveText("1 like");
+  await expect(
+    authorCard.getByRole("button", { name: `Like ${title}` }),
+  ).toHaveAttribute("aria-pressed", "false");
+
+  // The gateway refuses guests and cross-site requests.
+  const forged = await page.request.put(`/api/posts/${id}/like`, {
+    headers: { Origin: "https://evil.example" },
+  });
+  expect(forged.status()).toBe(403);
+  const guest = await browser.newContext({ baseURL: origin });
+  const anonymous = await guest.request.put(`/api/posts/${id}/like`, {
+    headers: { Origin: origin },
+  });
+  expect(anonymous.status()).toBe(401);
+  await guest.close();
+  await authorContext.close();
+});
+
+test("comments: add once despite a retry, edit, close, reopen and page", async ({
+  page,
+  browser,
+}) => {
+  const ownerContext = await browser.newContext({ baseURL: origin });
+  const ownerPage = await ownerContext.newPage();
+  await register(ownerPage, credentials("host"));
+  const title = `Talk to me ${Date.now().toString(36)}`;
+  const created = await ownerPage.request.post("/api/posts", {
+    headers: { Origin: origin },
+    data: { title, content: "Comments welcome.", published: true },
+  });
+  const id = (await created.json()).data.id;
+  const commentsPath = `/api/posts/${id}/comments`;
+
+  await register(page, credentials("talker"));
+  const card = page.locator("article.post-card", { hasText: title });
+  await card.getByRole("link", { name: `0 comments on ${title}` }).click();
+  await expect(page).toHaveURL(`${origin}/post/${id}#comments`);
+  await expect(page.getByText("No comments yet.")).toBeVisible();
+
+  // The first send is saved but its answer is lost; resending must not post twice.
+  await page.route(
+    (url) => url.pathname === commentsPath,
+    async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  const box = page.getByLabel("Add a comment");
+  await box.fill("First thought");
+  const send = page.getByRole("button", { name: "Comment", exact: true });
+  await send.click();
+  await expect(page.getByText("You appear to be offline.")).toBeVisible();
+  await send.click();
+  const comments = page.locator("li.comment");
+  await expect(comments).toHaveCount(1);
+  await expect(box).toHaveValue("");
+  await expect(page.locator(".comment-total")).toHaveText("1");
+
+  // Edit, and the post's owner can't change someone else's comment.
+  const mine = comments.first();
+  await mine.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByLabel("Edit your comment").fill("First thought, edited");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(mine.locator(".comment-content")).toHaveText(
+    "First thought, edited",
+  );
+  await expect(mine.getByText("edited", { exact: true })).toBeVisible();
+  const commentId = (await (await page.request.get(commentsPath)).json())
+    .items[0].id;
+  const hijack = await ownerPage.request.put(`${commentsPath}/${commentId}`, {
+    headers: { Origin: origin },
+    data: { content: "Not yours" },
+  });
+  expect(hijack.status()).toBe(403);
+
+  // The owner closes comments: still readable and removable, but no new ones.
+  await ownerPage.goto(`/post/${id}`);
+  await ownerPage.getByRole("button", { name: `Options for ${title}` }).click();
+  await ownerPage.getByRole("menuitem", { name: "Close comments" }).click();
+  await expect(ownerPage.getByText("Comments are closed.")).toBeVisible();
+  await expect(
+    ownerPage.locator("li.comment").getByRole("button", { name: "Edit" }),
+  ).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText("Comments are closed.")).toBeVisible();
+  await expect(box).toHaveCount(0);
+  await expect(mine.getByRole("button", { name: "Edit" })).toHaveCount(0);
+  const closed = await page.request.post(commentsPath, {
+    headers: { Origin: origin },
+    data: { content: "Too late", client_id: "closed-0001" },
+  });
+  expect(closed.status()).toBe(409);
+  expect((await closed.json()).message).toBe(
+    "Comments are closed on this post.",
+  );
+  await mine.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "Delete comment" }).click();
+  await expect(comments).toHaveCount(0);
+  await expect(page.locator(".comment-total")).toHaveText("0");
+
+  // Reopened, a long thread loads 20 at a time, oldest first.
+  await ownerPage.getByRole("button", { name: `Options for ${title}` }).click();
+  await ownerPage.getByRole("menuitem", { name: "Reopen comments" }).click();
+  await expect(ownerPage.getByLabel("Add a comment")).toBeVisible();
+  for (let index = 1; index <= 21; index++) {
+    const response = await page.request.post(commentsPath, {
+      headers: { Origin: origin },
+      data: { content: `Reply ${index}`, client_id: `page-${index}-${id}` },
+    });
+    expect(response.status()).toBe(201);
+  }
+  await page.reload();
+  await expect(comments).toHaveCount(20);
+  await expect(comments.first()).toContainText("Reply 1");
+  await page.getByRole("button", { name: "Load more comments" }).click();
+  await expect(comments).toHaveCount(21);
+  await expect(comments.last()).toContainText("Reply 21");
+
+  // A lost answer followed by reworded text is a new comment, not a retry.
+  await page.route(
+    (url) => url.pathname === commentsPath,
+    async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await box.fill("Second thought");
+  await send.click();
+  await expect(page.getByText("You appear to be offline.")).toBeVisible();
+  await box.fill("Second thought, reworded");
+  await send.click();
+  await expect(comments).toHaveCount(23);
+  await expect(comments.last()).toContainText("Second thought, reworded");
+
+  await page.goto("/");
+  await expect(
+    card.getByRole("link", { name: `23 comments on ${title}` }),
+  ).toBeVisible();
+
+  // Guests and cross-site requests are refused.
+  const guest = await browser.newContext({ baseURL: origin });
+  expect((await guest.request.get(commentsPath)).status()).toBe(401);
+  await guest.close();
+  const forged = await page.request.post(commentsPath, {
+    headers: { Origin: "https://evil.example" },
+    data: { content: "Forged", client_id: "forged-0001" },
+  });
+  expect(forged.status()).toBe(403);
+  await ownerContext.close();
+});
+
+test("hidden posts: remove from private history, republish, only survivors return", async ({
+  page,
+  browser,
+}) => {
+  const ownerContext = await browser.newContext({ baseURL: origin });
+  const ownerPage = await ownerContext.newPage();
+  await register(ownerPage, credentials("hider"));
+  const title = `Hide me ${Date.now().toString(36)}`;
+  const created = await ownerPage.request.post("/api/posts", {
+    headers: { Origin: origin },
+    data: { title, content: "Now you see it.", published: true },
+  });
+  const id = (await created.json()).data.id;
+  const write = { headers: { Origin: origin } };
+
+  // Two members like and comment.
+  const otherContext = await browser.newContext({ baseURL: origin });
+  const other = await otherContext.newPage();
+  await register(other, credentials("stayer"));
+  await register(page, credentials("leaver"));
+  for (const member of [other, page]) {
+    expect(
+      (await member.request.put(`/api/posts/${id}/like`, write)).status(),
+    ).toBe(200);
+    const sent = await member.request.post(`/api/posts/${id}/comments`, {
+      ...write,
+      data: {
+        content: member === page ? "Leaving soon" : "Staying put",
+        client_id: crypto.randomUUID(),
+      },
+    });
+    expect(sent.status()).toBe(201);
+  }
+
+  // The owner unpublishes and is told what happens to them.
+  await ownerPage.goto(`/post/${id}`);
+  await ownerPage.getByRole("button", { name: `Options for ${title}` }).click();
+  await ownerPage.getByRole("menuitem", { name: "Move to drafts" }).click();
+  await expect(
+    ownerPage.getByText("Its likes and comments are hidden too"),
+  ).toBeVisible();
+
+  // The member removes both from private history without seeing the post.
+  await page.goto("/account");
+  await page.getByRole("link", { name: /Likes and comments/ }).click();
+  await expect(page).toHaveURL(`${origin}/history`);
+  const rows = page.locator("li.history-row");
+  await expect(rows).toHaveCount(2);
+  await expect(
+    rows.filter({ hasText: "A post that’s no longer available" }),
+  ).toHaveCount(2);
+  await expect(page.getByText(title)).toHaveCount(0);
+  await expect(rows.filter({ hasText: "Leaving soon" })).toHaveCount(1);
+  await page.getByRole("button", { name: "Unlike" }).click();
+  await expect(page.getByText("No likes yet.")).toBeVisible();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByText("No comments yet.")).toBeVisible();
+  await expect(rows).toHaveCount(0);
+
+  // Republished, only the other member's like and comment come back.
+  const republished = await ownerPage.request.put(`/api/posts/${id}`, {
+    ...write,
+    data: { title, content: "Now you see it.", published: true },
+  });
+  expect(republished.status()).toBe(200);
+  await page.goto(`/post/${id}`);
+  const like = page.getByRole("button", { name: `Like ${title}` });
+  await expect(like).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".comment-total")).toHaveText("1");
+  await expect(page.locator("li.comment")).toHaveText([/Staying put/]);
+  const counts = (await (await page.request.get(`/api/posts/${id}`)).json())
+    .data;
+  expect([counts.like_count, counts.comment_count]).toEqual([1, 1]);
+
+  // History is private to members and refuses cross-site removals.
+  const guest = await browser.newContext({ baseURL: origin });
+  expect((await guest.request.get("/api/account/history/likes")).status()).toBe(
+    401,
+  );
+  await guest.close();
+  const forged = await other.request.delete(
+    `/api/account/history/likes/${id}`,
+    {
+      headers: { Origin: "https://evil.example" },
+    },
+  );
+  expect(forged.status()).toBe(403);
+  expect((await page.request.get("/api/account/history/nope")).status()).toBe(
+    404,
+  );
+  await ownerContext.close();
+  await otherContext.close();
+});
+
 test("browser and API agree on emoji limits, and rejected edits keep the original", async ({
   page,
 }) => {
@@ -342,6 +689,8 @@ test("browser and API agree on emoji limits, and rejected edits keep the origina
   await expect(
     composer.getByText("Only members can read published posts"),
   ).toBeVisible();
+  await expect(composer.getByRole("radio", { name: /Only you/ })).toBeChecked();
+  await composer.getByRole("radio", { name: /Members/ }).check();
   await composer.getByLabel("Title", { exact: true }).fill("Long thought");
   const thought = composer.getByLabel("Your thought", { exact: true });
   await thought.fill("🧵".repeat(2001));
@@ -789,3 +1138,280 @@ for (const width of [1280, 390]) {
     },
   );
 }
+
+test("reading desk supports private drafts, mobile publishing and device appearance", async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
+  await page.goto("/login");
+  await page.screenshot({
+    caret: "initial",
+    path: testInfo.outputPath("login.png"),
+  });
+  await register(page, credentials("writer"));
+  await page.keyboard.press("n");
+  const dialog = page.getByRole("dialog", { name: "New post" });
+  await dialog.getByLabel("Title", { exact: true }).fill("Weekend plans");
+  await dialog
+    .getByLabel("Your thought", { exact: true })
+    .fill("Half an idea about the lake. Maybe a picnic, if the weather holds.");
+  await page.screenshot({ path: testInfo.outputPath("composer.png") });
+  await dialog.getByRole("button", { name: "Save draft" }).click();
+  await expect(
+    page.getByRole("button", { name: "Weekend plans" }),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const nav = page.getByRole("navigation", { name: "Mobile navigation" });
+  await nav.getByRole("link", { name: "Drafts" }).click();
+  await expect(page.locator(".personal-tabs")).toContainText("Drafts 1");
+  await expect(
+    page.getByRole("button", { name: "Continue", exact: true }),
+  ).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("drafts.png") });
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(page.locator(".personal-tabs")).toContainText("Drafts 0");
+  await nav.getByRole("link", { name: "Home" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Today", exact: true }),
+  ).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("home-mobile.png") });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.screenshot({ path: testInfo.outputPath("home.png") });
+  await page.getByRole("link", { name: "Weekend plans", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "About this post" }),
+  ).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("detail.png") });
+  await page.getByRole("link", { name: "Account", exact: true }).click();
+  await page.getByRole("button", { name: "Dark", exact: true }).click();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await page.getByRole("button", { name: "Match device" }).click();
+  await expect(page.locator("html")).toHaveClass(/light/);
+  await page.screenshot({ path: testInfo.outputPath("account.png") });
+});
+
+test("landing page hydrates with extension markers in the initial HTML", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      if (!document.querySelector(".reading-icons")) return;
+      observer.disconnect();
+      performance.mark("extension-injected");
+      document.body.setAttribute("bis_register", "test");
+      document.body.setAttribute(
+        "__processed_6a794025-a767-4b32-ae6d-1cc8d7118195__",
+        "true",
+      );
+      document
+        .querySelectorAll("div")
+        .forEach((element) => element.setAttribute("bis_skin_checked", "1"));
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New prompt" }).click();
+  await expect(
+    page.getByRole("textbox", { name: "What song is on repeat lately?" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => performance.getEntriesByName("extension-injected").length,
+    ),
+  ).toBe(1);
+  expect(
+    errors.filter((message) => /hydrat|server.rendered/i.test(message)),
+  ).toEqual([]);
+});
+
+test.describe("localized account", () => {
+  test.use({ locale: "fr-FR", timezoneId: "America/Los_Angeles" });
+
+  test("joined date hydrates before switching to the browser locale", async ({
+    page,
+  }) => {
+    await register(page, credentials("locale"));
+    const errors: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto("/account");
+    await expect(page.locator(".account-details dd").last()).toHaveText(
+      /^\d{1,2} \D+ \d{4}$/,
+    );
+    expect(
+      errors.filter((message) => /hydrat|server.rendered/i.test(message)),
+    ).toEqual([]);
+  });
+});
+
+test("a missing post offers a way home instead of a retry", async ({
+  page,
+}) => {
+  await register(page, credentials("missing"));
+  await page.goto("/post/2147483647");
+  await expect(
+    page.getByRole("heading", { name: "Nothing to read here." }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Back to Home", exact: true }).click();
+  await expect(page).toHaveURL(origin + "/");
+});
+
+async function createPost(
+  page: Page,
+  title: string,
+  content = "A short thought.",
+) {
+  const created = await page.request.post("/api/posts", {
+    headers: { Origin: origin },
+    data: { title, content, published: true },
+  });
+  expect(created.status()).toBe(201);
+  return (await created.json()).data.id as number;
+}
+
+test("the composer keeps unsent words, opens with n and forgets them on discard", async ({
+  page,
+}) => {
+  await register(page, credentials("keeper"));
+  await page.keyboard.press("n");
+  const composer = page.getByRole("dialog", { name: "New post" });
+  await composer.getByLabel("Title", { exact: true }).fill("Bus thought");
+  await composer.getByLabel("Your thought", { exact: true }).fill("Half done");
+  await page.reload();
+  await page.getByRole("heading", { name: "Home", exact: true }).waitFor();
+  await page.keyboard.press("n");
+  await expect(
+    composer.getByText("Picking up where you left off."),
+  ).toBeVisible();
+  await expect(composer.getByLabel("Title", { exact: true })).toHaveValue(
+    "Bus thought",
+  );
+  // Typing "n" inside a field types it, rather than opening another composer.
+  const thought = composer.getByLabel("Your thought", { exact: true });
+  await thought.press("n");
+  await expect(thought).toHaveValue(/^(nHalf done|Half donen)$/);
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Discard changes" }).click();
+  await page.keyboard.press("n");
+  await expect(composer.getByLabel("Title", { exact: true })).toHaveValue("");
+});
+
+test("home offers new posts instead of reshuffling, and long posts fold", async ({
+  page,
+  browser,
+}) => {
+  await register(page, credentials("reader"));
+  await createPost(page, "First of the day");
+  const long = await createPost(
+    page,
+    "A long one",
+    "Line of thought. ".repeat(60),
+  );
+  await page.clock.install();
+  await page.reload();
+  const more = page.getByRole("link", { name: "Read more of A long one" });
+  await expect(more).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Read more of First of the day" }),
+  ).toHaveCount(0);
+
+  const otherContext = await browser.newContext();
+  const otherPage = await otherContext.newPage();
+  await register(otherPage, credentials("writer"));
+  await createPost(otherPage, "Fresh from a friend");
+  await otherContext.close();
+
+  await page.clock.runFor(61_000);
+  const offer = page.getByRole("button", { name: "1 new post" });
+  await expect(offer).toBeVisible();
+  await expect(page.getByText("Fresh from a friend")).toHaveCount(0);
+  await offer.click();
+  await expect(page.getByText("Fresh from a friend")).toBeVisible();
+  await expect(offer).toHaveCount(0);
+
+  await more.click();
+  await expect(page).toHaveURL(origin + "/post/" + long);
+  await expect(page.getByRole("link", { name: /Read more/ })).toHaveCount(0);
+});
+
+test("moving a post to drafts can be undone", async ({ page }) => {
+  await register(page, credentials("undo"));
+  await createPost(page, "Second thoughts");
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Options for Second thoughts" })
+    .click();
+  // An open menu keeps "n" for its own type-ahead.
+  await page.keyboard.press("n");
+  await expect(page.getByRole("dialog", { name: "New post" })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Move to drafts" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Second thoughts" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("It’s back with members.")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Second thoughts" }),
+  ).toBeVisible();
+});
+
+test("Sprint 3 demo keeps likes and comments consistent across members and reloads", async ({
+  page: jin,
+  browser,
+}) => {
+  const maya = await browser.newPage({ baseURL: origin });
+  try {
+    await register(maya, credentials("maya"));
+    const title = "An afternoon by the lake";
+    const id = await createPost(maya, title);
+    await register(jin, credentials("jin"));
+    const like = jin.getByRole("button", {
+      name: "Like " + title,
+      exact: true,
+    });
+    await like.click();
+    await expect(like).toBeEnabled();
+    await jin.getByRole("link", { name: "0 comments on " + title }).click();
+    await jin.getByLabel("Add a comment").fill("A sunny afternoon");
+    await jin.getByRole("button", { name: "Comment", exact: true }).click();
+    await expect(jin.locator(".comment-total")).toHaveText("1");
+    await maya.goto("/post/" + id);
+    await expect(maya.locator(".like-count")).toHaveText("1 like");
+    await expect(maya.locator(".comment-total")).toHaveText("1");
+    await jin.getByRole("button", { name: "Edit", exact: true }).click();
+    await jin.getByLabel("Edit your comment").fill("A quiet afternoon");
+    await jin.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(jin.locator(".comment-content")).toHaveText(
+      "A quiet afternoon",
+    );
+    await like.click();
+    await expect(like).toBeEnabled();
+    for (const reader of [jin, maya]) {
+      await reader.reload();
+      await expect(reader.locator(".like-count")).toHaveText("0 likes");
+      await expect(reader.locator(".comment-total")).toHaveText("1");
+      await expect(reader.locator(".comment-content")).toHaveText(
+        "A quiet afternoon",
+      );
+    }
+    await maya.getByRole("button", { name: "Options for " + title }).click();
+    await maya.getByRole("menuitem", { name: "Edit post" }).click();
+    const editor = maya.getByRole("dialog", { name: "Edit post" });
+    await editor.getByRole("radio", { name: /Only you/ }).check();
+    await expect(editor.getByText(/Saving this draft hides/)).toBeVisible();
+    await editor.getByRole("radio", { name: /Members/ }).check();
+    await expect(editor.getByText(/Saving this draft hides/)).toHaveCount(0);
+  } finally {
+    await maya.close();
+  }
+});

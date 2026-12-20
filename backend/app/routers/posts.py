@@ -1,10 +1,12 @@
 import base64
 import binascii
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response, status
-from sqlalchemy import and_, func, or_
+from sqlalchemy import and_, case, func, or_
+from sqlalchemy.dialects import postgresql, sqlite
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from .. import models, schemas
@@ -32,9 +34,43 @@ def require_author(post: models.Post, user: models.User) -> None:
         raise HTTPException(status_code=403, detail="Only the author can modify this post")
 
 
-def encode_cursor(post: models.Post) -> str:
-    # Full isoformat keeps microseconds, so tied or close timestamps never skip posts.
-    raw = f"{post.created_at.isoformat()}|{post.id}".encode()
+def with_counts(db: Session, posts: list[models.Post], user: models.User) -> list[models.Post]:
+    """Set like and comment counts on every post with one grouped query each, not one per post."""
+    likes, comments = {}, {}
+    if posts:
+        ids = [post.id for post in posts]
+        mine = func.max(case((models.Like.user_id == user.id, 1), else_=0))
+        likes = {
+            post_id: (total, bool(liked))
+            for post_id, total, liked in db.query(models.Like.post_id, func.count(), mine)
+            .filter(models.Like.post_id.in_(ids))
+            .group_by(models.Like.post_id)
+        }
+        comments = dict(
+            db.query(models.Comment.post_id, func.count())
+            .filter(models.Comment.post_id.in_(ids))
+            .group_by(models.Comment.post_id)
+        )
+    for post in posts:
+        post.like_count, post.liked_by_me = likes.get(post.id, (0, False))
+        post.comment_count = comments.get(post.id, 0)
+    return posts
+
+
+def insert_once(db: Session, model, **values) -> None:
+    # ON CONFLICT DO NOTHING: a repeat, even one racing the first, adds no row and raises nothing.
+    insert = postgresql.insert if db.get_bind().dialect.name == "postgresql" else sqlite.insert
+    db.execute(insert(model).values(**values).on_conflict_do_nothing())
+
+
+def add_like(db: Session, user_id: int, post_id: int) -> None:
+    # Microseconds, like posts and comments, so the history cursor never ties on SQLite's whole seconds.
+    insert_once(db, models.Like, user_id=user_id, post_id=post_id, created_at=datetime.now(timezone.utc))
+
+
+def encode_cursor(row, tie: str = "id") -> str:
+    # Full isoformat keeps microseconds, so tied or close timestamps never skip rows.
+    raw = f"{row.created_at.isoformat()}|{getattr(row, tie)}".encode()
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 
@@ -50,54 +86,55 @@ def decode_cursor(cursor: str) -> tuple[datetime, int]:
     return position
 
 
-def page_of(query, limit: int | None, cursor: str | None) -> dict:
-    """Page an already filtered query newest first, starting strictly after the cursor."""
+def page_of(
+    query, limit: int | None, cursor: str | None, model=models.Post, newest_first: bool = True, tie: str = "id"
+) -> dict:
+    """Page an already filtered query by (created_at, tie), starting strictly after the cursor."""
     limit = limit or 20
+    key = getattr(model, tie)
     if cursor is not None:
-        created_at, post_id = decode_cursor(cursor)
-        query = query.filter(or_(
-            models.Post.created_at < created_at,
-            and_(models.Post.created_at == created_at, models.Post.id < post_id),
-        ))
-    rows = ordered(query).limit(limit + 1).all()
+        created_at, row_id = decode_cursor(cursor)
+        if newest_first:
+            after = or_(model.created_at < created_at, and_(model.created_at == created_at, key < row_id))
+        else:
+            after = or_(model.created_at > created_at, and_(model.created_at == created_at, key > row_id))
+        query = query.filter(after)
+    if newest_first:
+        query = query.order_by(model.created_at.desc(), key.desc())
+    else:
+        query = query.order_by(model.created_at.asc(), key.asc())
+    rows = query.limit(limit + 1).all()
     items = rows[:limit]
-    return {"items": items, "next_cursor": encode_cursor(items[-1]) if len(rows) > limit else None}
+    return {"items": items, "next_cursor": encode_cursor(items[-1], tie) if len(rows) > limit else None}
 
 
 def page_params(
+    # shortcut: paged=true is accepted and ignored so the Sprint 2 frontend keeps working mid-deploy; drop it in Sprint 4.
     paged: Literal["true"] | None = None,
     limit: int | None = Query(None, ge=1, le=50),
     cursor: str | None = Query(None, max_length=200),
-) -> tuple[int | None, str | None] | None:
-    """Return (limit, cursor) for a paged request, or None for the legacy array."""
-    if paged:
-        return limit, cursor
-    if limit is not None or cursor is not None:
-        # A caller that drops paged=true must not silently get every post.
-        raise HTTPException(status_code=422, detail="limit and cursor need paged=true")
-    return None
+) -> tuple[int | None, str | None]:
+    return limit, cursor
 
 
-def ordered(query):
-    return query.order_by(models.Post.created_at.desc(), models.Post.id.desc())
-
-
-@router.get("", response_model=list[schemas.PostResponse] | schemas.PostPage)
+@router.get("", response_model=schemas.PostPage)
 def list_posts(
-    page: tuple[int | None, str | None] | None = Depends(page_params),
+    page: tuple[int | None, str | None] = Depends(page_params),
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
 ):
     query = db.query(models.Post).options(selectinload(models.Post.author)).filter(
         models.Post.published.is_(True)
     )
-    return page_of(query, *page) if page else ordered(query).all()
+    result = page_of(query, *page)
+    with_counts(db, result["items"], user)
+    return result
 
 
-@router.get("/mine", response_model=list[schemas.PostResponse] | schemas.OwnerPostPage)
+@router.get("/mine", response_model=schemas.OwnerPostPage)
 def my_posts(
     published: bool | None = None,
-    page: tuple[int | None, str | None] | None = Depends(page_params),
+    page: tuple[int | None, str | None] = Depends(page_params),
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
 ):
@@ -106,16 +143,16 @@ def my_posts(
     )
     if published is not None:
         query = query.filter(models.Post.published.is_(published))
-    if not page:
-        return ordered(query).all()
     # Totals ignore the published filter, so every tab shows both complete counts.
     counts = dict(
         db.query(models.Post.published, func.count())
         .filter(models.Post.author_id == user.id)
         .group_by(models.Post.published)
     )
+    result = page_of(query, *page)
+    with_counts(db, result["items"], user)
     return {
-        **page_of(query, *page),
+        **result,
         "published_total": counts.get(True, 0),
         "draft_total": counts.get(False, 0),
     }
@@ -134,7 +171,7 @@ def latest_post(
     )
     if post is None:
         raise HTTPException(status_code=404, detail="No posts found")
-    return {"data": post}
+    return {"data": with_counts(db, [post], user)[0]}
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=schemas.PostEnvelope)
@@ -156,7 +193,7 @@ def get_post(
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
 ):
-    return {"data": visible_post(post_id, db, user)}
+    return {"data": with_counts(db, [visible_post(post_id, db, user)], user)[0]}
 
 
 @router.put("/{post_id}", response_model=schemas.PostEnvelope)
@@ -172,7 +209,7 @@ def update_post(
         setattr(existing, field, value)
     db.commit()
     db.refresh(existing)
-    return {"data": existing}
+    return {"data": with_counts(db, [existing], user)[0]}
 
 
 @router.delete("/{post_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -186,3 +223,32 @@ def delete_post(
     db.delete(post)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.put("/{post_id}/like", response_model=schemas.PostEnvelope)
+def like_post(
+    post_id: int = Path(ge=1, le=2147483647),
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    post = visible_post(post_id, db, user)
+    try:
+        add_like(db, user.id, post.id)
+        db.commit()
+    except IntegrityError:
+        # The post was deleted between the visibility check and the insert.
+        db.rollback()
+        raise HTTPException(status_code=404, detail="Post not found")
+    return {"data": with_counts(db, [post], user)[0]}
+
+
+@router.delete("/{post_id}/like", response_model=schemas.PostEnvelope)
+def unlike_post(
+    post_id: int = Path(ge=1, le=2147483647),
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    post = visible_post(post_id, db, user)
+    db.query(models.Like).filter_by(user_id=user.id, post_id=post.id).delete(synchronize_session=False)
+    db.commit()
+    return {"data": with_counts(db, [post], user)[0]}

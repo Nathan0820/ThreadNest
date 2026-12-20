@@ -150,7 +150,7 @@ the token alone. Check two users cannot edit each other's posts or see private d
 
 Initial infrastructure deployment remains manual. For routine releases, the
 [continuous deployment workflow](continuous-deployment.md) promotes the tested
-image after successful `sprint/2` push checks, using a branch-restricted GitHub
+image after successful `sprint/3` push checks, using a branch-restricted GitHub
 environment and OIDC. It becomes active when merged into that branch. PRs never
 receive deployment credentials; no permanent AWS keys are stored in GitHub.
 

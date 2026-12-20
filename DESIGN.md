@@ -142,6 +142,8 @@ components:
 
 # Design System: Threadnest
 
+> **App screens have moved on.** For the signed-in app and the sign-in pages, follow `docs/design/` ("The Reading Desk": lake-tinted tokens, Georgia page titles, screens through Sprint 7). Where it disagrees with the app sections below, `docs/design/` wins. The landing-page sections here still apply.
+
 ## Overview
 
 **Creative North Star: "The Lakeside Notebook"**
@@ -197,7 +199,7 @@ The app uses graphite on paper with no hue. The landing page uses a cool lakesid
 
 ### Hierarchy
 - **Display** (Georgia 500, clamp(68px, 7.45vw, 122px), line-height 0.96, -0.063em): the landing hero, two stacked lines with the second in italic Lake Teal.
-- **Headline** (Georgia 500, clamp(38px, 4.3vw, 68px), 1.06, -0.05em, balanced): landing section headings (tour, themes, FAQ, invitation).
+- **Headline** (Georgia 500, clamp(38px, 4.3vw, 68px), 1.06, -0.05em, balanced): landing section headings (tour, statement, feed, controls, themes, FAQ, invitation).
 - **Auth Title** (Manrope 800, 29px, 1.3, -1.1px): sign-in and register headings.
 - **Page Title** (Manrope 800, 21px, 1.35, -0.65px): feed headers (Home, Your posts, Drafts) and sidebar headings at 22px.
 - **Post Title** (Manrope 750, 16px, 1.5): post titles in lists. Detail view uses 21px.

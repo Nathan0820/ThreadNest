@@ -46,13 +46,44 @@ class MigrationTests(unittest.TestCase):
             command.upgrade(migration_config(connection), "head")
             self.assertEqual(connection.execute(text("SELECT count(*) FROM posts")).scalar_one(), 1)
 
+    def test_likes_migration_keeps_existing_posts_and_downgrades(self):
+        with self.engine.begin() as connection:
+            command.upgrade(migration_config(connection), "0003")
+            connection.execute(text("INSERT INTO users (id, username, email, password_hash) VALUES (10, 'alice', 'alice@example.com', 'hash')"))
+            connection.execute(text("INSERT INTO posts (id, title, content, author_id) VALUES (20, 'before likes', 'kept', 10)"))
+            command.upgrade(migration_config(connection), "head")
+            self.assertEqual(connection.execute(text("SELECT count(*) FROM likes")).scalar_one(), 0)
+            connection.execute(text("INSERT INTO likes (user_id, post_id) VALUES (10, 20)"))
+            with self.assertRaises(IntegrityError), connection.begin_nested():
+                connection.execute(text("INSERT INTO likes (user_id, post_id) VALUES (10, 20)"))
+            command.downgrade(migration_config(connection), "0003")
+            self.assertNotIn("likes", inspect(connection).get_table_names())
+            self.assertEqual(connection.execute(text("SELECT content FROM posts WHERE id = 20")).scalar_one(), "kept")
+
+    def test_comments_migration_keeps_existing_posts_open_and_downgrades(self):
+        with self.engine.begin() as connection:
+            command.upgrade(migration_config(connection), "0004")
+            connection.execute(text("INSERT INTO users (id, username, email, password_hash) VALUES (10, 'alice', 'alice@example.com', 'hash')"))
+            connection.execute(text("INSERT INTO posts (id, title, content, author_id) VALUES (20, 'before comments', 'kept', 10)"))
+            command.upgrade(migration_config(connection), "head")
+            self.assertTrue(connection.execute(text("SELECT comments_open FROM posts WHERE id = 20")).scalar_one())
+            self.assertEqual(connection.execute(text("SELECT count(*) FROM comments")).scalar_one(), 0)
+            insert = text("INSERT INTO comments (post_id, author_id, content, client_id) VALUES (20, 10, 'hi', 'key-0001')")
+            connection.execute(insert)
+            with self.assertRaises(IntegrityError), connection.begin_nested():
+                connection.execute(insert)
+            command.downgrade(migration_config(connection), "0004")
+            self.assertNotIn("comments", inspect(connection).get_table_names())
+            self.assertNotIn("comments_open", {c["name"] for c in inspect(connection).get_columns("posts")})
+            self.assertEqual(connection.execute(text("SELECT content FROM posts WHERE id = 20")).scalar_one(), "kept")
+
     def test_adopts_matching_legacy_database_and_preserves_rows(self):
         with self.engine.begin() as connection:
             command.upgrade(migration_config(connection), "0001")
             connection.execute(text("INSERT INTO posts (id, title, content) VALUES (20, 'legacy', 'unchanged')"))
             connection.exec_driver_sql("DROP TABLE alembic_version")
             adopt_database(connection)
-            self.assertEqual(connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one(), "0003")
+            self.assertEqual(connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one(), "0005")
             self.assertEqual(connection.execute(text("SELECT content FROM posts WHERE id = 20")).scalar_one(), "unchanged")
             with self.assertRaisesRegex(RuntimeError, "already uses Alembic"):
                 adopt_database(connection)

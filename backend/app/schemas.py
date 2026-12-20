@@ -27,6 +27,10 @@ class PostResponse(PostBase):
     author_username: str | None = None
     author_picture_id: str | None = None
     created_at: datetime
+    like_count: int = 0
+    liked_by_me: bool = False
+    comment_count: int = 0
+    comments_open: bool = True
 
 
 class PostEnvelope(BaseModel):
@@ -41,6 +45,48 @@ class PostPage(BaseModel):
 class OwnerPostPage(PostPage):
     published_total: int
     draft_total: int
+
+
+CommentText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+
+
+class CommentUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    content: CommentText
+
+
+class CommentCreate(CommentUpdate):
+    # Chosen by the browser once per comment and reused on retry, so a retry can't post twice.
+    client_id: str = Field(pattern=r"^[A-Za-z0-9-]{8,64}$")
+
+
+class CommentResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    post_id: int
+    author_id: int
+    author_username: str
+    author_picture_id: str | None = None
+    content: str
+    created_at: datetime
+    updated_at: datetime | None = None
+
+
+class CommentEnvelope(BaseModel):
+    data: CommentResponse
+
+
+class CommentPage(BaseModel):
+    items: list[CommentResponse]
+    next_cursor: str | None
+
+
+class CommentSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    open: bool
 
 
 class UserCreate(BaseModel):
@@ -98,3 +144,26 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: Literal["bearer"]
     expires_in: int
+
+
+class LikedPost(BaseModel):
+    """A row in the member's private history. post_title is None while the post is hidden from them."""
+
+    post_id: int
+    post_title: str | None
+    created_at: datetime
+
+
+class LikedPostPage(BaseModel):
+    items: list[LikedPost]
+    next_cursor: str | None
+
+
+class MyComment(LikedPost):
+    id: int
+    content: str
+
+
+class MyCommentPage(BaseModel):
+    items: list[MyComment]
+    next_cursor: str | None

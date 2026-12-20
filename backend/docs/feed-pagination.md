@@ -11,17 +11,14 @@ Both are built, and no `expectedFailure` marks remain.
 
 ## Request
 
-`GET /posts` and `GET /posts/mine` opt in with `paged=true`:
+`GET /posts` and `GET /posts/mine` always return a page (since Sprint 3):
 
 | Parameter | Rule |
 | --- | --- |
-| `paged` | `true` returns a page. Absent keeps today's array response. Any other value returns 422. |
+| `paged` | Ignored. `true` is still accepted for one release so the Sprint 2 frontend keeps working during a deploy; it will be removed in Sprint 4. Any other value returns 422. |
 | `limit` | Integer 1–50. Default 20. Anything else returns 422. |
 | `cursor` | The `next_cursor` from the previous page. Omit for the first page. A malformed cursor returns 422. Editing a cursor can only move the position, never widen what is visible (see Privacy). |
 | `published` | `/posts/mine` only, unchanged. |
-
-`limit` or `cursor` without `paged=true` returns 422, so a caller that drops
-`paged=true` can't silently get the whole array.
 
 Every request still needs a signed-in member (401 otherwise).
 
@@ -58,7 +55,8 @@ member's complete counts, whichever `published` filter is used (S2-03).
    smoke tests) to `paged=true` (S2-04). Done for the Home, Your posts,
    Drafts and Account views. The browser test that checks a draft stays out of
    another member's list still reads the array.
-3. Then make pages the default and remove the unbounded array reads.
+3. Then make pages the default and remove the unbounded array reads. Done in
+   Sprint 3: no list endpoint returns an array any more.
 
 Posts get their `created_at` from the app, in UTC with microseconds. SQLite's
 `now()` keeps only whole seconds, and a cursor compared as text against those
@@ -83,12 +81,34 @@ both true. The member feed pages as
 her drafts as 20, 3, and her unfiltered list (the account page) as 20, 20, 20, 8. The sprint demo's 20, 20, 5 member feed is the same
 contract with 45 posts.
 
+## Sprint 3 interaction counts
+
+For each page, `with_counts` groups likes by post ID and computes both the total
+and the viewer’s like state. A second query groups comments by post ID. Each
+query only considers posts on the visible page. Counting separately avoids
+multiplying the rows when one post has several likes and several comments.
+Posts with no interactions start at zero.
+
+Stored counters would save aggregation work for popular posts, but each insert,
+retry, removal and cascading deletion would have to keep the totals in sync.
+The viewer’s like state would still require a lookup. Grouped counts keep the
+interaction rows as the source of truth. The tradeoff is that database work
+grows with interactions on the selected posts even though the query count stays
+fixed. Revisit counters if measured read latency warrants the extra writes.
+
+`FeedQueryTests` verifies five statements for a populated page. PostgreSQL tests
+race two likes and two retries of the same comment, checking for one row in
+each case. Migration tests upgrade existing posts and check for empty interaction
+tables and open comments.
+
 ## Baseline before pagination (recorded 19 December 2026)
 
-Measured on the fixture with SQLite in tests. `FeedBaselineTests` checks the
-query count.
+Measured on the fixture with SQLite in tests. `FeedQueryTests` now checks
+that a page takes 5 statements (the grouped like and comment counts were added
+in Sprint 3) and sends 20 posts, however many likes or comments they have.
+Comments use the same cursor, oldest first (`page_of(..., newest_first=False)`).
 
-| Measure | Today |
+| Measure | Before pagination |
 | --- | --- |
 | SQL statements for `GET /posts` | 3: the auth user lookup, one posts query, one batched author load (no N+1) |
 | Posts per response | All published posts (60). It grows with every post. |

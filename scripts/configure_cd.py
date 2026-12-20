@@ -12,7 +12,7 @@ from botocore.exceptions import ClientError
 
 ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY = "Nathan0820/ThreadNest"
-ENVIRONMENT = "sprint-1-demo"
+ENVIRONMENT = "threadnest"
 ROLE = "threadnest-demo-github-cd"
 
 
@@ -169,7 +169,7 @@ def main():
         "branch_policies"
     ]
     if any(
-        rule["name"] != "sprint/2" or rule.get("type", "branch") != "branch"
+        rule["name"] != "sprint/3" or rule.get("type", "branch") != "branch"
         for rule in rules
     ):
         raise ValueError(
@@ -179,7 +179,7 @@ def main():
         github(
             "environments/" + ENVIRONMENT + "/deployment-branch-policies",
             "POST",
-            {"name": "sprint/2", "type": "branch"},
+            {"name": "sprint/3", "type": "branch"},
         )
     provider = (
         "arn:aws:iam::"
@@ -219,7 +219,7 @@ def main():
             RoleName=ROLE,
             AssumeRolePolicyDocument=json.dumps(policies["trust"]),
             MaxSessionDuration=3600,
-            Description="GitHub OIDC release access for the Threadnest sprint/2 demo",
+            Description="GitHub OIDC release access for the Threadnest sprint/3 demo",
             Tags=[
                 {"Key": "Project", "Value": "Threadnest"},
                 {"Key": "ManagedBy", "Value": "ThreadnestCD"},
@@ -244,7 +244,7 @@ def main():
             {"name": name, "value": value},
         )
     print(
-        "OIDC role, sprint/2-only environment, and non-secret deployment variables configured. No app release performed."
+        "OIDC role, sprint/3-only environment, and non-secret deployment variables configured. No app release performed."
     )
 
 

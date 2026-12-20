@@ -48,12 +48,14 @@ The release PR must review [the workflow](../../.github/workflows/ci.yml), [envi
 **Carryover to the next planning review**
 
 - The PostgreSQL backend exercise: compare query plans on 10,000 disposable posts before and after any index.
-- Rollout step 3 in the [feed page contract](../../backend/docs/feed-pagination.md): make pages the default and remove the unbounded array reads. One browser test still reads the array.
+- [x] Rollout step 3 in the [feed page contract](../../backend/docs/feed-pagination.md): make pages the default and remove the unbounded array reads. Done at the start of Sprint 3; `paged=true` is still accepted until Sprint 4.
 - After signing out and in on the same tab, Home refetches the previous number of pages once. No data leaks (deferred in PR #19).
 - Rare control characters that Python and JavaScript trim differently, such as U+001F and U+FEFF (noted in PR #20).
 - The two open Sprint 1 items above.
 
 ## Sprint 3 · Likes and comments
+
+[Sprint 3 review](../sprint-3-summary.md)
 
 **Demo** — Jin likes Maya’s post from Home and opens the post to comment. Maya sees one like and one comment. Jin edits the comment, unlikes the post and sees the same totals after reloading.
 
@@ -64,7 +66,9 @@ The release PR must review [the workflow](../../.github/workflows/ci.yml), [envi
 | S3-03 | Add one level of comments, totals and author controls (P3–P4). | Only members can read. Members can add, edit and remove their own comments. Test duplicate submission, pagination, closing and reopening comments, and denied edits by a second account. |
 | S3-04 | Handle hidden and deleted content across both features. | Unpublish, remove an interaction through private history and republish. Only surviving interactions reappear. Delete the post or account and verify related records and counts. |
 
-**Backend exercise.** Compare counting interactions in a grouped query with maintaining counters. Start with grouped queries and test two simultaneous writes against PostgreSQL. Include a migration test with existing posts and no interactions.
+**Verification.** The [browser suite](../../frontend/tests/threadnest.spec.ts) includes the two-member demo and tests failed likes and unlikes, ownership, pagination and hidden posts. Run the demo on its own with `npm run test:e2e -- -g "Sprint 3 demo"` from `frontend/`.
+
+**Backend exercise.** The [feed query notes](../../backend/docs/feed-pagination.md#sprint-3-interaction-counts) compare grouped counts with stored counters. The [PostgreSQL suite](../../backend/tests/test_postgres_migrations.py) checks concurrent writes and runs the [migration tests](../../backend/tests/test_migrations.py) against existing posts with no interactions.
 
 ## Sprint 4 · Followers, following and profiles
 
