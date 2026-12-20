@@ -1162,7 +1162,13 @@ test("reading desk supports private drafts, mobile publishing and device appeara
   ).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   const nav = page.getByRole("navigation", { name: "Mobile navigation" });
-  await nav.getByRole("link", { name: "Drafts" }).click();
+  // Phones swap the Drafts tab for Activity; drafts are one tab away on Posts.
+  await expect(nav.getByRole("link", { name: "Activity" })).toBeVisible();
+  await nav.getByRole("link", { name: "Your posts" }).click();
+  await page
+    .locator(".personal-tabs")
+    .getByRole("link", { name: /Drafts/ })
+    .click();
   await expect(page.locator(".personal-tabs")).toContainText("Drafts 1");
   await expect(
     page.getByRole("button", { name: "Continue", exact: true }),
@@ -1699,6 +1705,84 @@ test("Sprint 5 demo: Activity marks opened entries read and drops undone ones", 
     await expect(jin).toHaveURL(origin + "/");
     await jin.goto("/activity");
     await expect(jin).toHaveURL(origin + "/login?next=/activity");
+  } finally {
+    await maya.close();
+  }
+});
+
+test("Activity unread badge survives reloads, stays private and clears with Mark all as read", async ({
+  page: jin,
+  browser,
+}) => {
+  const maya = await browser.newPage({ baseURL: origin });
+  try {
+    await register(maya, credentials("maya"));
+    const jinUser = await register(jin, credentials("jin"));
+    const postId = await createPost(jin, "Weekend plans");
+    const write = { headers: { Origin: origin } };
+    expect(
+      (
+        await maya.request.put(`/api/people/${jinUser.username}/follow`, write)
+      ).ok(),
+    ).toBe(true);
+    expect(
+      (await maya.request.put(`/api/posts/${postId}/like`, write)).ok(),
+    ).toBe(true);
+
+    const rail = jin.getByRole("complementary", { name: "Main navigation" });
+    await jin.goto("/");
+    await expect(
+      rail.getByRole("link", { name: "Activity, 2 unread", exact: true }),
+    ).toBeVisible();
+    await expect(rail.locator(".unread-pill")).toHaveText("2");
+    await jin.reload();
+    await expect(rail.locator(".unread-pill")).toHaveText("2");
+    // Maya acted, so she has nothing unread.
+    await maya.goto("/");
+    await expect(
+      maya
+        .getByRole("complementary", { name: "Main navigation" })
+        .getByRole("link", { name: "Activity", exact: true }),
+    ).toBeVisible();
+    await expect(maya.locator(".unread-pill")).toHaveCount(0);
+
+    await rail.getByRole("link", { name: "Activity, 2 unread" }).click();
+    await expect(jin.locator(".activity-entry[data-unread]")).toHaveCount(2);
+    await jin.getByRole("button", { name: "Mark all as read" }).click();
+    await expect(jin.locator(".activity-entry[data-unread]")).toHaveCount(0);
+    await expect(rail.locator(".unread-pill")).toHaveCount(0);
+    await expect(
+      jin.getByRole("button", { name: "Mark all as read" }),
+    ).toHaveCount(0);
+    expect((await jin.request.put("/api/activity/read", write)).status()).toBe(
+      204,
+    );
+    await jin.reload();
+    await expect(jin.locator(".activity-entry")).toHaveCount(2);
+    await expect(jin.locator(".activity-entry[data-unread]")).toHaveCount(0);
+
+    // A new comment shows on the phone tab bar, which has Activity in place of Drafts.
+    expect(
+      (
+        await maya.request.post(`/api/posts/${postId}/comments`, {
+          ...write,
+          data: { content: "Count me in.", client_id: "unread-0001" },
+        })
+      ).ok(),
+    ).toBe(true);
+    await jin.setViewportSize({ width: 390, height: 844 });
+    await jin.goto("/");
+    const tabs = jin.getByRole("navigation", { name: "Mobile navigation" });
+    await expect(tabs.getByRole("link", { name: "Drafts" })).toHaveCount(0);
+    await tabs.getByRole("link", { name: "Activity, 1 unread" }).click();
+    await expect(jin).toHaveURL(origin + "/activity");
+    await expect(jin.locator(".activity-entry[data-unread]")).toHaveCount(1);
+
+    await jin.setViewportSize({ width: 1280, height: 720 });
+    await jin.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(jin).toHaveURL(origin + "/");
+    await expect(jin.locator(".unread-pill")).toHaveCount(0);
+    expect((await jin.request.get("/api/activity/unread")).status()).toBe(401);
   } finally {
     await maya.close();
   }

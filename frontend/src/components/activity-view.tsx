@@ -1,8 +1,12 @@
 "use client";
 import Link from "next/link";
+import { useState } from "react";
+import useSWR, { useSWRConfig } from "swr";
 import useSWRInfinite from "swr/infinite";
+import { toast } from "sonner";
 import {
   Bell,
+  CheckCheck,
   Heart,
   House,
   LockKeyhole,
@@ -15,8 +19,8 @@ import { FollowButton } from "@/components/follow-button";
 import { timeAgo } from "@/components/post-card";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/user-avatar";
-import { clientRequest } from "@/lib/client-api";
-import { activityKey } from "@/lib/feeds";
+import { clientRequest, errorMessage } from "@/lib/client-api";
+import { activityKey, unreadKey } from "@/lib/feeds";
 import type { ActivityItem, ActivityPage } from "@/lib/types";
 
 const icons = { follow: UserPlus, like: Heart, comment: MessageCircle };
@@ -36,7 +40,14 @@ export function ActivityView() {
         shouldRetryOnError: false,
       },
     );
+  const { mutate: refresh } = useSWRConfig();
+  const { data: unread } = useSWR<{ count: number }>(
+    user ? unreadKey : null,
+    clientRequest,
+  );
+  const [marking, setMarking] = useState(false);
   const entries = data?.flatMap((page) => page.items) ?? [];
+  const anyUnread = !!unread?.count || entries.some((entry) => !entry.read);
   // Unread entries first, each section newest first.
   const sections = [
     ["New", entries.filter((entry) => !entry.read)],
@@ -47,21 +58,39 @@ export function ActivityView() {
   // the entry simply shows as new again next time.
   function open(entry: ActivityItem) {
     if (entry.read) return;
+    showRead((item) => item.id === entry.id);
+    clientRequest(`/api/activity/${entry.id}/read`, {
+      method: "PUT",
+      // Survives the page unloading, e.g. a reload right after opening the entry.
+      keepalive: true,
+    }).then(
+      () => refresh(unreadKey),
+      () => mutate(),
+    );
+  }
+  function showRead(match: (item: ActivityItem) => boolean) {
     void mutate(
       (pages) =>
         pages?.map((page) => ({
           ...page,
           items: page.items.map((item) =>
-            item.id === entry.id ? { ...item, read: true } : item,
+            match(item) ? { ...item, read: true } : item,
           ),
         })),
       { revalidate: false },
     );
-    clientRequest(`/api/activity/${entry.id}/read`, {
-      method: "PUT",
-      // Survives the page unloading, e.g. a reload right after opening the entry.
-      keepalive: true,
-    }).catch(() => mutate());
+  }
+  async function markAll() {
+    setMarking(true);
+    try {
+      await clientRequest("/api/activity/read", { method: "PUT" });
+      showRead(() => true);
+      await refresh(unreadKey, { count: 0 }, { revalidate: false });
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setMarking(false);
+    }
   }
 
   return (
@@ -74,6 +103,17 @@ export function ActivityView() {
             Only you can see this.
           </p>
         </div>
+        {anyUnread && (
+          <Button
+            variant="outline"
+            className="mark-all"
+            onClick={markAll}
+            disabled={marking}
+          >
+            <CheckCheck size={15} />
+            Mark all as read
+          </Button>
+        )}
       </header>
       {error && !data ? (
         <ErrorState error={error} retry={() => mutate()} />

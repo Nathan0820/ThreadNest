@@ -98,6 +98,13 @@ through `PUT /api/activity/{id}/read`. New followers get a Follow back button.
 `activityKey` in `src/lib/feeds.ts` is cleared on sign-in and sign-out, and
 `refreshPeople` reloads it after a follow.
 
+The unread count (`/api/activity/unread`, `unreadKey`) shows as a pill on
+Activity in the side nav and on the phone tab bar, where Activity replaces
+Drafts (drafts stay on the Your posts tab). It refreshes on window focus and
+every 60 seconds, after opening an entry and after **Mark all as read**
+(`PUT /api/activity/read`), and is cleared with the rest of the cache on
+sign-out.
+
 Published posts show a like button and count in every feed and on the post
 page. A click updates the cached feeds and post at once through
 `updateCachedPost`, then calls `PUT` or `DELETE /api/posts/{id}/like`.

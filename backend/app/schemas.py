@@ -166,6 +166,10 @@ class ActivityPage(BaseModel):
     next_cursor: str | None
 
 
+class UnreadCount(BaseModel):
+    count: int
+
+
 class DeleteAccount(BaseModel):
     model_config = ConfigDict(extra="forbid")
     username: str = Field(min_length=3, max_length=30)

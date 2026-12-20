@@ -298,6 +298,8 @@ read.
 | --- | --- |
 | `GET /users/me/activity` | Your Activity, newest first, paged like `GET /posts`: `id`, `kind` (`follow`, `like` or `comment`), `actor_username`, `actor_picture_id`, `followed_by_me` (for Follow back), `post_id`, `post_title`, `comment_content`, `created_at` and `read`. |
 | `PUT /users/me/activity/{id}/read` | Mark one entry read. Safe to repeat. Another member's entry is a 404. |
+| `GET /users/me/activity/unread` | `{"count": N}`: your unread entries that the list would show. |
+| `PUT /users/me/activity/read` | Mark all as read, including entries hidden on drafted posts, so republishing doesn't bring back old news as new. Safe to repeat. |
 
 Entries on a post moved to drafts are hidden, and come back if it's published
 again. The filter runs before the page limit, so pages stay full. A page costs
