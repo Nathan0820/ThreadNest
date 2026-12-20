@@ -138,6 +138,7 @@ Next APIs.
 - Client code calls only same-origin `/api/*` through `lib/client-api.ts`
   (`clientRequest`) and SWR. Clear the SWR cache on sign-in and sign-out.
 - `getSession()` is a React `cache()`d server helper used by pages.
+- **UI design:** every signed-in screen and the sign-in pages follow `docs/design/` ("The Reading Desk"). Look at `docs/design/screens/*.png` and read `docs/design/README.md` before building or restyling UI, including features from later sprints. It overrides the app sections of `DESIGN.md`. The landing page keeps its own design.
 - `components/ui/*` are shadcn-generated files; prefer composing them over editing
   them. Theming uses `next-themes` (Light/Dark/System).
 - User-facing copy uses curly apostrophes (’) and short, friendly sentences.

@@ -142,6 +142,8 @@ components:
 
 # Design System: Threadnest
 
+> **App screens have moved on.** For the signed-in app and the sign-in pages, follow `docs/design/` ("The Reading Desk": lake-tinted tokens, Georgia page titles, screens through Sprint 7). Where it disagrees with the app sections below, `docs/design/` wins. The landing-page sections here still apply.
+
 ## Overview
 
 **Creative North Star: "The Lakeside Notebook"**
