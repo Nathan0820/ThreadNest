@@ -45,7 +45,7 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
 ## Backend architecture (`backend/app`)
 
 - `main.py` builds the app and includes the routers `health`, `users`, `pictures`,
-  `auth`, `posts`, `comments`, `history` and `activity`. At startup it calls `get_jwt_secret()`, so the API **refuses to
+  `auth`, `posts`, `comments`, `history`, `activity` and `moderation`. At startup it calls `get_jwt_secret()`, so the API **refuses to
   start without `JWT_SECRET_KEY` of at least 32 bytes**. For `/users`, `/login` and
   `/users/me/delete`, a custom 422 handler removes the echoed input so passwords
   never appear in error bodies. Add any new credential-bearing route to that set.
@@ -57,6 +57,9 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
   binding**, an HMAC of the user's password hash, so tokens die when the account
   is deleted or a numeric ID is reused. Login on an unknown email checks
   `DUMMY_PASSWORD_HASH` anyway so response timing doesn't reveal which emails exist.
+- `rate_limits.py`: Postgres-backed fixed-window limits. Write routes depend on
+  `limit_writes` instead of `get_current_user`; login and registration call `hit()`.
+  A 429 carries `Retry-After`.
 - `dependencies.py`: `get_current_user` and `get_optional_user`. If an
   `Authorization` header is present but invalid, the request gets a 401; the
   dependency never falls back to anonymous.
@@ -83,6 +86,10 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
     through `routers/history.py` (`/users/me/likes`, `/users/me/comments`),
     which never shows a hidden post's title.
   - Responses expose `author_username`/`author_picture_id`, never the email.
+  - Filter what other members may see with `Post.listed` (published and not
+    hidden by an operator), never `Post.published` alone. Operators
+    (`users.is_operator`, set only by `scripts/set_operator.py`) hide posts
+    through `PUT /posts/{id}/hidden`; each change adds a `moderation_actions` row.
 - Profile pictures (`routers/pictures.py`): the browser crops images to a 256×256
   JPEG. The backend accepts only `image/jpeg` of 96 KB or less at exactly 256×256,
   re-encodes it with Pillow to strip metadata, and stores it in Postgres under a
@@ -94,7 +101,7 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
 ### Migrations
 
 - Alembic revisions live in `backend/migrations/versions/` and are named
-  `NNNN_description.py` with `revision = "NNNN"`. The newest is `0007`.
+  `NNNN_description.py` with `revision = "NNNN"`. The newest is `0009`.
 - **Every model change needs a new migration** with a working `downgrade()`.
   `test_migrations.py` checks that a fresh schema matches the models, and CI runs
   a schema-drift check against Postgres.
@@ -154,7 +161,7 @@ Next APIs.
   branches, and on manual dispatch. It has four checks: backend + Postgres
   migrations, Docker/Compose smoke, AWS CloudFormation validation (cfn-lint +
   guard rules in `infra/aws/security.guard`), and frontend lint/build/types/Playwright.
-- **Pushes to the current release branch (`sprint/5`) also deploy.** It moves to the next `sprint/N` only when a sprint closes. The tested image goes to ECR, migrations run,
+- **Pushes to the current release branch (`sprint/6`) also deploy.** It moves to the next `sprint/N` only when a sprint closes. The tested image goes to ECR, migrations run,
   the ECS Fargate service is updated (Singapore, `ap-southeast-1`), and then the
   tested Next.js bundle is deployed to Amplify Gen 3 (Tokyo, `ap-northeast-1`).
   Deploys authenticate through GitHub OIDC and use no static keys. The deploy

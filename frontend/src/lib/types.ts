@@ -4,6 +4,7 @@ export type User = {
   picture_id?: string | null;
   email: string;
   created_at: string;
+  is_operator?: boolean;
 };
 export type Post = {
   id: number;
@@ -18,6 +19,7 @@ export type Post = {
   liked_by_me: boolean;
   comment_count: number;
   comments_open: boolean;
+  hidden?: boolean;
 };
 export type Comment = {
   id: number;
@@ -80,5 +82,20 @@ export type ActivityItem = {
 };
 export type ActivityPage = {
   items: ActivityItem[];
+  next_cursor: string | null;
+};
+export type ModerationItem = {
+  id: number;
+  action: "hide" | "unhide";
+  reason: string;
+  created_at: string;
+  operator_username: string | null;
+  post_id: number | null;
+  post_title: string | null;
+  post_author_username: string | null;
+  post_hidden: boolean;
+};
+export type ModerationPage = {
+  items: ModerationItem[];
   next_cursor: string | null;
 };

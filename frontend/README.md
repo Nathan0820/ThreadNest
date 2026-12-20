@@ -105,6 +105,16 @@ every 60 seconds, after opening an entry and after **Mark all as read**
 (`PUT /api/activity/read`), and is cleared with the rest of the cache on
 sign-out.
 
+Operators (`is_operator` on the session user) get Hide post or Un-hide post
+in any published post's `…` menu. It asks for a reason (1–500 characters) and
+calls `PUT /api/posts/{id}/hidden`. Hidden posts carry a “Hidden by an
+operator” badge, which their author also sees. `/moderation` (desktop nav, operators
+only; members get the not-found page) reads `/api/moderation` 20 at a time
+with `moderationKey`, cleared with the rest of the cache. Browser tests grant
+the role with `python3 scripts/test-backend.py operator <username>`, which
+reaches the test API's database through `BROWSER_TEST_DIR` (set by
+`playwright.config.ts`).
+
 Published posts show a like button and count in every feed and on the post
 page. A click updates the cached feeds and post at once through
 `updateCachedPost`, then calls `PUT` or `DELETE /api/posts/{id}/like`.
@@ -128,7 +138,7 @@ Moving a post to drafts hides its likes and comments. Republishing restores only
 `/api/account/history/[kind]` and `/api/account/history/[kind]/[id]`, where
 `kind` is `likes` or `comments`.
 
-Pushes to `sprint/5` release the backend
+Pushes to `sprint/6` release the backend
 before the Amplify preview in Tokyo. See the
 [hosting and deployment guide](../infra/aws/frontend-deployment.md).
 

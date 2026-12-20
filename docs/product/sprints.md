@@ -104,11 +104,30 @@ The release PR must review [the workflow](../../.github/workflows/ci.yml), [envi
 
 Carried over: the hosting and budget decision.
 
-## Roadmap after Sprint 5
+## Sprint 6 · Limits and operator controls
+
+[Sprint 6 review](../sprint-6-summary.md)
+
+**Demo** — A client keeps failing to sign in as Maya, gets a 429 with a retry time, and signs in after waiting. Jin posts too fast and is told when he can post again. Omar, an operator, hides Jin’s post with a reason, and it disappears from every feed, profile and Activity list. Maya can’t hide posts. Omar’s audit log shows who hid the post, when and why. When Omar un-hides it, it comes back.
+
+| Order | Work item | Completion test |
+| --- | --- | --- |
+| S6-01 | Add rate limits (P6). Counters live in a Postgres `rate_limits` table and are updated with one atomic upsert per request (migration `0008`). Sign-in is limited per email and per client address. Writes (posts, comments, likes, follows) are limited per account. Going over the limit returns 429 with `Retry-After`, and the UI says when to try again. Keep the existing Argon2 concurrency cap. | Concurrent requests can’t go past the limit. The limit resets after the window. One person’s failures can’t lock others out beyond the per-email cap. A 429 never echoes the password. |
+| S6-02 | Let operators hide and un-hide posts. Add `users.is_operator`, set only by a `backend/scripts/set_operator.py` task. Add `posts.hidden_at` and a `moderation_actions` audit table (operator, post, action, reason, time). Add `PUT` and `DELETE /posts/{id}/hidden`, both requiring a reason. Hidden posts drop out through the existing visibility filters, and the author sees a “hidden by an operator” notice. | A member gets 403. Each hide and un-hide writes one audit row in the same transaction. Feeds, profiles, counts and Activity all leave out hidden posts. |
+| S6-03 | Add the operator UI. Operators see Hide or Un-hide in the post menu, which opens a reason dialog. Add a `/moderation` audit log page, adapted from design screen 18 without the reports queue. | Members never see the controls, and the page returns 404 for them. The e2e demo passes. |
+
+**Client address decision.** FastAPI sees only the Next.js gateway’s address. The gateway will forward the client address in a header signed with a shared secret, and the backend will trust it only when the signature checks out. If that turns out too costly, the fallback is to limit sign-in by email only. The limits themselves (planned at 5 failed sign-ins per 15 minutes and 30 writes a minute) are set in S6-01.
+
+**Verification.** The [browser suite](../../frontend/tests/threadnest.spec.ts) includes the Sprint 6 demo and the sign-in limit test. The demo also passed on the hosted preview on 21 December 2026 ([Sprint 6 review](../sprint-6-summary.md)). Run them with `npm run test:e2e -- -g "Sprint 6 demo|sign-ins are paused"` from `frontend/`.
+
+**Backend exercise.** The [limits and operator notes](../../backend/docs/limits-and-operators.md) compare an atomic upsert with read-then-write and per-process counters under 50 concurrent attempts, and measure the cost of filtering hidden posts.
+
+Carried over: `GATEWAY_SECRET` on the hosted app (per-address limits), and the hosting and budget decision, needed before Sprint 9.
+
+## Roadmap after Sprint 6
 
 | Sprint | User outcome and scope | Backend lesson | Exit demo |
 | --- | --- | --- | --- |
-| 6 · Limits and operator controls, P6 (slimmed) | Rate limits on sign-in and writes. An operator role that can hide and un-hide posts, with an audit log. Reports, mute and the review queue (design screens 17–18) are dropped. | Compare rate-limit storage options, keep limits correct under concurrent requests, and enforce a role beyond ownership. | A client that keeps failing to sign in gets a 429 with a retry time and recovers after it. An operator hides a post and it disappears everywhere; a member can't. The audit log records who hid it and why. |
 | — · Hosting decision | Choose where the app runs after the AWS free tier, including object storage for media. | Compare cost, cold starts and data migration. | The demo stays online within the agreed budget. |
 | 7 · Account access, P7 | Verify email and recover a lost password. Recheck account deletion across follows, likes, comments and activity. | Handle expiring single-use tokens, delivery failures, recovery abuse and session invalidation. | A tester recovers access using a test mailbox. A reused link fails, prior sessions stop working and unrelated accounts are unchanged. |
 | 8 · Private accounts, P11 | A member can make their account private. Only approved followers see their posts; follow requests show in Activity. Everything stays members-only. | Apply a per-viewer visibility rule across feeds, profiles, posts, comments, likes, counts and Activity. | Maya goes private. Jin’s follow becomes a request; he sees nothing until Maya approves, then her posts appear. Omar, not approved, never does. |

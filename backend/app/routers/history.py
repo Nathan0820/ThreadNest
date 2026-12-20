@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from .. import models, schemas
 from ..database import get_db
 from ..dependencies import get_current_user
+from ..rate_limits import limit_writes
 from .posts import page_of, page_params, remove_like
 
 
@@ -22,7 +23,7 @@ def with_titles(db: Session, page: dict, user: models.User, fields) -> dict:
 
     def title(post_id):
         post = posts[post_id]
-        return post.title if post.published or post.author_id == user.id else None
+        return post.title if post.listed or post.author_id == user.id else None
 
     items = [
         {"post_id": row.post_id, "post_title": title(row.post_id), "created_at": row.created_at,
@@ -46,7 +47,7 @@ def my_likes(
 def remove_my_like(
     post_id: int = Path(ge=1, le=2147483647),
     db: Session = Depends(get_db),
-    user=Depends(get_current_user),
+    user=Depends(limit_writes),
 ):
     # Always 204: whether the post exists or is hidden is not revealed.
     remove_like(db, user.id, post_id)
@@ -68,7 +69,7 @@ def my_comments(
 def remove_my_comment(
     comment_id: int = Path(ge=1, le=2147483647),
     db: Session = Depends(get_db),
-    user=Depends(get_current_user),
+    user=Depends(limit_writes),
 ):
     # Allowed while the post is hidden or comments are closed; other members' comments are a 404.
     removed = db.query(models.Comment).filter_by(id=comment_id, author_id=user.id).delete(synchronize_session=False)

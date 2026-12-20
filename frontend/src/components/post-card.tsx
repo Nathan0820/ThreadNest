@@ -21,6 +21,8 @@ import {
   Heart,
   MessageCircle,
   MessageCircleOff,
+  Eye,
+  EyeOff,
   LockKeyhole,
   MoreHorizontal,
   Pencil,
@@ -32,6 +34,8 @@ import { useApp } from "@/components/app-shell";
 import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -99,6 +103,9 @@ export function PostCard({
   const { mutate } = useSWRConfig();
   const router = useRouter();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [moderating, setModerating] = useState(false);
+  const [reason, setReason] = useState("");
+  const [savingHidden, setSavingHidden] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [copied, setCopied] = useState(false);
   const [liking, setLiking] = useState(false);
@@ -109,6 +116,8 @@ export function PostCard({
   // Counts the likes made here; a new key replays the animation, and loading a liked post plays nothing.
   const [burst, setBurst] = useState(0);
   const mine = !!user && post.author_id === user.id;
+  // Operators can hide or un-hide any published post; drafts never reach them.
+  const operator = !!user?.is_operator && post.published;
   useMinuteClock();
   // Lists clamp every body; "Read more" shows only when the clamp actually cuts text.
   const body = useRef<HTMLParagraphElement>(null);
@@ -174,6 +183,29 @@ export function PostCard({
       setLikeFailure({ liked, message: errorMessage(error) });
     } finally {
       setLiking(false);
+    }
+  }
+  async function setHidden() {
+    const hidden = !post.hidden;
+    setSavingHidden(true);
+    try {
+      await clientRequest(`/api/posts/${post.id}/hidden`, {
+        method: "PUT",
+        body: { hidden, reason },
+      });
+      setModerating(false);
+      setReason("");
+      await updateCachedPost(mutate, post.id, { hidden });
+      await refreshPosts(mutate);
+      toast.success(
+        hidden
+          ? "Post hidden. It’s in the moderation log."
+          : "Post is visible again. It’s in the moderation log.",
+      );
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSavingHidden(false);
     }
   }
   async function setCommentsOpen(open: boolean) {
@@ -278,7 +310,13 @@ export function PostCard({
               Draft
             </Badge>
           )}
-          {mine && (
+          {post.hidden && (
+            <Badge variant="secondary" className="draft-badge">
+              <EyeOff size={11} />
+              Hidden by an operator
+            </Badge>
+          )}
+          {(mine || operator) && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -291,43 +329,56 @@ export function PostCard({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => compose(post)}>
-                  <Pencil size={15} />
-                  {post.published ? "Edit post" : "Edit draft"}
-                </DropdownMenuItem>
-                {post.published && (
-                  <DropdownMenuItem
-                    onSelect={() => setCommentsOpen(!post.comments_open)}
-                  >
-                    {post.comments_open ? (
-                      <MessageCircleOff size={15} />
-                    ) : (
-                      <MessageCircle size={15} />
+                {operator && (
+                  <DropdownMenuItem onSelect={() => setModerating(true)}>
+                    {post.hidden ? <Eye size={15} /> : <EyeOff size={15} />}
+                    {post.hidden ? "Un-hide post" : "Hide post"}
+                  </DropdownMenuItem>
+                )}
+                {operator && mine && <DropdownMenuSeparator />}
+                {mine && (
+                  <>
+                    <DropdownMenuItem onSelect={() => compose(post)}>
+                      <Pencil size={15} />
+                      {post.published ? "Edit post" : "Edit draft"}
+                    </DropdownMenuItem>
+                    {post.published && (
+                      <DropdownMenuItem
+                        onSelect={() => setCommentsOpen(!post.comments_open)}
+                      >
+                        {post.comments_open ? (
+                          <MessageCircleOff size={15} />
+                        ) : (
+                          <MessageCircle size={15} />
+                        )}
+                        {post.comments_open
+                          ? "Close comments"
+                          : "Reopen comments"}
+                      </DropdownMenuItem>
                     )}
-                    {post.comments_open ? "Close comments" : "Reopen comments"}
-                  </DropdownMenuItem>
+                    {post.published && (
+                      <DropdownMenuItem
+                        disabled={updating}
+                        onSelect={() => changeVisibility(false)}
+                      >
+                        <FilePenLine size={15} />
+                        Move to drafts
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem onSelect={copyLink}>
+                      <Copy size={15} />
+                      Copy link
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onSelect={() => setConfirmDelete(true)}
+                      className="text-destructive"
+                    >
+                      <Trash2 size={15} />
+                      Delete post
+                    </DropdownMenuItem>
+                  </>
                 )}
-                {post.published && (
-                  <DropdownMenuItem
-                    disabled={updating}
-                    onSelect={() => changeVisibility(false)}
-                  >
-                    <FilePenLine size={15} />
-                    Move to drafts
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem onSelect={copyLink}>
-                  <Copy size={15} />
-                  Copy link
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onSelect={() => setConfirmDelete(true)}
-                  className="text-destructive"
-                >
-                  <Trash2 size={15} />
-                  Delete post
-                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           )}
@@ -479,6 +530,47 @@ export function PostCard({
             </div>
           )}
       </div>
+      <AlertDialog open={moderating} onOpenChange={setModerating}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {post.hidden ? "Un-hide this post?" : "Hide this post?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {post.hidden
+                ? `“${post.title}” will show up again for every member.`
+                : `“${post.title}” will leave every feed, profile and Activity list. Its author still sees it, marked hidden.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="grid gap-2">
+            <Label htmlFor={`hide-reason-${post.id}`}>
+              Reason (members never see it)
+            </Label>
+            <Textarea
+              id={`hide-reason-${post.id}`}
+              value={reason}
+              maxLength={500}
+              onChange={(event) => setReason(event.target.value)}
+            />
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={savingHidden}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(event) => {
+                // Stay open until the request finishes, so a failure keeps the reason.
+                event.preventDefault();
+                void setHidden();
+              }}
+              disabled={savingHidden || !reason.trim()}
+            >
+              {savingHidden && <Loader2 className="animate-spin" size={15} />}
+              {post.hidden ? "Un-hide post" : "Hide post"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>
           <AlertDialogHeader>

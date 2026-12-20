@@ -5,12 +5,14 @@ import unittest
 from uuid import uuid4
 
 from alembic import command
+from fastapi import HTTPException
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app.database import engine as application_engine
 from app import models
+from app.rate_limits import hit
 from app.routers.posts import add_like, insert_once
 from tests import test_migrations
 from tests.support import migration_config
@@ -80,3 +82,26 @@ class PostgreSQLMigrationTests(test_migrations.MigrationTests):
 
     def test_racing_follows_add_one_row(self):
         self.race(lambda session: insert_once(session, models.Follow, follower_id=10, followed_id=11), "follows")
+
+    def test_concurrent_attempts_never_pass_the_limit(self):
+        with self.engine.begin() as connection:
+            command.upgrade(migration_config(connection), "head")
+        start, outcomes = threading.Barrier(10), []
+
+        def attempt():
+            with Session(self.engine) as session:
+                start.wait()
+                try:
+                    hit(session, "login:email:race@example.com", (3, 60))
+                    outcomes.append(200)
+                except HTTPException as error:
+                    outcomes.append(error.status_code)
+
+        threads = [threading.Thread(target=attempt) for _ in range(10)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(10)
+        self.assertEqual(sorted(outcomes), [200] * 3 + [429] * 7)
+        with self.engine.connect() as connection:
+            self.assertEqual(connection.execute(text("SELECT hits FROM rate_limits")).scalar_one(), 10)

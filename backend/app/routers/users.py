@@ -2,13 +2,14 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Path, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from .. import models, schemas
 from ..database import get_db
 from ..dependencies import get_current_user
+from ..rate_limits import SIGNUP_PER_ADDRESS, client_address, hit, limit_writes
 from ..security import hash_password, verify_password
 from .posts import insert_once, notify, page_of, page_params, with_counts
 
@@ -28,7 +29,7 @@ def get_me(current_user: models.User = Depends(get_current_user)):
 @router.post("/me/delete", status_code=status.HTTP_204_NO_CONTENT)
 def delete_account(
     confirmation: schemas.DeleteAccount,
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(limit_writes),
     db: Session = Depends(get_db),
 ):
     # A different account may have signed in from another browser tab.
@@ -61,7 +62,7 @@ def member(username: str, db: Session) -> models.User:
 
 
 def published_by(db: Session, user: models.User):
-    return db.query(models.Post).filter(models.Post.author_id == user.id, models.Post.published.is_(True))
+    return db.query(models.Post).filter(models.Post.author_id == user.id, models.Post.listed)
 
 
 def profile(db: Session, user: models.User, viewer: models.User) -> dict:
@@ -90,7 +91,7 @@ def get_profile(
 def follow(
     username: str = Username,
     db: Session = Depends(get_db),
-    viewer: models.User = Depends(get_current_user),
+    viewer: models.User = Depends(limit_writes),
 ):
     user = member(username, db)
     if user.id == viewer.id:
@@ -110,7 +111,7 @@ def follow(
 def unfollow(
     username: str = Username,
     db: Session = Depends(get_db),
-    viewer: models.User = Depends(get_current_user),
+    viewer: models.User = Depends(limit_writes),
 ):
     user = member(username, db)
     db.query(models.Follow).filter_by(follower_id=viewer.id, followed_id=user.id).delete(synchronize_session=False)
@@ -196,7 +197,10 @@ def profile_posts(
     response_model=schemas.UserResponse,
     responses={409: {"description": "Username or email already registered"}},
 )
-def register_user(user: schemas.UserCreate, db: Session = Depends(get_db)):
+def register_user(user: schemas.UserCreate, request: Request, db: Session = Depends(get_db)):
+    address = client_address(request)
+    if address:
+        hit(db, f"signup:address:{address}", SIGNUP_PER_ADDRESS)
     new_user = models.User(
         username=user.username,
         email=str(user.email),

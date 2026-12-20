@@ -197,8 +197,29 @@ HTTP 401 with a Bearer authentication challenge.
 
 The frontend signs out by clearing its HttpOnly session cookie. The API has no
 server-side token revocation or logout endpoint; a copied token remains valid
-until expiry. Refresh tokens, email verification, recovery, and rate limits are
-not implemented yet. Tokens expire after 30 minutes; log in again to obtain one.
+until expiry. Refresh tokens, email verification and recovery are not implemented yet. Tokens expire after 30 minutes; log in again to obtain one.
+
+### Rate limits
+
+Counters live in the `rate_limits` table (migration `0008`), one fixed window per
+key, updated with a single atomic upsert so concurrent requests can't slip past a
+limit and every API task shares the count (`app/rate_limits.py`).
+
+| What | Key | Limit |
+| --- | --- | --- |
+| Sign-in | email | 5 attempts in 15 minutes; a successful sign-in clears it |
+| Sign-in | browser address | 20 attempts in 15 minutes |
+| Sign-up | browser address | 5 in an hour |
+| Writes (posts, comments, likes, follows, history, picture, account deletion) | account | 60 a minute |
+
+Over a limit the API answers `429` with `Retry-After` in seconds, and the gateway
+turns it into “Please try again in N minutes.” Limits are counted before Argon2,
+so throttled sign-ins cost no hashing. The API only sees the Next.js gateway's
+address, so per-address limits apply only when `GATEWAY_SECRET` (at least 32
+characters) is set on both sides; the gateway then sends `X-Client-Address` with
+`X-Gateway-Secret`, and a request without the matching secret is never trusted.
+The [Sprint 6 notes](docs/limits-and-operators.md) compare this with a
+read-then-write counter and per-process memory.
 
 ### Profile pictures
 
@@ -305,6 +326,34 @@ Entries on a post moved to drafts are hidden, and come back if it's published
 again. The filter runs before the page limit, so pages stay full. A page costs
 two queries whatever its size: the entries with their actor, post and comment
 joined in, and one for Follow back.
+
+### Operators
+
+An operator can hide and un-hide any published post with
+`PUT /posts/{id}/hidden` and a body of `{"hidden": true|false, "reason": "..."}`
+(reason 1–500 characters). Members get `403`. A hidden post is treated like a
+draft for everyone except its author, who sees it flagged with `"hidden": true`,
+and operators, who can still open it to review it. It drops out of feeds,
+profiles, post counts, comments and Activity, and returns when un-hidden;
+republishing doesn't undo a hide. Each change writes one `moderation_actions`
+row (operator, post, action, reason, time) in the same transaction; repeating
+the current state writes nothing. Audit rows survive deletion of the post or
+the operator (their IDs become null). Migration `0009` adds the table,
+`posts.hidden_at` and `users.is_operator`.
+
+The flag can only be set from the command line, never through the API:
+
+```sh
+cd backend
+venv/bin/python -m scripts.set_operator omar            # grant
+venv/bin/python -m scripts.set_operator omar --revoke   # revoke
+```
+
+`GET /users/me` returns `is_operator`. `GET /moderation/actions` is the audit
+log, newest first and paged like `GET /posts`: `id`, `action`, `reason`,
+`created_at`, `operator_username`, `post_id`, `post_title`,
+`post_author_username` and `post_hidden`. A post its author has since moved to
+drafts or deleted shows no title. Members get `404`.
 
 ### Account deletion
 

@@ -1,4 +1,11 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
+// One fresh folder per run for the test API's database, shared with the tests (workers inherit it).
+process.env.BROWSER_TEST_DIR ??= mkdtempSync(
+  join(tmpdir(), "threadnest-browser-tests-"),
+);
 export default defineConfig({
   testDir: "./tests",
   fullyParallel: false,

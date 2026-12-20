@@ -50,10 +50,20 @@ export const commentSchema = commentEditSchema
   .extend({ client_id: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) })
   .strict();
 export const commentsOpenSchema = z.object({ open: z.boolean() }).strict();
+export const hiddenSchema = z
+  .object({
+    hidden: z.boolean(),
+    reason: z
+      .string()
+      .trim()
+      .min(1, "Give a reason.")
+      .max(500, "Keep the reason under 500 characters."),
+  })
+  .strict();
 
 export function safeReturnPath(value: string | null | undefined) {
   return value &&
-    (/^\/(mine|drafts|account|following|activity)$/.test(value) ||
+    (/^\/(mine|drafts|account|following|activity|moderation)$/.test(value) ||
       /^\/post\/[1-9]\d*$/.test(value))
     ? value
     : "/";

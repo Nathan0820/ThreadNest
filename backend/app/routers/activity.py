@@ -18,7 +18,7 @@ def visible(query, user: models.User):
     """Your entries, minus those on a post moved to drafts (they come back if it is published again)."""
     return query.outerjoin(models.Post, models.Post.id == models.Activity.post_id).filter(
         models.Activity.recipient_id == user.id,
-        or_(models.Activity.post_id.is_(None), models.Post.published.is_(True)),
+        or_(models.Activity.post_id.is_(None), models.Post.listed),
     )
 
 

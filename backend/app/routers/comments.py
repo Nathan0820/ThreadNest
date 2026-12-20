@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, selectinload
 from .. import models, schemas
 from ..database import get_db
 from ..dependencies import get_current_user
+from ..rate_limits import limit_writes
 from .posts import insert_once, notify, page_of, page_params, require_author, visible_post, with_counts
 
 
@@ -50,10 +51,10 @@ def add_comment(
     comment: schemas.CommentCreate,
     post_id: int = PostId,
     db: Session = Depends(get_db),
-    user=Depends(get_current_user),
+    user=Depends(limit_writes),
 ):
     post = visible_post(post_id, db, user)
-    if not post.published:
+    if not post.listed:
         raise HTTPException(status_code=409, detail="Publish the post before anyone can comment")
     if not post.comments_open:
         raise HTTPException(status_code=409, detail="Comments are closed")
@@ -87,7 +88,7 @@ def edit_comment(
     post_id: int = PostId,
     comment_id: int = Path(ge=1, le=2147483647),
     db: Session = Depends(get_db),
-    user=Depends(get_current_user),
+    user=Depends(limit_writes),
 ):
     post = visible_post(post_id, db, user)
     comment = own_comment(db, post, comment_id, user)
@@ -105,7 +106,7 @@ def remove_comment(
     post_id: int = PostId,
     comment_id: int = Path(ge=1, le=2147483647),
     db: Session = Depends(get_db),
-    user=Depends(get_current_user),
+    user=Depends(limit_writes),
 ):
     # Allowed even when comments are closed (PRD P4).
     comment = own_comment(db, visible_post(post_id, db, user), comment_id, user)
@@ -119,7 +120,7 @@ def set_comments_open(
     settings: schemas.CommentSettings,
     post_id: int = PostId,
     db: Session = Depends(get_db),
-    user=Depends(get_current_user),
+    user=Depends(limit_writes),
 ):
     post = visible_post(post_id, db, user, lock=True)
     require_author(post, user)
