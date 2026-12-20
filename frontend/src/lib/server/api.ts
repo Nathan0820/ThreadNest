@@ -230,3 +230,24 @@ export function postId(value: string) {
     throw new ApiError(404, messages[404]);
   return value;
 }
+const missingMember = "We couldn’t find that member.";
+export function username(value: string) {
+  if (!/^[A-Za-z0-9_]{3,30}$/.test(value))
+    throw new ApiError(404, missingMember);
+  return value.toLowerCase();
+}
+// The shared 404 copy talks about posts; on profile routes a 404 means the member.
+export const memberError = (error: unknown) =>
+  error instanceof ApiError && error.status === 404
+    ? new ApiError(404, missingMember)
+    : error;
+// Forward only the page parameters to a paged FastAPI list; FastAPI validates them.
+export function withPage(request: Request, path: string) {
+  const incoming = new URL(request.url).searchParams;
+  const query = new URLSearchParams();
+  for (const name of ["limit", "cursor"]) {
+    const value = incoming.get(name);
+    if (value !== null) query.set(name, value);
+  }
+  return query.size ? path + "?" + query : path;
+}

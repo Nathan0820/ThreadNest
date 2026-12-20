@@ -253,6 +253,29 @@ posts that were unpublished and are now hidden from them. `post_title` is
 
 Republishing a post brings back only the likes and comments that remain.
 
+### Profiles
+
+Signed-in members can read any member's profile. Guests get 401 and unknown
+usernames 404. Usernames match case-insensitively.
+
+| Request | What it does |
+| --- | --- |
+| `GET /users/{username}` | `username`, `picture_id`, `post_count` (published posts only), `follower_count`, `following_count`, and whether you follow them (`followed_by_me`) or they follow you (`follows_me`). Never the email. |
+| `GET /users/{username}/posts` | That member's published posts, paged like `GET /posts`. Drafts never appear, even for their author. |
+| `PUT /users/{username}/follow` | Follow. Safe to repeat. Returns the profile. Following yourself is a 400. |
+| `DELETE /users/{username}/follow` | Unfollow. Safe to repeat. Returns the profile. |
+| `GET /users/{username}/followers`, `/following` | Newest first, paged like feeds: `username`, `picture_id`, `followed_by_me`, `follows_me`. |
+
+The `follows` table (migration `0006`) has a `(follower_id, followed_id)`
+primary key, so each direction exists once, and a check constraint rejects
+self-follows. The key also serves "who does X follow"; `ix_follows_followed_id`
+serves "who follows X". Both foreign keys cascade, so deleting an account
+removes its follows in both directions.
+
+`GET /posts/following` is the Following feed: published posts by the members
+you follow, newest first and paged like `GET /posts`. Following nobody gives an
+empty page. See [the feed query notes](docs/feed-pagination.md#sprint-4-following-feed).
+
 Authenticated `PUT /users/me/picture` accepts a raw 256 × 256 JPEG up to
 96 KiB. The API re-encodes it and returns a new `picture_id`. Public
 `GET /users/pictures/{picture_id}` serves the current thumbnail. Posts include

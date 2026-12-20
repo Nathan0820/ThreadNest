@@ -2,37 +2,55 @@ import type { ScopedMutator } from "swr";
 import { unstable_serialize } from "swr/infinite";
 import type { FeedScope, Post, PostPage } from "@/lib/types";
 
-const scopes: FeedScope[] = ["home", "mine", "drafts"];
+const scopes: FeedScope[] = ["home", "following", "mine", "drafts"];
 const firstPage: Record<FeedScope, string> = {
   home: "/api/posts",
+  following: "/api/posts/following",
   mine: "/api/posts/mine?published=true",
   drafts: "/api/posts/mine?published=false",
 };
 const cursorPrefix = (path: string) =>
   path + (path.includes("?") ? "&" : "?") + "cursor=";
+type PageKey = (
+  index: number,
+  previous: { next_cursor: string | null } | null,
+) => string | null;
+const pager =
+  (path: string): PageKey =>
+  (index, previous) =>
+    index === 0
+      ? path
+      : previous?.next_cursor
+        ? cursorPrefix(path) + encodeURIComponent(previous.next_cursor)
+        : null;
 // One stable getKey per feed, so unstable_serialize finds the same list again.
 export const feedKey = Object.fromEntries(
-  scopes.map((scope) => [
-    scope,
-    (index: number, previous: PostPage | null) =>
-      index === 0
-        ? firstPage[scope]
-        : previous?.next_cursor
-          ? cursorPrefix(firstPage[scope]) +
-            encodeURIComponent(previous.next_cursor)
-          : null,
-  ]),
-) as Record<
-  FeedScope,
-  (index: number, previous: PostPage | null) => string | null
->;
+  scopes.map((scope) => [scope, pager(firstPage[scope])]),
+) as Record<FeedScope, PageKey>;
+// Profile lists are opened by name, so their getKeys are made on first visit and kept.
+const profilePaths = new Map<string, PageKey>();
+export function peopleKey(
+  username: string,
+  list: "posts" | "followers" | "following",
+) {
+  const path = `/api/people/${username}/${list}`;
+  if (!profilePaths.has(path)) profilePaths.set(path, pager(path));
+  return profilePaths.get(path)!;
+}
+const allFeeds = () => [
+  ...Object.values(feedKey),
+  ...[...profilePaths].flatMap(([path, key]) =>
+    path.endsWith("/posts") ? [key] : [],
+  ),
+];
 const isPostKey = (key: unknown) =>
-  typeof key === "string" && key.startsWith("/api/posts");
-const isFeedPage = (key: unknown) =>
   typeof key === "string" &&
-  Object.values(firstPage).some(
-    (path) => key === path || key.startsWith(cursorPrefix(path)),
-  );
+  (key.startsWith("/api/posts") || key.startsWith("/api/people/"));
+const isPageOf = (paths: Iterable<string>) => (key: unknown) =>
+  typeof key === "string" &&
+  [...paths].some((path) => key === path || key.startsWith(cursorPrefix(path)));
+const isFeedPage = (key: unknown) =>
+  isPageOf([...Object.values(firstPage), ...profilePaths.keys()])(key);
 
 // Filtered mutate() skips useSWRInfinite lists, so each feed is named by its own key.
 export async function refreshPosts(mutate: ScopedMutator) {
@@ -40,7 +58,7 @@ export async function refreshPosts(mutate: ScopedMutator) {
   await mutate(isFeedPage, undefined, { revalidate: false });
   await Promise.all([
     mutate((key) => isPostKey(key) && !isFeedPage(key)),
-    ...scopes.map((scope) => mutate(unstable_serialize(feedKey[scope]))),
+    ...allFeeds().map((key) => mutate(unstable_serialize(key))),
   ]);
 }
 
@@ -58,9 +76,9 @@ export async function updateCachedPost(
       (current?: { data: Post }) => current && { data: swap(current.data) },
       { revalidate: false },
     ),
-    ...scopes.map((scope) =>
+    ...allFeeds().map((key) =>
       mutate(
-        unstable_serialize(feedKey[scope]),
+        unstable_serialize(key),
         (pages?: PostPage[]) =>
           pages?.map((page) => ({ ...page, items: page.items.map(swap) })),
         { revalidate: false },
@@ -69,12 +87,31 @@ export async function updateCachedPost(
   ]);
 }
 
+// After a follow or unfollow: profile counts, every loaded follower list and the Following feed.
+export async function refreshPeople(mutate: ScopedMutator) {
+  const lists = [...profilePaths].filter(([path]) => !path.endsWith("/posts"));
+  lists.push([firstPage.following, feedKey.following]);
+  // As in refreshPosts: drop cached pages so every loaded page is fetched again.
+  await mutate(isPageOf(lists.map(([path]) => path)), undefined, {
+    revalidate: false,
+  });
+  await Promise.all([
+    mutate(
+      (key) =>
+        typeof key === "string" &&
+        key.startsWith("/api/people/") &&
+        !isFeedPage(key),
+    ),
+    ...lists.map(([, key]) => mutate(unstable_serialize(key))),
+  ]);
+}
+
 // Sign-in and sign-out drop everything, so no account sees another's private posts.
 export async function clearCache(mutate: ScopedMutator) {
   await Promise.all([
     mutate(() => true, undefined, { revalidate: false }),
-    ...scopes.map((scope) =>
-      mutate(unstable_serialize(feedKey[scope]), undefined, {
+    ...[...Object.values(feedKey), ...profilePaths.values()].map((key) =>
+      mutate(unstable_serialize(key), undefined, {
         revalidate: false,
       }),
     ),

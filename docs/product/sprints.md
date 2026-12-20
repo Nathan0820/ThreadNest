@@ -48,7 +48,7 @@ The release PR must review [the workflow](../../.github/workflows/ci.yml), [envi
 **Carryover to the next planning review**
 
 - The PostgreSQL backend exercise: compare query plans on 10,000 disposable posts before and after any index.
-- [x] Rollout step 3 in the [feed page contract](../../backend/docs/feed-pagination.md): make pages the default and remove the unbounded array reads. Done at the start of Sprint 3; `paged=true` is still accepted until Sprint 4.
+- [x] Rollout step 3 in the [feed page contract](../../backend/docs/feed-pagination.md): make pages the default and remove the unbounded array reads. Done at the start of Sprint 3; the `paged` parameter was removed in Sprint 4.
 - After signing out and in on the same tab, Home refetches the previous number of pages once. No data leaks (deferred in PR #19).
 - Rare control characters that Python and JavaScript trim differently, such as U+001F and U+FEFF (noted in PR #20).
 - The two open Sprint 1 items above.
@@ -80,7 +80,9 @@ The release PR must review [the workflow](../../.github/workflows/ci.yml), [envi
 | S4-02 | Add follow and unfollow controls, counts and both paginated lists. | Enforce a unique directed pair and reject self-follows. Concurrent retries leave correct totals. Verify both sides after account deletion. |
 | S4-03 | Add the Following feed beside Home (P10). | With three accounts, show the followed author’s published posts only. Verify empty state, pagination, unfollow, unpublish and sign-out. Home requires sign-in. |
 
-**Backend exercise.** Draw the two foreign keys from a follow to users. Compare indexes for listing followers versus following. Inspect the joined feed query on the Sprint 2 dataset and explain why privacy filters must run before pagination.
+**Verification.** The [browser suite](../../frontend/tests/threadnest.spec.ts) includes the two-member demo and the three-account Following feed test. The demo also passed on the hosted preview on 20 December 2026 ([Sprint 4 review](../sprint-4-summary.md)). Run it on its own with `npm run test:e2e -- -g "Sprint 4 demo"` from `frontend/`.
+
+**Backend exercise.** The [Following feed notes](../../backend/docs/feed-pagination.md#sprint-4-following-feed) draw both foreign keys from a follow to users, compare the indexes for each list and inspect the joined feed query with PostgreSQL timings on 10,000 posts.
 
 ## Roadmap after Sprint 4
 

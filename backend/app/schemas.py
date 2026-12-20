@@ -124,6 +124,29 @@ class UserResponse(BaseModel):
     created_at: datetime
 
 
+class ProfileResponse(BaseModel):
+    # Public to signed-in members: never the email, and drafts are not counted.
+    username: str
+    picture_id: str | None = None
+    post_count: int
+    follower_count: int
+    following_count: int
+    followed_by_me: bool
+    follows_me: bool
+
+
+class Connection(BaseModel):
+    username: str
+    picture_id: str | None = None
+    followed_by_me: bool
+    follows_me: bool
+
+
+class ConnectionPage(BaseModel):
+    items: list[Connection]
+    next_cursor: str | None
+
+
 class DeleteAccount(BaseModel):
     model_config = ConfigDict(extra="forbid")
     username: str = Field(min_length=3, max_length=30)

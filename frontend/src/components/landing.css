@@ -525,34 +525,87 @@
   .welcome {
     --settle: cubic-bezier(0.2, 0.78, 0.22, 1);
   }
+  /* Each thought is inked in left to right; padding keeps descenders and italic overhang inside the mask. */
   .pitch h1 > *,
-  .pitch p,
-  .pitch > div,
-  .sample {
-    animation: arrive 0.85s var(--settle) backwards;
+  .sample h2 span {
+    width: fit-content;
+    padding: 0.08em 0.14em 0.22em;
+    margin: -0.08em -0.14em -0.22em;
+    mask: linear-gradient(90deg, #000 34%, transparent 66%) 0 0 / 300% 100%
+      no-repeat;
+    animation: write 1s var(--settle) backwards;
+  }
+  .pitch h1 > * {
+    margin-inline: auto;
+    animation-delay: 0.1s;
   }
   .pitch em {
-    animation-delay: 0.12s;
+    animation-delay: 0.42s;
   }
-  .pitch p {
-    animation-delay: 0.24s;
+  .pitch p,
+  .pitch > div {
+    animation: arrive 0.85s var(--settle) backwards 0.62s;
   }
   .pitch > div {
-    animation-delay: 0.32s;
+    animation-delay: 0.74s;
   }
   .sample {
-    animation-delay: 0.42s;
+    animation: surface 1.05s var(--settle) backwards 0.86s;
+  }
+  .sample h2 span {
+    animation-duration: 0.7s;
+  }
+  .sample h2 span[data-first] {
+    animation-delay: 1.5s;
   }
   .vista::before {
     animation: dawn 1.6s var(--settle) backwards;
   }
   .vista .flock {
-    animation: glide 3.8s var(--settle) backwards;
+    animation:
+      glide 3.8s var(--settle) backwards,
+      drift 34s ease-in-out 3.8s infinite alternate;
   }
-  .vista .clouds {
-    animation: glide 4.6s var(--settle) both reverse;
+  /* Ambient loops use translate so they compose with the entrance transforms. */
+  /* Negative delays start each cloud mid-swing, already moving, so nothing waits or stalls on load. */
+  .vista .clouds path {
+    --drift: -150px; /* the first cloud's flat left edge stays off screen */
+    animation: drift 40s ease-in-out -20s infinite alternate;
   }
-  .sample h2 span,
+  .vista .clouds path:nth-child(2) {
+    --drift: 130px;
+    animation-duration: 52s;
+    animation-delay: -26s;
+  }
+  .vista .clouds path:nth-child(3) {
+    --drift: 110px;
+    animation-duration: 34s;
+    animation-delay: -17s;
+  }
+  .vista .flock use {
+    animation: bob 3.2s ease-in-out infinite alternate;
+  }
+  .vista .flock use:nth-child(2n) {
+    animation-duration: 2.6s;
+    animation-delay: -1.3s;
+  }
+  .vista .flock use:nth-child(3) {
+    animation-duration: 3.8s;
+  }
+  .vista .ripples rect {
+    animation: shimmer 4.5s ease-in-out infinite alternate;
+  }
+  .vista .ripples rect:nth-child(3n + 1) {
+    animation-duration: 6s;
+    animation-delay: -2s;
+  }
+  .vista .ripples rect:nth-child(3n + 2) {
+    animation-duration: 3.4s;
+    animation-delay: -1s;
+  }
+  .vista[data-still] :is(.flock, .clouds path, .flock use, .ripples rect) {
+    animation-play-state: paused;
+  }
   .sample-output,
   .questions details[open] p,
   .tour-step p:not([hidden]) {
@@ -600,6 +653,34 @@
     from {
       opacity: 0;
       transform: translateY(1.1rem);
+    }
+  }
+  @keyframes drift {
+    to {
+      translate: var(--drift, 60px) 0;
+    }
+  }
+  @keyframes bob {
+    to {
+      translate: 0 -5px;
+    }
+  }
+  @keyframes shimmer {
+    to {
+      opacity: 0.25;
+    }
+  }
+  @keyframes write {
+    from {
+      mask-position: 100% 0;
+      filter: blur(5px);
+    }
+  }
+  @keyframes surface {
+    from {
+      opacity: 0;
+      transform: translateY(3rem) scale(0.96);
+      box-shadow: 0 2px 6px #102e3500;
     }
   }
   @keyframes dawn {

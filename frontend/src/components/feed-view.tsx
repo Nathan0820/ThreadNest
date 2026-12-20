@@ -27,7 +27,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ClientError, clientRequest, errorMessage } from "@/lib/client-api";
 import { feedKey } from "@/lib/feeds";
-import type { FeedScope, Post, PostPage } from "@/lib/types";
+import type { FeedScope, Post, PostPage, Profile } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 // Varied line lengths so a loading feed reads like posts, not a grid of blocks.
@@ -118,6 +118,48 @@ export function ErrorState({
     </div>
   );
 }
+// Retry, Load more or the end of the list, under every paged post list.
+export function FeedFooter({
+  error,
+  retry,
+  hasMore,
+  loadingMore,
+  more,
+  end,
+}: {
+  error: unknown;
+  retry: () => void;
+  hasMore: boolean;
+  loadingMore: boolean;
+  more: () => void;
+  end: string;
+}) {
+  return error ? (
+    <div className="feed-more" role="alert">
+      <p>
+        <CircleAlert size={15} />
+        {errorMessage(error)}
+      </p>
+      <Button variant="outline" onClick={retry}>
+        <RefreshCw size={15} />
+        Try again
+      </Button>
+    </div>
+  ) : hasMore ? (
+    <div className="feed-more">
+      <Button variant="outline" onClick={more} disabled={loadingMore}>
+        {loadingMore && <Loader2 className="animate-spin" size={15} />}
+        {loadingMore ? "Loading…" : "Load more"}
+      </Button>
+    </div>
+  ) : (
+    <div className="feed-end">
+      <span />
+      {end}
+      <span />
+    </div>
+  );
+}
 const copy = {
   home: {
     title: "Home",
@@ -125,6 +167,13 @@ const copy = {
     empty: "A quiet start.",
     hint: "Be the first to put a thought out into the world.",
     action: "Write the first post",
+  },
+  following: {
+    title: "Home",
+    description: "Newest posts from the people you follow.",
+    empty: "No one here yet",
+    hint: "Tap a name on any post to see their profile and follow them. Their new posts show up here.",
+    action: "Find people on Home",
   },
   mine: {
     title: "Your posts",
@@ -156,6 +205,13 @@ function dayLabel(value: string, today: Date) {
 export function FeedView({ scope }: { scope: FeedScope }) {
   const { user, compose, unavailable, writing } = useApp();
   const info = copy[scope];
+  const home = scope === "home" || scope === "following";
+  // Shares the profile's cache key, so following someone updates this count too.
+  const { data: me } = useSWR<Profile>(
+    user && scope === "following" ? `/api/people/${user.username}` : null,
+    clientRequest,
+  );
+  const followed = me?.following_count;
   const router = useRouter();
   const { data, error, isLoading, isValidating, mutate, size, setSize } =
     useSWRInfinite<PostPage>(
@@ -192,10 +248,7 @@ export function FeedView({ scope }: { scope: FeedScope }) {
       <header className="feed-header">
         <div>
           <h1>{info.title}</h1>
-          <p>
-            {scope === "home" && <UsersRound size={15} />}
-            {info.description}
-          </p>
+          {!home && <p>{info.description}</p>}
         </div>
         <Button
           variant="ghost"
@@ -207,7 +260,33 @@ export function FeedView({ scope }: { scope: FeedScope }) {
           <RefreshCw className={cn(isValidating && "animate-spin")} size={17} />
         </Button>
       </header>
-      {scope === "home" ? (
+      {home && (
+        <div className="personal-tabs">
+          <Link
+            href="/"
+            aria-current={scope === "home" ? "page" : undefined}
+            className={cn(scope === "home" && "selected")}
+          >
+            Everyone
+          </Link>
+          <Link
+            href="/following"
+            aria-current={scope === "following" ? "page" : undefined}
+            className={cn(scope === "following" && "selected")}
+          >
+            Following
+          </Link>
+        </div>
+      )}
+      {home && (
+        <p className="visibility">
+          <UsersRound size={14} />
+          {scope === "following" && followed
+            ? `Newest posts from the ${followed === 1 ? "person" : `${followed} people`} you follow.`
+            : info.description}
+        </p>
+      )}
+      {scope === "following" ? null : scope === "home" ? (
         <>
           <div className="feed-composer">
             <UserAvatar
@@ -300,59 +379,54 @@ export function FeedView({ scope }: { scope: FeedScope }) {
           </div>
           {posts.map((post, index) => (
             <Fragment key={post.id}>
-              {scope === "home" && days[index] !== days[index - 1] && (
+              {home && days[index] !== days[index - 1] && (
                 <h2 className="day">{days[index]}</h2>
               )}
               <PostCard post={post} />
             </Fragment>
           ))}
-          {error ? (
-            <div className="feed-more" role="alert">
-              <p>
-                <CircleAlert size={15} />
-                {errorMessage(error)}
-              </p>
-              <Button variant="outline" onClick={() => mutate()}>
-                <RefreshCw size={15} />
-                Try again
-              </Button>
-            </div>
-          ) : hasMore ? (
-            <div className="feed-more">
-              <Button
-                variant="outline"
-                onClick={() => setSize(size + 1)}
-                disabled={loadingMore}
-              >
-                {loadingMore && <Loader2 className="animate-spin" size={15} />}
-                {loadingMore ? "Loading…" : "Load more"}
-              </Button>
-            </div>
-          ) : (
-            <div className="feed-end">
-              <span />
-              {scope === "drafts"
+          <FeedFooter
+            error={error}
+            retry={() => mutate()}
+            hasMore={hasMore}
+            loadingMore={loadingMore}
+            more={() => setSize(size + 1)}
+            end={
+              scope === "drafts"
                 ? "That’s every draft."
-                : "You’re all caught up"}
-              <span />
-            </div>
-          )}
+                : scope === "following"
+                  ? "You’re all caught up with the people you follow"
+                  : "You’re all caught up"
+            }
+          />
         </div>
       ) : (
         <div className="empty-state">
           <span className="empty-icon">
-            {scope === "drafts" ? (
+            {scope === "following" ? (
+              <UsersRound size={26} />
+            ) : scope === "drafts" ? (
               <FilePenLine size={26} />
             ) : (
               <SquarePen size={26} />
             )}
           </span>
-          <h2>{info.empty}</h2>
-          <p>{info.hint}</p>
-          <Button variant="outline" onClick={() => compose()}>
-            {info.action}
-            <ArrowRight size={15} />
-          </Button>
+          <h2>{followed ? "Nothing new yet" : info.empty}</h2>
+          <p>
+            {followed
+              ? "The people you follow haven’t shared a post yet."
+              : info.hint}
+          </p>
+          {scope === "following" ? (
+            <Button asChild>
+              <Link href="/">{info.action}</Link>
+            </Button>
+          ) : (
+            <Button variant="outline" onClick={() => compose()}>
+              {info.action}
+              <ArrowRight size={15} />
+            </Button>
+          )}
         </div>
       )}
     </>

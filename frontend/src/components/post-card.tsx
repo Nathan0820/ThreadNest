@@ -254,7 +254,18 @@ export function PostCard({
       />
       <div className="post-main">
         <div className="post-byline">
-          <strong>{author}</strong>
+          <strong>
+            {post.author_username ? (
+              <Link
+                href={`/people/${post.author_username}`}
+                className="author-link"
+              >
+                {author}
+              </Link>
+            ) : (
+              author
+            )}
+          </strong>
           <time
             dateTime={post.created_at}
             title={apiDate(post.created_at).toLocaleString()}

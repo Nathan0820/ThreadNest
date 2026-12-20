@@ -9,6 +9,7 @@ import {
   Plus,
   SquarePen,
   UserRound,
+  UsersRound,
   LockKeyhole,
   CircleAlert,
   RefreshCw,
@@ -21,6 +22,7 @@ import { Landing, prompts } from "@/components/landing";
 import { Brand } from "@/components/brand";
 
 import { UserAvatar } from "@/components/user-avatar";
+import { FollowingRail } from "@/components/following-rail";
 import { ComposerDialog, forgetComposer } from "@/components/composer-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -109,6 +111,9 @@ export function AppShell({
       setLoggingOut(false);
     }
   }
+  // The Following tab is part of Home.
+  const current = (href: string) =>
+    pathname === href || (href === "/" && pathname === "/following");
   const authPage = pathname === "/login" || pathname === "/register";
   useEffect(() => {
     if (!session.user || authPage) return;
@@ -187,6 +192,7 @@ export function AppShell({
             className={cn(
               "app-grid",
               pathname === "/account" && "account-grid",
+              /^\/people\/[^/]+$/.test(pathname) && "profile-grid",
             )}
           >
             <aside className="desktop-rail" aria-label="Main navigation">
@@ -205,9 +211,9 @@ export function AppShell({
                     href={href}
                     className={cn(
                       "nav-link",
-                      pathname === href && "nav-link-active",
+                      current(href) && "nav-link-active",
                     )}
-                    aria-current={pathname === href ? "page" : undefined}
+                    aria-current={current(href) ? "page" : undefined}
                   >
                     <Icon aria-hidden="true" size={19} strokeWidth={1.8} />
                     <span>{label}</span>
@@ -337,6 +343,26 @@ export function AppShell({
                 </section>
               </aside>
             )}
+            {session.user && pathname === "/following" && (
+              <aside className="right-rail">
+                <FollowingRail username={session.user.username} />
+              </aside>
+            )}
+            {session.user && /^\/people\/[^/]+$/.test(pathname) && (
+              <aside className="right-rail">
+                <section className="members-see">
+                  <h2>What members see</h2>
+                  <p>
+                    <UsersRound size={15} /> Username, published posts, and who
+                    follows whom.
+                  </p>
+                  <p>
+                    <LockKeyhole size={15} /> Never an email address, and never
+                    drafts.
+                  </p>
+                </section>
+              </aside>
+            )}
             {(pathname === "/mine" || pathname === "/drafts") && (
               <aside className="right-rail">
                 <section>
@@ -365,8 +391,8 @@ export function AppShell({
                 key={href}
                 href={href}
                 aria-label={label}
-                aria-current={pathname === href ? "page" : undefined}
-                className={cn(pathname === href && "active")}
+                aria-current={current(href) ? "page" : undefined}
+                className={cn(current(href) && "active")}
               >
                 <Icon size={21} />
                 {label === "Your posts" ? "Posts" : label}
@@ -384,8 +410,8 @@ export function AppShell({
                 key={href}
                 href={href}
                 aria-label={label}
-                aria-current={pathname === href ? "page" : undefined}
-                className={cn(pathname === href && "active")}
+                aria-current={current(href) ? "page" : undefined}
+                className={cn(current(href) && "active")}
               >
                 <Icon size={21} />
                 {label === "Your posts" ? "Posts" : label}

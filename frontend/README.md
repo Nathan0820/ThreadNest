@@ -74,6 +74,23 @@ from the request for up to two recent drafts. `src/lib/feeds.ts` refreshes every
 edit, publication or deletion, and clears all cached posts on sign-in and
 sign-out. The views also use the `author_username` fields from FastAPI.
 
+Author names link to `/people/{username}`, a read-only profile with the
+member's username, published post count and published posts, read through
+`/api/people/{username}` and `/api/people/{username}/posts`. Legacy posts
+without an author have no link. `peopleKey` in `src/lib/feeds.ts` keeps
+each visited profile's pages in step with likes and edits.
+
+Profiles show follower and following counts and a Follow / Follow back /
+Following button (none on your own). `/people/{username}/followers` and
+`/following` list people 20 at a time with the same button. Following goes
+through `PUT`/`DELETE /api/people/{username}/follow`, then `refreshPeople`
+reloads profile counts, every loaded list and the Following feed.
+
+Home has Everyone and Following tabs. `/following` (signed in only) reads
+`/api/posts/following`: published posts from the people you follow, 20 at a
+time, with a "You follow N people" panel beside it. With no one followed it
+links back to Home.
+
 Published posts show a like button and count in every feed and on the post
 page. A click updates the cached feeds and post at once through
 `updateCachedPost`, then calls `PUT` or `DELETE /api/posts/{id}/like`.
@@ -97,7 +114,7 @@ Moving a post to drafts hides its likes and comments. Republishing restores only
 `/api/account/history/[kind]` and `/api/account/history/[kind]/[id]`, where
 `kind` is `likes` or `comments`.
 
-Pushes to `sprint/3` release the backend
+Pushes to `sprint/4` release the backend
 before the Amplify preview in Tokyo. See the
 [hosting and deployment guide](../infra/aws/frontend-deployment.md).
 

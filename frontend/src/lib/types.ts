@@ -31,7 +31,7 @@ export type Comment = {
 };
 export type CommentPage = { items: Comment[]; next_cursor: string | null };
 export type Session = { user: User | null; unavailable: boolean };
-export type FeedScope = "home" | "mine" | "drafts";
+export type FeedScope = "home" | "following" | "mine" | "drafts";
 export type PostPage = { items: Post[]; next_cursor: string | null };
 export type OwnerPostPage = PostPage & {
   published_total: number;
@@ -46,3 +46,22 @@ export type HistoryItem = {
   content?: string;
 };
 export type HistoryPage = { items: HistoryItem[]; next_cursor: string | null };
+export type Profile = {
+  username: string;
+  picture_id: string | null;
+  post_count: number;
+  follower_count: number;
+  following_count: number;
+  followed_by_me: boolean;
+  follows_me: boolean;
+};
+export type Connection = {
+  username: string;
+  picture_id: string | null;
+  followed_by_me: boolean;
+  follows_me: boolean;
+};
+export type ConnectionPage = {
+  items: Connection[];
+  next_cursor: string | null;
+};
