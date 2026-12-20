@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from .. import models, schemas
 from ..database import get_db
 from ..dependencies import get_current_user
-from .posts import page_of, page_params
+from .posts import page_of, page_params, remove_like
 
 
 router = APIRouter(prefix="/users/me", tags=["History"])
@@ -49,7 +49,7 @@ def remove_my_like(
     user=Depends(get_current_user),
 ):
     # Always 204: whether the post exists or is hidden is not revealed.
-    db.query(models.Like).filter_by(user_id=user.id, post_id=post_id).delete(synchronize_session=False)
+    remove_like(db, user.id, post_id)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

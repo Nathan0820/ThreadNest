@@ -122,3 +122,41 @@ class Follow(Base):
         TIMESTAMP(timezone=True), nullable=False, server_default=func.now(),
         default=lambda: datetime.now(timezone.utc),
     )
+
+
+class Activity(Base):
+    """One entry in a member's private Activity: a new follower, or a like or comment on their post.
+
+    Written in the same transaction as the action. Undoing a like or follow deletes the entry in code;
+    every foreign key cascades, so deleting the comment, post or either account removes it too.
+    """
+
+    __tablename__ = "activities"
+    __table_args__ = (
+        CheckConstraint("kind IN ('follow', 'like', 'comment')", name="ck_activities_kind"),
+        CheckConstraint("actor_id <> recipient_id", name="ck_activities_not_self"),
+        # A member's Activity, newest first, paged with the (created_at, id) cursor.
+        Index("ix_activities_recipient_id_created_at_id", "recipient_id", "created_at", "id"),
+    )
+
+    id = Column(Integer, primary_key=True, nullable=False)
+    recipient_id = Column(
+        Integer, ForeignKey("users.id", name="fk_activities_recipient_id_users", ondelete="CASCADE"), nullable=False
+    )
+    # shortcut: no index on actor_id, so deleting an account scans activities; add one if that gets slow.
+    actor_id = Column(
+        Integer, ForeignKey("users.id", name="fk_activities_actor_id_users", ondelete="CASCADE"), nullable=False
+    )
+    kind = Column(String(16), nullable=False)
+    # Indexed so deleting a post or comment, and undoing a like, find their entries without a scan.
+    post_id = Column(
+        Integer, ForeignKey("posts.id", name="fk_activities_post_id_posts", ondelete="CASCADE"), index=True
+    )
+    comment_id = Column(
+        Integer, ForeignKey("comments.id", name="fk_activities_comment_id_comments", ondelete="CASCADE"), index=True
+    )
+    created_at = Column(
+        TIMESTAMP(timezone=True), nullable=False, server_default=func.now(),
+        default=lambda: datetime.now(timezone.utc),
+    )
+    read_at = Column(TIMESTAMP(timezone=True), nullable=True)

@@ -283,6 +283,17 @@ Authenticated `PUT /users/me/picture` accepts a raw 256 × 256 JPEG up to
 authenticated `DELETE /users/me/picture` and account deletion invalidate the
 previous URL.
 
+### Activity records
+
+Following someone, or liking or commenting on their post, adds an entry to
+their Activity in the same transaction (the `activities` table, migration
+`0007`). Repeats and retried comments add nothing, and acting on your own post
+adds no entry. Unfollowing, unliking (also from private history) and deleting
+the comment remove the entry. Every foreign key cascades, so deleting the post
+or either account removes it too. `read_at` stays empty until the entry is
+read; the migration backfills existing follows, likes and comments as already
+read. The Activity API and page arrive in S5-02.
+
 ### Account deletion
 
 Send an authenticated `POST /users/me/delete` with the current username and
