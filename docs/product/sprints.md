@@ -86,6 +86,8 @@ The release PR must review [the workflow](../../.github/workflows/ci.yml), [envi
 
 ## Sprint 5 · Activity
 
+[Sprint 5 review](../sprint-5-summary.md)
+
 **Demo** — Maya follows Jin, likes Jin’s post and comments on it. Jin sees 3 unread items, opens the comment and Maya’s profile, and still has 1 unread after reloading. Maya unlikes the post and Jin unpublishes it, and those entries disappear from Jin’s Activity.
 
 | Order | Work item | Completion test |
@@ -96,7 +98,7 @@ The release PR must review [the workflow](../../.github/workflows/ci.yml), [envi
 
 **Storage decision.** Store each entry in an `activities` table with the recipient, actor, kind, optional post and comment, `created_at` and a nullable `read_at`. Foreign keys cascade, so deleting a post, comment or account removes its entries. The alternative is to build the list on the fly from follows, likes and comments with a separate read-state table. That avoids writing twice, but every page has to merge three sources and read state has no single row to live on.
 
-**Verification.** The [browser suite](../../frontend/tests/threadnest.spec.ts) includes the Sprint 5 demo and the unread badge test (reloads, privacy, Mark all as read, the phone tab and sign-out). Run them with `npm run test:e2e -- -g "Activity"` from `frontend/`.
+**Verification.** The [browser suite](../../frontend/tests/threadnest.spec.ts) includes the Sprint 5 demo and the unread badge test (reloads, privacy, Mark all as read, the phone tab and sign-out). The demo also passed on the hosted preview on 20 December 2026 ([Sprint 5 review](../sprint-5-summary.md)). Run them with `npm run test:e2e -- -g "Activity"` from `frontend/`.
 
 **Backend exercise.** The [Activity notes](../../backend/docs/feed-pagination.md#sprint-5-activity) compare the stored table with building the list on the fly (0.08 ms against 4.2 ms for a page on 10,000 posts), compare the paging index with a partial unread index for the badge, and show why the visibility filter runs before the page limit.
 
