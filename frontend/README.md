@@ -91,6 +91,20 @@ Home has Everyone and Following tabs. `/following` (signed in only) reads
 time, with a "You follow N people" panel beside it. With no one followed it
 links back to Home.
 
+`/activity` (signed in only, design screen 16) reads `/api/activity` 20 at a
+time and groups loaded entries into New (unread) and Earlier. Opening an entry
+links to the post or the follower's profile and marks only that entry read
+through `PUT /api/activity/{id}/read`. New followers get a Follow back button.
+`activityKey` in `src/lib/feeds.ts` is cleared on sign-in and sign-out, and
+`refreshPeople` reloads it after a follow.
+
+The unread count (`/api/activity/unread`, `unreadKey`) shows as a pill on
+Activity in the side nav and on the phone tab bar, where Activity replaces
+Drafts (drafts stay on the Your posts tab). It refreshes on window focus and
+every 60 seconds, after opening an entry and after **Mark all as read**
+(`PUT /api/activity/read`), and is cleared with the rest of the cache on
+sign-out.
+
 Published posts show a like button and count in every feed and on the post
 page. A click updates the cached feeds and post at once through
 `updateCachedPost`, then calls `PUT` or `DELETE /api/posts/{id}/like`.
@@ -114,7 +128,7 @@ Moving a post to drafts hides its likes and comments. Republishing restores only
 `/api/account/history/[kind]` and `/api/account/history/[kind]/[id]`, where
 `kind` is `likes` or `comments`.
 
-Pushes to `sprint/4` release the backend
+Pushes to `sprint/5` release the backend
 before the Amplify preview in Tokyo. See the
 [hosting and deployment guide](../infra/aws/frontend-deployment.md).
 

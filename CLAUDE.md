@@ -16,7 +16,7 @@ A members-only short-post social app (like Threads). It has two deployables:
   fixed set of operations to FastAPI.
 
 The app has no microservices, queues or Redis. Search is not built yet;
-likes, comments, profiles and following are (see `docs/product/sprints.md`). Post lists are paged
+likes, comments, profiles, following and Activity are (see `docs/product/sprints.md`). Post lists are paged
 with a cursor (`backend/docs/feed-pagination.md`).
 
 ## Commands
@@ -45,7 +45,7 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
 ## Backend architecture (`backend/app`)
 
 - `main.py` builds the app and includes the routers `health`, `users`, `pictures`,
-  `auth`, `posts`, `comments` and `history`. At startup it calls `get_jwt_secret()`, so the API **refuses to
+  `auth`, `posts`, `comments`, `history` and `activity`. At startup it calls `get_jwt_secret()`, so the API **refuses to
   start without `JWT_SECRET_KEY` of at least 32 bytes**. For `/users`, `/login` and
   `/users/me/delete`, a custom 422 handler removes the echoed input so passwords
   never appear in error bodies. Add any new credential-bearing route to that set.
@@ -94,7 +94,7 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
 ### Migrations
 
 - Alembic revisions live in `backend/migrations/versions/` and are named
-  `NNNN_description.py` with `revision = "NNNN"`. The newest is `0006`.
+  `NNNN_description.py` with `revision = "NNNN"`. The newest is `0007`.
 - **Every model change needs a new migration** with a working `downgrade()`.
   `test_migrations.py` checks that a fresh schema matches the models, and CI runs
   a schema-drift check against Postgres.
@@ -154,7 +154,7 @@ Next APIs.
   branches, and on manual dispatch. It has four checks: backend + Postgres
   migrations, Docker/Compose smoke, AWS CloudFormation validation (cfn-lint +
   guard rules in `infra/aws/security.guard`), and frontend lint/build/types/Playwright.
-- **Pushes to `sprint/1` also deploy.** The tested image goes to ECR, migrations run,
+- **Pushes to the current release branch (`sprint/5`) also deploy.** It moves to the next `sprint/N` only when a sprint closes. The tested image goes to ECR, migrations run,
   the ECS Fargate service is updated (Singapore, `ap-southeast-1`), and then the
   tested Next.js bundle is deployed to Amplify Gen 3 (Tokyo, `ap-northeast-1`).
   Deploys authenticate through GitHub OIDC and use no static keys. The deploy

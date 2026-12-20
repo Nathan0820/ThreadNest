@@ -84,16 +84,39 @@ The release PR must review [the workflow](../../.github/workflows/ci.yml), [envi
 
 **Backend exercise.** The [Following feed notes](../../backend/docs/feed-pagination.md#sprint-4-following-feed) draw both foreign keys from a follow to users, compare the indexes for each list and inspect the joined feed query with PostgreSQL timings on 10,000 posts.
 
-## Roadmap after Sprint 4
+## Sprint 5 · Activity
+
+[Sprint 5 review](../sprint-5-summary.md)
+
+**Demo** — Maya follows Jin, likes Jin’s post and comments on it. Jin sees 3 unread items, opens the comment and Maya’s profile, and still has 1 unread after reloading. Maya unlikes the post and Jin unpublishes it, and those entries disappear from Jin’s Activity.
+
+| Order | Work item | Completion test |
+| --- | --- | --- |
+| S5-01 | Record activity (P5) in the same transaction as each follow, like and comment. Undoing the action or deleting the comment removes the entry. Acting on your own post creates nothing. Migration `0007` backfills existing follows, likes and comments as already read. | Repeated and concurrent actions leave one entry. Deleting the post or either account removes its entries. Migrations pass on fresh and existing data. |
+| S5-02 | Add the private Activity API and the `/activity` page (design screen 16), paged 20 at a time, with unread markers, Follow back, comment quotes, the empty state and the side panel. Opening an item marks only that item read. | Another account can’t read or change your activity. Entries on unpublished posts are hidden and return on republish. A page costs a fixed number of queries. |
+| S5-03 | Show the unread count in the desktop side nav and as the phone Activity tab, which replaces Drafts. Add Mark all as read. | Marking all is safe to repeat. The count refreshes on focus and every 60 seconds, survives reloading, clears on sign-out and is never shown to another account. |
+
+**Storage decision.** Store each entry in an `activities` table with the recipient, actor, kind, optional post and comment, `created_at` and a nullable `read_at`. Foreign keys cascade, so deleting a post, comment or account removes its entries. The alternative is to build the list on the fly from follows, likes and comments with a separate read-state table. That avoids writing twice, but every page has to merge three sources and read state has no single row to live on.
+
+**Verification.** The [browser suite](../../frontend/tests/threadnest.spec.ts) includes the Sprint 5 demo and the unread badge test (reloads, privacy, Mark all as read, the phone tab and sign-out). The demo also passed on the hosted preview on 20 December 2026 ([Sprint 5 review](../sprint-5-summary.md)). Run them with `npm run test:e2e -- -g "Activity"` from `frontend/`.
+
+**Backend exercise.** The [Activity notes](../../backend/docs/feed-pagination.md#sprint-5-activity) compare the stored table with building the list on the fly (0.08 ms against 4.2 ms for a page on 10,000 posts), compare the paging index with a partial unread index for the badge, and show why the visibility filter runs before the page limit.
+
+Carried over: the hosting and budget decision.
+
+## Roadmap after Sprint 5
 
 | Sprint | User outcome and scope | Backend lesson | Exit demo |
 | --- | --- | --- | --- |
-| 5 · Activity, P5 | See new followers, likes and comments in a private in-app inbox. | Query across tables, track per-user read state and avoid one query per item. | Open a comment and a follower profile. Unread counts survive refresh. Undo a like and unpublish a post to verify unavailable entries disappear. |
-| 6 · Community controls, P6 | Report, mute and review content. Set and test limits for login and writes. | Enforce operator permissions, audit moderation decisions and compare rate-limit storage options. | A member reports and mutes an author. An operator hides the content. Another member cannot read the report. A limited client can retry after the stated interval. |
-| 7 · Account access, P7 | Verify email and recover a lost password. Recheck account deletion across follows, likes, comments, activity and reports. | Handle expiring single-use tokens, delivery failures, recovery abuse and session invalidation. | A tester recovers access using a test mailbox. A reused link fails, prior sessions stop working and unrelated accounts are unchanged. |
-| 8 · Pilot and review | Run the seven-day pilot in the PRD and fix the largest observed obstacle. | Produce reproducible aggregate queries, review errors and measure hosting usage. | Present outcomes against all five pilot targets, observed friction and a decision on the next feature. |
+| 6 · Limits and operator controls, P6 (slimmed) | Rate limits on sign-in and writes. An operator role that can hide and un-hide posts, with an audit log. Reports, mute and the review queue (design screens 17–18) are dropped. | Compare rate-limit storage options, keep limits correct under concurrent requests, and enforce a role beyond ownership. | A client that keeps failing to sign in gets a 429 with a retry time and recovers after it. An operator hides a post and it disappears everywhere; a member can't. The audit log records who hid it and why. |
+| — · Hosting decision | Choose where the app runs after the AWS free tier, including object storage for media. | Compare cost, cold starts and data migration. | The demo stays online within the agreed budget. |
+| 7 · Account access, P7 | Verify email and recover a lost password. Recheck account deletion across follows, likes, comments and activity. | Handle expiring single-use tokens, delivery failures, recovery abuse and session invalidation. | A tester recovers access using a test mailbox. A reused link fails, prior sessions stop working and unrelated accounts are unchanged. |
+| 8 · Private accounts, P11 | A member can make their account private. Only approved followers see their posts; follow requests show in Activity. Everything stays members-only. | Apply a per-viewer visibility rule across feeds, profiles, posts, comments, likes, counts and Activity. | Maya goes private. Jin’s follow becomes a request; he sees nothing until Maya approves, then her posts appear. Omar, not approved, never does. |
+| 9 · Photos, P12 | Attach photos to posts. | Validate and re-encode uploads, store them in object storage and serve members-only signed links. | Jin posts a photo. Maya sees it; a guest and an expired link don’t. Deleting the post removes the file. |
+| 10 · Videos, P12 | Attach short videos (MP4, about 60 seconds and 50 MB) played in the browser. | Large uploads, size and type checks without transcoding, and storage and bandwidth cost. | Jin posts a short clip that plays for Maya. An oversized or non-MP4 file is rejected with a clear message. |
+| 11 · Pilot and review | Run the seven-day pilot in the PRD and fix the largest observed obstacle. | Produce reproducible aggregate queries, review errors and measure hosting usage. | Present outcomes against all five pilot targets, observed friction and a decision on the next feature. |
 
-These are proposed outcomes. If a sprint is too large, split work at a demonstrable user flow. Keep tester recruitment behind the privacy, support, recovery and budget checks. If the group wants private access, revise P1–P10 before proceeding.
+These are proposed outcomes. If a sprint is too large, split work at a demonstrable user flow. Keep tester recruitment behind the privacy, support, recovery and budget checks. Public and private accounts both stay members-only: guests can’t read anything (P1).
 
 ## Definition of done for each sprint
 

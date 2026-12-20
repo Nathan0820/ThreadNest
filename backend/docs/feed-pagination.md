@@ -174,6 +174,84 @@ page even though 900 matching posts exist. `FollowingFeedTests` interleaves Maya
 members' posts and checks that page one is still full and that both pages
 together hold exactly Maya's 25 published posts.
 
+## Sprint 5 Activity
+
+Each Activity entry is a stored row, written in the same transaction as the
+follow, like or comment that caused it:
+
+```text
+activities: id, recipient_id → users, actor_id → users, kind,
+            post_id → posts (nullable), comment_id → comments (nullable),
+            created_at, read_at (null while unread)
+            INDEX (recipient_id, created_at, id)   -- the page and its cursor
+            INDEX (post_id), INDEX (comment_id)    -- cascades and undoing a like
+```
+
+`GET /users/me/activity` runs one query for the page, with the actor, post and
+comment joined in, and one more for Follow back:
+
+```sql
+SELECT ... FROM activities a
+LEFT JOIN posts p ON p.id = a.post_id
+JOIN users u ON u.id = a.actor_id
+LEFT JOIN comments c ON c.id = a.comment_id
+WHERE a.recipient_id = :me AND (a.post_id IS NULL OR p.published IS true)
+  -- page_of adds the cursor condition here
+ORDER BY a.created_at DESC, a.id DESC
+LIMIT 21
+```
+
+**PostgreSQL 18 on 10,000 posts** (recorded 20 December 2026 in a throwaway
+`postgres:18-bookworm` container, since removed). Same members, posts and
+follows as the Sprint 4 dataset, plus 5 likes and 2 comments on every
+published post: 67,000 Activity entries, 3,781 unread. Member u100 has 335
+entries; their 5 newest posts were moved to drafts, which hides 35 entries,
+including all 21 unread ones. Times are warm-cache `EXPLAIN ANALYZE` runs.
+
+| Query | Plan | Time |
+| --- | --- | --- |
+| Activity page 1 (stored) | Backward scan of `ix_activities_recipient_id_created_at_id`, 56 rows read, 35 hidden rows filtered, then key lookups for post, actor and comment | 0.08 ms |
+| Activity, a later page (cursor 200 in) | Same scan starting at the cursor, 21 rows read | 0.06 ms |
+| Built on the fly (follows ∪ likes ∪ comments on my posts) | Three index scans appended, all 300 matching events sorted, then joins | 4.2 ms |
+| Unread count, paging index only | Bitmap scan of all 335 of the member's entries, 314 read ones filtered | 0.14 ms |
+| Unread count, partial index `(recipient_id) WHERE read_at IS NULL` | Bitmap scan of the 21 unread entries only | 0.04 ms |
+| Remove one actor's 335 entries (account deletion cascade) | Sequential scan of all 67,000 entries | 2.4 ms |
+| Same, with an index on `actor_id` | Bitmap index scan | 0.6 ms |
+| Unfollow's lookup (kind, actor, recipient) | Paging index on `recipient_id`, 335 rows, 334 filtered | 0.47 ms |
+
+**Stored versus on the fly.** The stored table is about 50 times faster for a
+page because the index already holds the order: it reads a page's worth of
+rows and stops. The on-the-fly version has to collect and sort every
+follower, like and comment the member ever received before it can cut the
+first 21, so its cost grows with the member's whole history. It would also
+need a separate read-state table keyed by three different kinds of source
+row. The price of storing is a second write on each follow, like and comment,
+and code to remove the entry on undo; the cascades cover the deletes.
+
+**Paging index versus a partial unread index.** The partial index is 3.5
+times faster for the badge count and tiny (48 kB against 4.9 MB for the
+paging index), because it holds only unread rows. Both are well under a
+millisecond here. No index was added: the count is polled once a minute per
+open tab, and the paging index already serves it. Add the partial index when
+a member's history reaches the tens of thousands of entries, since the count
+then reads all of them.
+
+**No `actor_id` index.** Deleting an account removes the member's entries as
+an actor with a sequential scan (2.4 ms on 67,000 rows). That grows with the
+whole table, but account deletion is rare. Add the index if it passes about
+50 ms.
+
+**Why the filter comes before the page.** For u100, all 21 of the newest
+entries are on posts that were moved to drafts. Paging first and dropping
+hidden entries afterwards would return an empty first page while 300 visible
+entries exist, and `next_cursor` would point at a hidden entry. The unread
+count has the same trap: u100 has 21 unread rows but 0 visible ones, so
+counting before the filter would show a badge for nothing. Both queries use
+the same `visible()` filter in `routers/activity.py`.
+`ActivityApiTests` drafts the 20 newest of 25 liked posts and checks that the
+first page still holds the other 5, and that pages of 1 and 20 cost the same
+number of queries.
+
 ## Baseline before pagination (recorded 19 December 2026)
 
 Measured on the fixture with SQLite in tests. `FeedQueryTests` now checks

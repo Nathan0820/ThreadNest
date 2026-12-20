@@ -56,15 +56,28 @@ def with_counts(db: Session, posts: list[models.Post], user: models.User) -> lis
     return posts
 
 
-def insert_once(db: Session, model, **values) -> None:
+def insert_once(db: Session, model, **values) -> bool:
+    """Insert unless the row exists; True when this call added it."""
     # ON CONFLICT DO NOTHING: a repeat, even one racing the first, adds no row and raises nothing.
     insert = postgresql.insert if db.get_bind().dialect.name == "postgresql" else sqlite.insert
-    db.execute(insert(model).values(**values).on_conflict_do_nothing())
+    return db.execute(insert(model).values(**values).on_conflict_do_nothing()).rowcount == 1
 
 
-def add_like(db: Session, user_id: int, post_id: int) -> None:
+def notify(db: Session, kind: str, actor_id: int, recipient_id: int | None, **target) -> None:
+    """Add an Activity entry in the caller's transaction. Acting on your own (or an authorless) post adds none."""
+    if recipient_id is not None and recipient_id != actor_id:
+        db.add(models.Activity(kind=kind, actor_id=actor_id, recipient_id=recipient_id, **target))
+
+
+def add_like(db: Session, user_id: int, post_id: int, author_id: int | None) -> None:
     # Microseconds, like posts and comments, so the history cursor never ties on SQLite's whole seconds.
-    insert_once(db, models.Like, user_id=user_id, post_id=post_id, created_at=datetime.now(timezone.utc))
+    if insert_once(db, models.Like, user_id=user_id, post_id=post_id, created_at=datetime.now(timezone.utc)):
+        notify(db, "like", user_id, author_id, post_id=post_id)
+
+
+def remove_like(db: Session, user_id: int, post_id: int) -> None:
+    db.query(models.Like).filter_by(user_id=user_id, post_id=post_id).delete(synchronize_session=False)
+    db.query(models.Activity).filter_by(kind="like", actor_id=user_id, post_id=post_id).delete(synchronize_session=False)
 
 
 def encode_cursor(row, tie: str = "id") -> str:
@@ -249,7 +262,7 @@ def like_post(
 ):
     post = visible_post(post_id, db, user)
     try:
-        add_like(db, user.id, post.id)
+        add_like(db, user.id, post.id, post.author_id)
         db.commit()
     except IntegrityError:
         # The post was deleted between the visibility check and the insert.
@@ -265,6 +278,6 @@ def unlike_post(
     user=Depends(get_current_user),
 ):
     post = visible_post(post_id, db, user)
-    db.query(models.Like).filter_by(user_id=user.id, post_id=post.id).delete(synchronize_session=False)
+    remove_like(db, user.id, post.id)
     db.commit()
     return {"data": with_counts(db, [post], user)[0]}

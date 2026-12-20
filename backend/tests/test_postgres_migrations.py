@@ -65,8 +65,10 @@ class PostgreSQLMigrationTests(test_migrations.MigrationTests):
         with self.engine.connect() as connection:
             self.assertEqual(connection.execute(text(f"SELECT count(*) FROM {table}")).scalar_one(), 1)
 
-    def test_racing_likes_add_one_row(self):
-        self.race(lambda session: add_like(session, 10, 20), "likes")
+    def test_racing_likes_add_one_row_and_one_activity(self):
+        self.race(lambda session: add_like(session, 11, 20, 10), "likes")
+        with self.engine.connect() as connection:
+            self.assertEqual(connection.execute(text("SELECT count(*) FROM activities")).scalar_one(), 1)
 
     def test_racing_retries_of_one_comment_add_one_row(self):
         self.race(

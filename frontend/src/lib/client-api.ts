@@ -8,7 +8,7 @@ export class ClientError extends Error {
 }
 export async function clientRequest<T>(
   path: string,
-  options: { method?: string; body?: unknown } = {},
+  options: { method?: string; body?: unknown; keepalive?: boolean } = {},
 ): Promise<T> {
   let response: Response;
   try {
@@ -16,6 +16,7 @@ export async function clientRequest<T>(
       method: options.method || "GET",
       credentials: "same-origin",
       cache: "no-store",
+      keepalive: options.keepalive,
       headers: options.body
         ? { "Content-Type": "application/json" }
         : undefined,
