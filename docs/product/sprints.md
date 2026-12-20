@@ -48,7 +48,7 @@ The release PR must review [the workflow](../../.github/workflows/ci.yml), [envi
 **Carryover to the next planning review**
 
 - The PostgreSQL backend exercise: compare query plans on 10,000 disposable posts before and after any index.
-- [x] Rollout step 3 in the [feed page contract](../../backend/docs/feed-pagination.md): make pages the default and remove the unbounded array reads. Done at the start of Sprint 3; `paged=true` is still accepted until Sprint 4.
+- [x] Rollout step 3 in the [feed page contract](../../backend/docs/feed-pagination.md): make pages the default and remove the unbounded array reads. Done at the start of Sprint 3; the `paged` parameter was removed in Sprint 4.
 - After signing out and in on the same tab, Home refetches the previous number of pages once. No data leaks (deferred in PR #19).
 - Rare control characters that Python and JavaScript trim differently, such as U+001F and U+FEFF (noted in PR #20).
 - The two open Sprint 1 items above.
@@ -80,7 +80,7 @@ The release PR must review [the workflow](../../.github/workflows/ci.yml), [envi
 | S4-02 | Add follow and unfollow controls, counts and both paginated lists. | Enforce a unique directed pair and reject self-follows. Concurrent retries leave correct totals. Verify both sides after account deletion. |
 | S4-03 | Add the Following feed beside Home (P10). | With three accounts, show the followed author’s published posts only. Verify empty state, pagination, unfollow, unpublish and sign-out. Home requires sign-in. |
 
-**Backend exercise.** The [Following feed notes](../../backend/docs/feed-pagination.md#sprint-4-following-feed) draw both foreign keys from a follow to users, compare the indexes for each list and inspect the joined feed query. Timings on the 10,000-post PostgreSQL dataset are still to be recorded.
+**Backend exercise.** The [Following feed notes](../../backend/docs/feed-pagination.md#sprint-4-following-feed) draw both foreign keys from a follow to users, compare the indexes for each list and inspect the joined feed query with PostgreSQL timings on 10,000 posts.
 
 ## Roadmap after Sprint 4
 

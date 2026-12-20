@@ -15,7 +15,6 @@ Both are built, and no `expectedFailure` marks remain.
 
 | Parameter | Rule |
 | --- | --- |
-| `paged` | Ignored. `true` is still accepted for one release so the Sprint 2 frontend keeps working during a deploy; it will be removed in Sprint 4. Any other value returns 422. |
 | `limit` | Integer 1–50. Default 20. Anything else returns 422. |
 | `cursor` | The `next_cursor` from the previous page. Omit for the first page. A malformed cursor returns 422. Editing a cursor can only move the position, never widen what is visible (see Privacy). |
 | `published` | `/posts/mine` only, unchanged. |
@@ -57,6 +56,8 @@ member's complete counts, whichever `published` filter is used (S2-03).
    another member's list still reads the array.
 3. Then make pages the default and remove the unbounded array reads. Done in
    Sprint 3: no list endpoint returns an array any more.
+4. Remove the `paged` parameter. Done in Sprint 4: like any unknown query
+   parameter, it is now ignored.
 
 Posts get their `created_at` from the app, in UTC with microseconds. SQLite's
 `now()` keeps only whole seconds, and a cursor compared as text against those
@@ -139,16 +140,37 @@ USE TEMP B-TREE FOR ORDER BY
 
 It reads only the reader's follows, then each followed author's posts, and
 sorts those. The sort grows with the followed authors' post count, not the
-whole table. An index on `posts (author_id, created_at, id)` would let
-PostgreSQL merge the authors in order and stop at 21 rows. Add it only if
-timings on the 10,000-post dataset show the sort matters; those timings are
-not recorded yet.
+whole table.
+
+**PostgreSQL 18 on 10,000 posts** (recorded 20 December 2026 in a
+throwaway database on the local Docker server, since dropped). The dataset had
+200 members, each with 50 posts one minute apart, of which 1 in 10 was a draft
+(9,000 published). Each member followed 20 others (4,000 follows). Times are
+warm-cache `EXPLAIN ANALYZE` runs for the first page, which fetches 21 rows.
+
+| Query | Plan | Time |
+| --- | --- | --- |
+| Following feed, page 1 | Index-only scan of `pk_follows` (20 rows), hash join to a sequential scan of `posts`, top-N sort of 900 rows | 1.26 ms |
+| Following feed, a later page (cursor 600 rows in) | Same, with the cursor filter in the scan (360 rows sorted) | 0.88 ms |
+| Following feed, sequential scans turned off | Nested loop over `ix_posts_author_id`, 20 lookups | 0.65 ms |
+| Same, with a `posts (author_id, created_at, id)` index added | PostgreSQL still chose the sequential scan | 1.14 ms |
+| Followers of one member | Bitmap scan of `ix_follows_followed_id` | 0.06 ms |
+| Followers, with `ix_follows_followed_id` dropped | Sequential scan of all 4,000 follows | 0.13 ms |
+| Following of one member | Bitmap scan of `pk_follows` | 0.06 ms |
+
+At this size the whole `posts` table is 93 cached pages, so a sequential scan
+is as cheap as any index and the extra composite index buys nothing. No
+index was added. The followers index matters more as `follows` grows: without
+it, every followers page reads the whole table. Revisit the feed index when
+the first page takes more than a few milliseconds.
 
 **Why the filters come before the page.** `LIMIT` and the cursor must see
 only rows the reader may read. If the query paged all posts and then dropped
 drafts and unfollowed authors in Python, a page of 20 could come back with 3
 posts, or none while more exist. `next_cursor` would also point at a post the
-reader can't see. `FollowingFeedTests` interleaves Maya's drafts with other
+reader can't see. On the dataset above, member u100's followed authors had
+none of the 21 newest posts, so paging first would have returned an empty
+page even though 900 matching posts exist. `FollowingFeedTests` interleaves Maya's drafts with other
 members' posts and checks that page one is still full and that both pages
 together hold exactly Maya's 25 published posts.
 

@@ -192,6 +192,7 @@ export function AppShell({
             className={cn(
               "app-grid",
               pathname === "/account" && "account-grid",
+              /^\/people\/[^/]+$/.test(pathname) && "profile-grid",
             )}
           >
             <aside className="desktop-rail" aria-label="Main navigation">

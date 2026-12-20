@@ -33,9 +33,9 @@ A quieter, smaller place than public social networks. Posts are members-only, dr
 
 ## Capabilities and Constraints
 
-- **Built:** register, sign in and out, account details, password-confirmed account deletion, optional public profile picture (256×256 JPEG), members-only feed, post detail, author-only edit and delete, private drafts, publish and unpublish, paginated feeds (20 per page, Load more, retry, end of list) with owner totals, composer audience labels and validation (title ≤120, body ≤2,000 characters, counted the same way as the API), a dark mode switch that follows the device until flipped, responsive desktop and mobile navigation, loading, empty and error states.
-- **Next (Sprint 3):** likes and one level of comments.
-- **Planned:** profiles, follow, Following feed (Sprint 4); Activity, reporting and muting, email verification and recovery (Sprints 5–7).
+- **Built:** register, sign in and out, account details, password-confirmed account deletion, optional public profile picture (256×256 JPEG), members-only feed, post detail, author-only edit and delete, private drafts, publish and unpublish, paginated feeds (20 per page, Load more, retry, end of list) with owner totals, composer audience labels and validation (title ≤120, body ≤2,000 characters, counted the same way as the API), a dark mode switch that follows the device until flipped, responsive desktop and mobile navigation, loading, empty and error states. Likes and one level of comments (Sprint 3). Read-only member profiles, follow and unfollow with both lists, and a Following feed beside Home (Sprint 4).
+- **Next (Sprint 5):** Activity, a private inbox of new followers, likes and comments.
+- **Planned:** reporting and muting, email verification and recovery (Sprints 6–7).
 - **Out of scope for the pilot:** direct messages, nested comments, private accounts, follow requests, ranked recommendations, native apps, payments, public launch.
 - **Technical:** Next.js App Router gateway plus a FastAPI monolith with PostgreSQL. All authorization lives in FastAPI. A draft is invisible to everyone but its author (others get a 404). Email addresses never appear on posts.
 - **Terminology:** "post", "draft", "Your posts", "Drafts", "Home", "members", "Only you", "Members".

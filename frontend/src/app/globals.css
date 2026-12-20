@@ -136,6 +136,11 @@
   padding: 28px 20px 0;
   align-items: start;
 }
+/* Profiles get a wider centre column (760px); the grid widens to keep the side panel. */
+.profile-grid {
+  grid-template-columns: 216px minmax(0, 760px) minmax(260px, 1fr);
+  max-width: 1360px;
+}
 .desktop-rail {
   position: sticky;
   top: 28px;
