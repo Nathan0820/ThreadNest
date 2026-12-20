@@ -64,7 +64,13 @@ The Home, Your posts and Drafts views read pages of 20 through
 with Load more, retry and an end-of-list line. The Account page reads its totals
 from a one-post page. `src/lib/feeds.ts` refreshes every loaded page after an
 edit, publication or deletion, and clears all cached posts on sign-in and
-sign-out. The views also use the `author_username` fields from FastAPI. Pushes to `sprint/3` release the backend
+sign-out. The views also use the `author_username` fields from FastAPI.
+
+Published posts show a like button and count in every feed and on the post
+page. A click updates the cached feeds and post at once through
+`setCachedLikes`, then calls `PUT` or `DELETE /api/posts/{id}/like`; the
+server's count replaces the guess, and a failure puts the old state back with
+a toast. Drafts show no like button. Pushes to `sprint/3` release the backend
 before the Amplify preview in Tokyo. See the
 [hosting and deployment guide](../infra/aws/frontend-deployment.md).
 

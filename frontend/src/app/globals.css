@@ -482,9 +482,22 @@
 .view-post:hover {
   color: var(--foreground);
 }
-.share-button[data-slot="button"] {
+.share-button[data-slot="button"],
+.like-button[data-slot="button"] {
   width: 27px;
   height: 27px;
+}
+.like-control {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.like-count {
+  min-width: 1ch;
+  font-variant-numeric: tabular-nums;
+}
+.like-button[aria-pressed="true"] {
+  color: var(--accent-ink);
 }
 .draft-badge {
   gap: 4px;
@@ -1647,7 +1660,8 @@
   text-decoration-color: currentColor;
 }
 .view-post:hover,
-.share-button[data-slot="button"]:hover {
+.share-button[data-slot="button"]:hover,
+.like-button[data-slot="button"]:hover {
   color: var(--accent-ink);
 }
 

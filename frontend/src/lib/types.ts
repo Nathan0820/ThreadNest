@@ -14,6 +14,8 @@ export type Post = {
   content: string;
   published: boolean;
   created_at: string;
+  like_count: number;
+  liked_by_me: boolean;
 };
 export type Session = { user: User | null; unavailable: boolean };
 export type FeedScope = "home" | "mine" | "drafts";

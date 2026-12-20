@@ -2,13 +2,14 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useSWRConfig } from "swr";
-import { refreshPosts } from "@/lib/feeds";
+import { refreshPosts, setCachedLikes } from "@/lib/feeds";
 import { useRouter } from "next/navigation";
 import {
   ArrowUpRight,
   Check,
   Copy,
   FilePenLine,
+  Heart,
   UsersRound,
   LockKeyhole,
   MoreHorizontal,
@@ -66,6 +67,7 @@ export function PostCard({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [liking, setLiking] = useState(false);
   const mine = !!user && post.author_id === user.id;
   const author =
     post.author_username ||
@@ -86,6 +88,28 @@ export function PostCard({
       toast.error(
         "Your browser couldn’t copy the link. Open the post to copy its address.",
       );
+    }
+  }
+  async function toggleLike() {
+    const liked = !post.liked_by_me;
+    setLiking(true);
+    // Show the change at once; put the old state back if the request fails.
+    await setCachedLikes(mutate, {
+      ...post,
+      liked_by_me: liked,
+      like_count: post.like_count + (liked ? 1 : -1),
+    });
+    try {
+      const { data } = await clientRequest<{ data: Post }>(
+        `/api/posts/${post.id}/like`,
+        { method: liked ? "PUT" : "DELETE" },
+      );
+      await setCachedLikes(mutate, data);
+    } catch (error) {
+      await setCachedLikes(mutate, post);
+      toast.error(errorMessage(error));
+    } finally {
+      setLiking(false);
     }
   }
   async function moveToDrafts() {
@@ -196,6 +220,30 @@ export function PostCard({
             </span>
           )}
           <div>
+            {post.published && (
+              <span className="like-control">
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="like-button"
+                  onClick={toggleLike}
+                  disabled={liking}
+                  aria-pressed={post.liked_by_me}
+                  aria-label={`Like ${post.title}`}
+                >
+                  <Heart
+                    size={15}
+                    fill={post.liked_by_me ? "currentColor" : "none"}
+                  />
+                </Button>
+                <span className="like-count">
+                  {post.like_count}
+                  <span className="sr-only">
+                    {post.like_count === 1 ? " like" : " likes"}
+                  </span>
+                </span>
+              </span>
+            )}
             {!detail && (
               <Link href={`/post/${post.id}`} className="view-post">
                 View post
