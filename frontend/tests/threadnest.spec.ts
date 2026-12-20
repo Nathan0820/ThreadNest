@@ -388,9 +388,17 @@ test("likes show at once, survive navigation and roll back on failure", async ({
       response.url().endsWith(`/api/posts/${id}/like`) &&
       response.request().method() === "PUT",
   );
-  await button.click();
+  await card.getByRole("button", { name: "Retry like" }).click();
   await expect(count).toHaveText("1 like");
+  await expect(card.getByRole("alert")).toHaveCount(0);
   expect((await again).status()).toBe(200);
+  // A failed unlike must retry DELETE and keep the existing like until it succeeds.
+  await page.route(likes, (route) => route.abort(), { times: 1 });
+  await button.click();
+  const retryUnlike = card.getByRole("button", { name: "Retry unlike" });
+  await expect(retryUnlike).toBeVisible();
+  await expect(count).toHaveText("1 like");
+  await expect(button).toHaveAttribute("aria-pressed", "true");
   // Unlike and like again on this same card: the animation must never leave extra hearts.
   for (const method of ["DELETE", "PUT"]) {
     const toggled = page.waitForResponse(
@@ -398,7 +406,7 @@ test("likes show at once, survive navigation and roll back on failure", async ({
         response.url().endsWith(`/api/posts/${id}/like`) &&
         response.request().method() === method,
     );
-    await button.click();
+    await (method === "DELETE" ? retryUnlike : button).click();
     expect((await toggled).status()).toBe(200);
   }
   await expect(count).toHaveText("1 like");
@@ -1355,4 +1363,55 @@ test("moving a post to drafts can be undone", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "Second thoughts" }),
   ).toBeVisible();
+});
+
+test("Sprint 3 demo keeps likes and comments consistent across members and reloads", async ({
+  page: jin,
+  browser,
+}) => {
+  const maya = await browser.newPage({ baseURL: origin });
+  try {
+    await register(maya, credentials("maya"));
+    const title = "An afternoon by the lake";
+    const id = await createPost(maya, title);
+    await register(jin, credentials("jin"));
+    const like = jin.getByRole("button", {
+      name: "Like " + title,
+      exact: true,
+    });
+    await like.click();
+    await expect(like).toBeEnabled();
+    await jin.getByRole("link", { name: "0 comments on " + title }).click();
+    await jin.getByLabel("Add a comment").fill("A sunny afternoon");
+    await jin.getByRole("button", { name: "Comment", exact: true }).click();
+    await expect(jin.locator(".comment-total")).toHaveText("1");
+    await maya.goto("/post/" + id);
+    await expect(maya.locator(".like-count")).toHaveText("1 like");
+    await expect(maya.locator(".comment-total")).toHaveText("1");
+    await jin.getByRole("button", { name: "Edit", exact: true }).click();
+    await jin.getByLabel("Edit your comment").fill("A quiet afternoon");
+    await jin.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(jin.locator(".comment-content")).toHaveText(
+      "A quiet afternoon",
+    );
+    await like.click();
+    await expect(like).toBeEnabled();
+    for (const reader of [jin, maya]) {
+      await reader.reload();
+      await expect(reader.locator(".like-count")).toHaveText("0 likes");
+      await expect(reader.locator(".comment-total")).toHaveText("1");
+      await expect(reader.locator(".comment-content")).toHaveText(
+        "A quiet afternoon",
+      );
+    }
+    await maya.getByRole("button", { name: "Options for " + title }).click();
+    await maya.getByRole("menuitem", { name: "Edit post" }).click();
+    const editor = maya.getByRole("dialog", { name: "Edit post" });
+    await editor.getByRole("radio", { name: /Only you/ }).check();
+    await expect(editor.getByText(/Saving this draft hides/)).toBeVisible();
+    await editor.getByRole("radio", { name: /Members/ }).check();
+    await expect(editor.getByText(/Saving this draft hides/)).toHaveCount(0);
+  } finally {
+    await maya.close();
+  }
 });

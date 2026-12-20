@@ -196,6 +196,13 @@ export function ComposerDialog({
                 </label>
               </div>
             </fieldset>
+            {initialPost?.published && !published && (
+              <p className="rounded-xl bg-secondary p-3 text-sm" role="status">
+                Saving this draft hides the post, likes and comments from other
+                members. If you publish again, any remaining likes and comments
+                will reappear.
+              </p>
+            )}
             <div className="field-group">
               <Label htmlFor="post-title">Title</Label>
               <Input

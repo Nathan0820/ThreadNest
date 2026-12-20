@@ -47,7 +47,7 @@ variables. `API_BASE_URL` is server-only; never put secrets in `NEXT_PUBLIC_*`.
   fold, with "Read more" opening the full post.
 - "Move to drafts" can be undone from its confirmation message.
 
-Likes, replies, following and profile editing are future work.
+Members can like posts and comment on them. Following and profile editing are future work.
 
 ## API and sessions
 
@@ -69,16 +69,16 @@ checks the request origin and clears the session on successful deletion.
 
 The Home, Your posts and Drafts views read pages of 20 through
 `/api/posts` and `/api/posts/mine?published=true|false`,
-with Load more, retry and an end-of-list line. The Account page reads its totals
-from a one-post page. `src/lib/feeds.ts` refreshes every loaded page after an
+with Load more, retry and an end-of-list line. The navigation and Account page share totals
+from the request for up to two recent drafts. `src/lib/feeds.ts` refreshes every loaded page after an
 edit, publication or deletion, and clears all cached posts on sign-in and
 sign-out. The views also use the `author_username` fields from FastAPI.
 
 Published posts show a like button and count in every feed and on the post
 page. A click updates the cached feeds and post at once through
-`setCachedLikes`, then calls `PUT` or `DELETE /api/posts/{id}/like`; the
-server's count replaces the guess, and a failure puts the old state back with
-a toast. Drafts show no like button.
+`updateCachedPost`, then calls `PUT` or `DELETE /api/posts/{id}/like`.
+The server returns the confirmed count. On failure the card restores the previous
+count and pressed state and offers **Retry like** or **Retry unlike**. Drafts show no like button.
 
 Cards also show a comment count that links to the post's comments. The post
 page lists comments oldest first, 20 at a time, with a box for a new one
@@ -92,8 +92,8 @@ their authors can still delete them. Gateway routes:
 
 The account page links to `/history`, a private list of the member's own likes
 and comments with Unlike and Delete. Posts hidden from them show as “A post
-that’s no longer available”. Moving a post to drafts tells the owner its likes
-and comments are hidden too and come back on republishing. Gateway routes:
+that’s no longer available”. Choosing **Only you** while editing a published post warns the owner before saving.
+Moving a post to drafts hides its likes and comments. Republishing restores only those that remain. Gateway routes:
 `/api/account/history/[kind]` and `/api/account/history/[kind]/[id]`, where
 `kind` is `likes` or `comments`.
 

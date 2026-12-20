@@ -7,7 +7,7 @@
 
 Can a small group use Threadnest to start a conversation, respond to someone else and come back to it later? Building that experience should also teach the developer how to design, test and operate a relational backend.
 
-Today a member can share a thought, but the next reader has no way to respond in the app. A longer feed also makes an older post harder to find. The first milestone is a working exchange between two people. The next is finding that exchange again without scrolling through everything.
+Members can now respond to a post with likes and comments. The next challenge is finding an author again without scrolling through the entire feed.
 
 **Proposed pilot.** Recruit 5–10 willing testers who already know one another. Start with harmless public topics such as “What did you build this week?” The group size describes recruitment. Registration is open. Anyone who signs in can read published posts, including through a shared link. Tell testers this before they join and show the audience in the composer. If they need a private group, pause recruitment and design membership controls first.
 
@@ -15,7 +15,7 @@ Today a member can share a thought, but the next reader has no way to respond in
 
 The [Sprint 1 release audit](../../infra/aws/sprint-1-audit.md) verified registration, sign-in, sign-out, author-only editing and deletion, private drafts and a public feed in desktop and mobile browser layouts. [PR #10](https://github.com/Nathan0820/ThreadNest/pull/10) added account deletion to the Sprint 1 branch. A [live test with a disposable account](sprints.md#close-sprint-1) verified deletion and session invalidation.
 
-Signed-out visitors get a product tour and a local writing preview. All post APIs require authentication. The member and personal feeds currently fetch entire lists. Account totals are calculated in the browser from those lists. Likes, comments, following and Activity are still planned. These are observations about the product. We have yet to interview the proposed group.
+Signed-out visitors get a product tour and a local writing preview. All post APIs require authentication. Member and personal feeds load 20 posts at a time. The API returns account totals. Members can like and comment on published posts and review their own interactions in private history. Following and Activity are still planned. These are observations about the product. We have yet to interview the proposed group.
 
 ## A successful first conversation
 
@@ -73,6 +73,6 @@ A privacy or ownership failure pauses the pilot. If participants publish but do 
 
 - **Later, if requested by testers** — profile editing, search, email notifications and media.
 - **Outside this pilot** — direct messages, nested comments, comment likes, private accounts, follow requests, ranked recommendations, native apps, payments and a general public launch.
-- **Before Sprint 3** — confirm what happens to other people’s comments and likes when an author unpublishes or deletes a post.
+- **Sprint 3** — moving a post to drafts hides its interactions. Members can still remove their own interactions through private history. Republishing restores the remaining interactions. Deleting the post removes them permanently.
 - **Before Sprint 4** — confirm that follower counts are public and signed-in members can browse both relationship lists.
 - **Before recruitment** — confirm open registration and members-only visibility are acceptable, identify the moderation contact, agree on report retention and set a hosting budget and end date. If access must be restricted, put membership ahead of Activity.
