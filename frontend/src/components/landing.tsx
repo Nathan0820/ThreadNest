@@ -42,16 +42,16 @@ function WritingSample() {
         <Feather size={18} />
         <strong>{preview ? "Post preview" : "Try a writing prompt"}</strong>
         {!preview && (
-          <button
-            type="button"
-            onClick={() => setIndex((index + 1) % prompts.length)}
-          >
+          <button type="button" onClick={() => setIndex(index + 1)}>
             <Shuffle size={15} /> New prompt
           </button>
         )}
       </div>
       <h2 aria-live="polite" id="prompt">
-        <span key={index}>{prompts[index]}</span>
+        {/* index counts up so only the very first prompt waits for the card to land */}
+        <span key={index} data-first={index === 0 || undefined}>
+          {prompts[index % prompts.length]}
+        </span>
       </h2>
       {preview ? (
         <div className="sample-post">
@@ -465,9 +465,19 @@ const questions = [
 ];
 
 export function Landing() {
+  const vista = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = vista.current!;
+    // Pause the ambient loops while the hero is scrolled away.
+    const observer = new IntersectionObserver(([entry]) =>
+      element.toggleAttribute("data-still", !entry.isIntersecting),
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   return (
     <main id="main-content" className="welcome">
-      <div className="vista">
+      <div ref={vista} className="vista">
         <Landscape />
         <header>
           <Link href="/" aria-label="Threadnest home">

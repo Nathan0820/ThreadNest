@@ -2040,6 +2040,12 @@
       opacity: 0;
     }
   }
+  /* Theme changes wipe in from the switch instead of cross-fading. */
+  :root.theme-reveal::view-transition-old(root),
+  :root.theme-reveal::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
   /* The post title glides from its card into the post page. */
   ::view-transition-group(.morph) {
     animation-duration: 380ms;

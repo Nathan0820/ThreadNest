@@ -160,7 +160,7 @@ Both places follow the light. Light mode is a morning window seat and dark mode 
 - Serif display type (Georgia) only in the landing page's big moments. Manrope everywhere else.
 - Every visibility state is labelled in words: Only you, Members.
 - Gentle, rounded geometry: 9–12px controls, 16–20px panels, pill CTAs on the landing page.
-- Motion settles in (exponential ease-out) and is fully disabled under reduced motion.
+- Motion settles in (exponential ease-out) and is fully disabled under reduced motion. On the landing hero, headlines and prompts are inked in left to right, and the clouds, birds and lake ripples drift on slow loops that pause off screen. Changing the theme spreads the new one in a circle from the switch (ease-in-out, 750ms).
 
 ## Colors
 
