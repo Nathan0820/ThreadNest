@@ -44,13 +44,14 @@ export async function refreshPosts(mutate: ScopedMutator) {
   ]);
 }
 
-// Copy one post's like state into every cached feed and its detail view, without refetching.
-export async function setCachedLikes(
+// Change one post in every cached feed and its detail view, without refetching.
+export async function updateCachedPost(
   mutate: ScopedMutator,
-  { id, like_count, liked_by_me }: Post,
+  id: number,
+  changes: Partial<Post>,
 ) {
   const swap = (post: Post) =>
-    post.id === id ? { ...post, like_count, liked_by_me } : post;
+    post.id === id ? { ...post, ...changes } : post;
   await Promise.all([
     mutate(
       `/api/posts/${id}`,

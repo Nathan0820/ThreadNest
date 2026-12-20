@@ -9,7 +9,7 @@ import {
   type CSSProperties,
 } from "react";
 import { useSWRConfig } from "swr";
-import { refreshPosts, setCachedLikes } from "@/lib/feeds";
+import { refreshPosts, updateCachedPost } from "@/lib/feeds";
 import { useRouter } from "next/navigation";
 import {
   ArrowUpRight,
@@ -17,6 +17,8 @@ import {
   Copy,
   FilePenLine,
   Heart,
+  MessageCircle,
+  MessageCircleOff,
   UsersRound,
   LockKeyhole,
   MoreHorizontal,
@@ -49,7 +51,7 @@ import {
 import { clientRequest, errorMessage } from "@/lib/client-api";
 import type { Post } from "@/lib/types";
 
-function timeAgo(value: string) {
+export function timeAgo(value: string) {
   const date = new Date(
     /[zZ]|[+-]\d\d:\d\d$/.test(value) ? value : value + "Z",
   );
@@ -146,8 +148,7 @@ export function PostCard({
     if (liked) setBurst((count) => count + 1);
     setLiking(true);
     // Show the change at once; put the old state back if the request fails.
-    await setCachedLikes(mutate, {
-      ...post,
+    await updateCachedPost(mutate, post.id, {
       liked_by_me: liked,
       like_count: post.like_count + (liked ? 1 : -1),
     });
@@ -156,12 +157,36 @@ export function PostCard({
         `/api/posts/${post.id}/like`,
         { method: liked ? "PUT" : "DELETE" },
       );
-      await setCachedLikes(mutate, data);
+      await updateCachedPost(mutate, post.id, {
+        like_count: data.like_count,
+        liked_by_me: data.liked_by_me,
+      });
     } catch (error) {
-      await setCachedLikes(mutate, post);
+      await updateCachedPost(mutate, post.id, {
+        like_count: post.like_count,
+        liked_by_me: post.liked_by_me,
+      });
       toast.error(errorMessage(error));
     } finally {
       setLiking(false);
+    }
+  }
+  async function setCommentsOpen(open: boolean) {
+    try {
+      const { data } = await clientRequest<{ data: Post }>(
+        `/api/posts/${post.id}/comments-open`,
+        { method: "PUT", body: { open } },
+      );
+      await updateCachedPost(mutate, post.id, {
+        comments_open: data.comments_open,
+      });
+      toast.success(
+        open
+          ? "Comments are open again."
+          : "Comments closed. Existing comments stay visible.",
+      );
+    } catch (error) {
+      toast.error(errorMessage(error));
     }
   }
   async function moveToDrafts() {
@@ -243,6 +268,18 @@ export function PostCard({
                   <Pencil size={15} />
                   {post.published ? "Edit post" : "Edit draft"}
                 </DropdownMenuItem>
+                {post.published && (
+                  <DropdownMenuItem
+                    onSelect={() => setCommentsOpen(!post.comments_open)}
+                  >
+                    {post.comments_open ? (
+                      <MessageCircleOff size={15} />
+                    ) : (
+                      <MessageCircle size={15} />
+                    )}
+                    {post.comments_open ? "Close comments" : "Reopen comments"}
+                  </DropdownMenuItem>
+                )}
                 {post.published && (
                   <DropdownMenuItem onSelect={moveToDrafts}>
                     <FilePenLine size={15} />
@@ -354,6 +391,16 @@ export function PostCard({
                   </span>
                 </span>
               </span>
+            )}
+            {post.published && !detail && (
+              <Link
+                href={`/post/${post.id}#comments`}
+                className="comment-link"
+                aria-label={`${post.comment_count} ${post.comment_count === 1 ? "comment" : "comments"} on ${post.title}`}
+              >
+                <MessageCircle size={15} />
+                {post.comment_count}
+              </Link>
             )}
             {!detail && (
               <Link

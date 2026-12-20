@@ -16,7 +16,20 @@ export type Post = {
   created_at: string;
   like_count: number;
   liked_by_me: boolean;
+  comment_count: number;
+  comments_open: boolean;
 };
+export type Comment = {
+  id: number;
+  post_id: number;
+  author_id: number;
+  author_username: string;
+  author_picture_id?: string | null;
+  content: string;
+  created_at: string;
+  updated_at: string | null;
+};
+export type CommentPage = { items: Comment[]; next_cursor: string | null };
 export type Session = { user: User | null; unavailable: boolean };
 export type FeedScope = "home" | "mine" | "drafts";
 export type PostPage = { items: Post[]; next_cursor: string | null };

@@ -78,7 +78,17 @@ Published posts show a like button and count in every feed and on the post
 page. A click updates the cached feeds and post at once through
 `setCachedLikes`, then calls `PUT` or `DELETE /api/posts/{id}/like`; the
 server's count replaces the guess, and a failure puts the old state back with
-a toast. Drafts show no like button. Pushes to `sprint/3` release the backend
+a toast. Drafts show no like button.
+
+Cards also show a comment count that links to the post's comments. The post
+page lists comments oldest first, 20 at a time, with a box for a new one
+(1–1,000 characters). The browser picks a `client_id` for each new comment and
+keeps it until the comment is saved, so resending after a lost answer can't
+post twice. Members edit and delete their own comments. The post's owner closes
+or reopens comments from the post menu; closed comments stay readable and
+their authors can still delete them. Gateway routes:
+`/api/posts/[id]/comments`, `/api/posts/[id]/comments/[commentId]` and
+`/api/posts/[id]/comments-open`; a 409 from them means comments are closed. Pushes to `sprint/3` release the backend
 before the Amplify preview in Tokyo. See the
 [hosting and deployment guide](../infra/aws/frontend-deployment.md).
 
