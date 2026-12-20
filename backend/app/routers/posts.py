@@ -4,7 +4,9 @@ from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response, status
-from sqlalchemy import and_, func, or_
+from sqlalchemy import and_, case, func, or_
+from sqlalchemy.dialects import postgresql, sqlite
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from .. import models, schemas
@@ -30,6 +32,28 @@ def visible_post(
 def require_author(post: models.Post, user: models.User) -> None:
     if post.author_id != user.id:
         raise HTTPException(status_code=403, detail="Only the author can modify this post")
+
+
+def with_likes(db: Session, posts: list[models.Post], user: models.User) -> list[models.Post]:
+    """Set like_count and liked_by_me on every post with one grouped query, not one per post."""
+    counts = {}
+    if posts:
+        mine = func.max(case((models.Like.user_id == user.id, 1), else_=0))
+        counts = {
+            post_id: (total, bool(liked))
+            for post_id, total, liked in db.query(models.Like.post_id, func.count(), mine)
+            .filter(models.Like.post_id.in_([post.id for post in posts]))
+            .group_by(models.Like.post_id)
+        }
+    for post in posts:
+        post.like_count, post.liked_by_me = counts.get(post.id, (0, False))
+    return posts
+
+
+def add_like(db: Session, user_id: int, post_id: int) -> None:
+    # ON CONFLICT DO NOTHING: a repeated like, even one racing the first, adds no row and raises nothing.
+    insert = postgresql.insert if db.get_bind().dialect.name == "postgresql" else sqlite.insert
+    db.execute(insert(models.Like).values(user_id=user_id, post_id=post_id).on_conflict_do_nothing())
 
 
 def encode_cursor(post: models.Post) -> str:
@@ -86,7 +110,9 @@ def list_posts(
     query = db.query(models.Post).options(selectinload(models.Post.author)).filter(
         models.Post.published.is_(True)
     )
-    return page_of(query, *page)
+    result = page_of(query, *page)
+    with_likes(db, result["items"], user)
+    return result
 
 
 @router.get("/mine", response_model=schemas.OwnerPostPage)
@@ -107,8 +133,10 @@ def my_posts(
         .filter(models.Post.author_id == user.id)
         .group_by(models.Post.published)
     )
+    result = page_of(query, *page)
+    with_likes(db, result["items"], user)
     return {
-        **page_of(query, *page),
+        **result,
         "published_total": counts.get(True, 0),
         "draft_total": counts.get(False, 0),
     }
@@ -127,7 +155,7 @@ def latest_post(
     )
     if post is None:
         raise HTTPException(status_code=404, detail="No posts found")
-    return {"data": post}
+    return {"data": with_likes(db, [post], user)[0]}
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=schemas.PostEnvelope)
@@ -149,7 +177,7 @@ def get_post(
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
 ):
-    return {"data": visible_post(post_id, db, user)}
+    return {"data": with_likes(db, [visible_post(post_id, db, user)], user)[0]}
 
 
 @router.put("/{post_id}", response_model=schemas.PostEnvelope)
@@ -165,7 +193,7 @@ def update_post(
         setattr(existing, field, value)
     db.commit()
     db.refresh(existing)
-    return {"data": existing}
+    return {"data": with_likes(db, [existing], user)[0]}
 
 
 @router.delete("/{post_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -179,3 +207,32 @@ def delete_post(
     db.delete(post)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.put("/{post_id}/like", response_model=schemas.PostEnvelope)
+def like_post(
+    post_id: int = Path(ge=1, le=2147483647),
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    post = visible_post(post_id, db, user)
+    try:
+        add_like(db, user.id, post.id)
+        db.commit()
+    except IntegrityError:
+        # The post was deleted between the visibility check and the insert.
+        db.rollback()
+        raise HTTPException(status_code=404, detail="Post not found")
+    return {"data": with_likes(db, [post], user)[0]}
+
+
+@router.delete("/{post_id}/like", response_model=schemas.PostEnvelope)
+def unlike_post(
+    post_id: int = Path(ge=1, le=2147483647),
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    post = visible_post(post_id, db, user)
+    db.query(models.Like).filter_by(user_id=user.id, post_id=post.id).delete(synchronize_session=False)
+    db.commit()
+    return {"data": with_likes(db, [post], user)[0]}
