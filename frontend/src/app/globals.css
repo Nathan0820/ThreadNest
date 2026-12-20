@@ -306,6 +306,10 @@
 .rail-footnote button {
   align-self: start;
 }
+.rail-footnote button,
+.page-footer button {
+  min-height: 24px;
+}
 .rail-footnote button:hover {
   color: var(--foreground);
   text-decoration: underline;
@@ -569,8 +573,56 @@
   background: var(--error-bg);
   color: var(--destructive);
 }
-.skeleton-post {
-  padding-bottom: 30px;
+/* Mirrors .post-card line boxes so content lands without a jump. */
+.skeleton-post [data-slot="skeleton"] {
+  background-color: var(--secondary);
+}
+.skeleton-title,
+.skeleton-line {
+  display: flex;
+  align-items: center;
+}
+.skeleton-title {
+  height: 24px;
+  margin: 7px 0 6px;
+}
+.skeleton-title > * {
+  height: 13px;
+}
+.skeleton-line {
+  height: 27px;
+}
+.skeleton-line > * {
+  height: 10px;
+}
+.skeleton-post .post-actions {
+  height: 27px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton-post [data-slot="skeleton"] {
+    animation: shimmer 1.6s ease-in-out infinite;
+    background-image: linear-gradient(
+      100deg,
+      transparent 30%,
+      color-mix(in srgb, var(--card) 70%, transparent) 50%,
+      transparent 70%
+    );
+    background-size: 200% 100%;
+    background-attachment: fixed;
+  }
+  @keyframes shimmer {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: -100% 0;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-post [data-slot="skeleton"] {
+    animation: none;
+  }
 }
 .page-footer {
   display: flex;
@@ -1707,8 +1759,4 @@
       transform: translateY(18%);
     }
   }
-}
-.private-note,
-.draft-badge {
-  font-size: 10px;
 }

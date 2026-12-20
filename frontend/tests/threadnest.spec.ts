@@ -789,3 +789,16 @@ for (const width of [1280, 390]) {
     },
   );
 }
+
+test("a missing post offers a way home instead of a retry", async ({
+  page,
+}) => {
+  await register(page, credentials("missing"));
+  await page.goto("/post/2147483647");
+  await expect(
+    page.getByRole("heading", { name: "Nothing to read here." }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Back to Home", exact: true }).click();
+  await expect(page).toHaveURL(origin + "/");
+});
