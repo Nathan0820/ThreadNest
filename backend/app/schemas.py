@@ -144,3 +144,26 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: Literal["bearer"]
     expires_in: int
+
+
+class LikedPost(BaseModel):
+    """A row in the member's private history. post_title is None while the post is hidden from them."""
+
+    post_id: int
+    post_title: str | None
+    created_at: datetime
+
+
+class LikedPostPage(BaseModel):
+    items: list[LikedPost]
+    next_cursor: str | None
+
+
+class MyComment(LikedPost):
+    id: int
+    content: str
+
+
+class MyCommentPage(BaseModel):
+    items: list[MyComment]
+    next_cursor: str | None

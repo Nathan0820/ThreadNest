@@ -1,6 +1,6 @@
 import base64
 import binascii
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response, status
@@ -64,12 +64,13 @@ def insert_once(db: Session, model, **values) -> None:
 
 
 def add_like(db: Session, user_id: int, post_id: int) -> None:
-    insert_once(db, models.Like, user_id=user_id, post_id=post_id)
+    # Microseconds, like posts and comments, so the history cursor never ties on SQLite's whole seconds.
+    insert_once(db, models.Like, user_id=user_id, post_id=post_id, created_at=datetime.now(timezone.utc))
 
 
-def encode_cursor(row) -> str:
+def encode_cursor(row, tie: str = "id") -> str:
     # Full isoformat keeps microseconds, so tied or close timestamps never skip rows.
-    raw = f"{row.created_at.isoformat()}|{row.id}".encode()
+    raw = f"{row.created_at.isoformat()}|{getattr(row, tie)}".encode()
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 
@@ -85,23 +86,26 @@ def decode_cursor(cursor: str) -> tuple[datetime, int]:
     return position
 
 
-def page_of(query, limit: int | None, cursor: str | None, model=models.Post, newest_first: bool = True) -> dict:
-    """Page an already filtered query by (created_at, id), starting strictly after the cursor."""
+def page_of(
+    query, limit: int | None, cursor: str | None, model=models.Post, newest_first: bool = True, tie: str = "id"
+) -> dict:
+    """Page an already filtered query by (created_at, tie), starting strictly after the cursor."""
     limit = limit or 20
+    key = getattr(model, tie)
     if cursor is not None:
         created_at, row_id = decode_cursor(cursor)
         if newest_first:
-            after = or_(model.created_at < created_at, and_(model.created_at == created_at, model.id < row_id))
+            after = or_(model.created_at < created_at, and_(model.created_at == created_at, key < row_id))
         else:
-            after = or_(model.created_at > created_at, and_(model.created_at == created_at, model.id > row_id))
+            after = or_(model.created_at > created_at, and_(model.created_at == created_at, key > row_id))
         query = query.filter(after)
     if newest_first:
-        query = query.order_by(model.created_at.desc(), model.id.desc())
+        query = query.order_by(model.created_at.desc(), key.desc())
     else:
-        query = query.order_by(model.created_at.asc(), model.id.asc())
+        query = query.order_by(model.created_at.asc(), key.asc())
     rows = query.limit(limit + 1).all()
     items = rows[:limit]
-    return {"items": items, "next_cursor": encode_cursor(items[-1]) if len(rows) > limit else None}
+    return {"items": items, "next_cursor": encode_cursor(items[-1], tie) if len(rows) > limit else None}
 
 
 def page_params(

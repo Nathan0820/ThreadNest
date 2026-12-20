@@ -37,3 +37,12 @@ export type OwnerPostPage = PostPage & {
   published_total: number;
   draft_total: number;
 };
+// A row in the member's private history; post_title is null while the post is hidden from them.
+export type HistoryItem = {
+  post_id: number;
+  post_title: string | null;
+  created_at: string;
+  id?: number;
+  content?: string;
+};
+export type HistoryPage = { items: HistoryItem[]; next_cursor: string | null };

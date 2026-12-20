@@ -38,8 +38,9 @@ export function DeleteAccount({ username }: { username: string }) {
         <AlertDialogHeader>
           <AlertDialogTitle>Delete @{username}?</AlertDialogTitle>
           <AlertDialogDescription>
-            This permanently deletes your account, published posts and private
-            drafts. You can’t undo this.
+            This permanently deletes your account, published posts, private
+            drafts, and your likes and comments on other posts. You can’t undo
+            this.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <form

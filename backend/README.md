@@ -238,6 +238,21 @@ no comments (409 for the author, 404 for everyone else). Post responses add
 `comment_count` and `comments_open`. Deleting a post or an account removes its
 comments.
 
+### Private history
+
+Each member can list and remove their own likes and comments, including on
+posts that were unpublished and are now hidden from them. `post_title` is
+`null` for those, so the history never reveals a hidden post.
+
+| Request | What it does |
+| --- | --- |
+| `GET /users/me/likes` | My likes, newest first, 20 a page (`limit`, `cursor` as for feeds): `post_id`, `post_title`, `created_at` |
+| `GET /users/me/comments` | My comments, newest first, the same fields plus `id` and `content` |
+| `DELETE /users/me/likes/{post_id}` | Removes my like. Always 204, so it reveals nothing about the post. |
+| `DELETE /users/me/comments/{comment_id}` | Removes my comment; 404 if it isn't mine |
+
+Republishing a post brings back only the likes and comments that remain.
+
 Authenticated `PUT /users/me/picture` accepts a raw 256 × 256 JPEG up to
 96 KiB. The API re-encodes it and returns a new `picture_id`. Public
 `GET /users/pictures/{picture_id}` serves the current thumbnail. Posts include
@@ -250,7 +265,7 @@ previous URL.
 Send an authenticated `POST /users/me/delete` with the current username and
 password as JSON. The session selects the account. A username mismatch returns
 409 to guard against a stale browser tab. Incorrect passwords return 403.
-Success returns 204 after removing owned posts, drafts and the account together.
+Success returns 204 after removing owned posts, drafts, the member’s likes and comments and the account together.
 Deploying the new token format requires one sign-in for existing sessions.
 
 ## Posts and ownership

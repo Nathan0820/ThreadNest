@@ -88,7 +88,16 @@ post twice. Members edit and delete their own comments. The post's owner closes
 or reopens comments from the post menu; closed comments stay readable and
 their authors can still delete them. Gateway routes:
 `/api/posts/[id]/comments`, `/api/posts/[id]/comments/[commentId]` and
-`/api/posts/[id]/comments-open`; a 409 from them means comments are closed. Pushes to `sprint/3` release the backend
+`/api/posts/[id]/comments-open`; a 409 from them means comments are closed.
+
+The account page links to `/history`, a private list of the member's own likes
+and comments with Unlike and Delete. Posts hidden from them show as “A post
+that’s no longer available”. Moving a post to drafts tells the owner its likes
+and comments are hidden too and come back on republishing. Gateway routes:
+`/api/account/history/[kind]` and `/api/account/history/[kind]/[id]`, where
+`kind` is `likes` or `comments`.
+
+Pushes to `sprint/3` release the backend
 before the Amplify preview in Tokyo. See the
 [hosting and deployment guide](../infra/aws/frontend-deployment.md).
 
