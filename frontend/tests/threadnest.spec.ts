@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { test, expect, type Page } from "@playwright/test";
 const origin = "http://127.0.0.1:3100";
 function credentials(prefix: string) {
@@ -1807,4 +1808,98 @@ test("repeated failed sign-ins are paused with a retry time", async ({
   await expect(
     page.getByRole("alert").filter({ hasText: "try again in 15 minutes" }),
   ).toBeVisible();
+});
+
+test("Sprint 6 demo: an operator hides and un-hides a post, members can’t, and the log records both", async ({
+  page: omar,
+  browser,
+}) => {
+  const jin = await browser.newPage({ baseURL: origin });
+  const maya = await browser.newPage({ baseURL: origin });
+  try {
+    await register(jin, credentials("jin"));
+    await register(maya, credentials("maya"));
+    const operator = await register(omar, credentials("omar"));
+    execFileSync("python3", [
+      "scripts/test-backend.py",
+      "operator",
+      operator.username,
+    ]);
+    const postId = await createPost(jin, "Cheap followers");
+    const write = { headers: { Origin: origin } };
+
+    // A member has no controls, no log and no API access.
+    await maya.goto(`/post/${postId}`);
+    await expect(
+      maya.getByRole("button", { name: "Options for Cheap followers" }),
+    ).toHaveCount(0);
+    const denied = await maya.request.put(`/api/posts/${postId}/hidden`, {
+      ...write,
+      data: { hidden: true, reason: "Not mine to hide" },
+    });
+    expect(denied.status()).toBe(403);
+    await maya.goto("/moderation");
+    await expect(maya.getByRole("link", { name: "Moderation" })).toHaveCount(0);
+    await expect(
+      maya.getByRole("heading", { name: "Moderation log" }),
+    ).toHaveCount(0);
+
+    // The operator hides it with a reason.
+    await omar.goto(`/post/${postId}`);
+    await omar
+      .getByRole("button", { name: "Options for Cheap followers" })
+      .click();
+    await omar.getByRole("menuitem", { name: "Hide post" }).click();
+    const dialog = omar.getByRole("alertdialog");
+    await expect(
+      dialog.getByRole("button", { name: "Hide post" }),
+    ).toBeDisabled();
+    await dialog.getByLabel(/Reason/).fill("Spam link");
+    await dialog.getByRole("button", { name: "Hide post" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(omar.getByText("Hidden by an operator")).toBeVisible();
+
+    // Gone for members; the author sees it marked.
+    await maya.goto(`/post/${postId}`);
+    await expect(
+      maya.getByRole("heading", { name: "Cheap followers" }),
+    ).toHaveCount(0);
+    await maya.goto("/");
+    await expect(
+      maya.getByRole("heading", { name: "Home", exact: true }),
+    ).toBeVisible();
+    await expect(maya.getByText("Cheap followers")).toHaveCount(0);
+    await jin.goto(`/post/${postId}`);
+    await expect(jin.getByText("Hidden by an operator")).toBeVisible();
+
+    // Un-hide, and both decisions are in the log, newest first.
+    await omar.reload();
+    await omar
+      .getByRole("button", { name: "Options for Cheap followers" })
+      .click();
+    await omar.getByRole("menuitem", { name: "Un-hide post" }).click();
+    await dialog.getByLabel(/Reason/).fill("Link checked, it’s fine");
+    await dialog.getByRole("button", { name: "Un-hide post" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(omar.getByText("Hidden by an operator")).toHaveCount(0);
+    await maya.goto(`/post/${postId}`);
+    await expect(
+      maya.getByRole("heading", { name: "Cheap followers" }),
+    ).toBeVisible();
+
+    await omar.getByRole("link", { name: "Moderation" }).click();
+    await expect(
+      omar.getByRole("heading", { name: "Moderation log" }),
+    ).toBeVisible();
+    const entries = omar.locator(".moderation-entry");
+    await expect(entries).toHaveCount(2);
+    await expect(entries.nth(0)).toContainText("Un-hidden");
+    await expect(entries.nth(0)).toContainText("Link checked, it’s fine");
+    await expect(entries.nth(1)).toContainText("Hidden");
+    await expect(entries.nth(1)).toContainText(`by ${operator.username}`);
+    await expect(entries.nth(1)).toContainText("Spam link");
+  } finally {
+    await jin.close();
+    await maya.close();
+  }
 });

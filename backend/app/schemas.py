@@ -41,6 +41,23 @@ class HiddenSetting(BaseModel):
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
 
+class ModerationItem(BaseModel):
+    id: int
+    action: Literal["hide", "unhide"]
+    reason: str
+    created_at: datetime
+    operator_username: str | None
+    post_id: int | None
+    post_title: str | None
+    post_author_username: str | None
+    post_hidden: bool
+
+
+class ModerationPage(BaseModel):
+    items: list[ModerationItem]
+    next_cursor: str | None
+
+
 class PostEnvelope(BaseModel):
     data: PostResponse
 

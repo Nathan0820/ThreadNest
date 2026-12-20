@@ -1,4 +1,8 @@
-"""Run an isolated SQLite-backed API for browser tests; never touch development data."""
+"""Run an isolated SQLite-backed API for browser tests; never touch development data.
+
+`test-backend.py operator <username>` grants operator rights in that same test database.
+"""
+import contextlib
 import os
 from pathlib import Path
 import secrets
@@ -12,7 +16,14 @@ backend = ROOT / "backend"
 local_python = backend / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 python = os.environ.get("BACKEND_PYTHON") or (str(local_python) if local_python.exists() else sys.executable)
 
-with tempfile.TemporaryDirectory(prefix="threadnest-browser-tests-") as directory:
+if sys.argv[1:2] == ["operator"]:
+    # playwright.config.ts shares BROWSER_TEST_DIR with the tests, so this finds the running API's database.
+    database = "sqlite:///" + str(Path(os.environ["BROWSER_TEST_DIR"]) / "test.sqlite")
+    sys.exit(subprocess.run([python, "-m", "scripts.set_operator", sys.argv[2]], cwd=backend,
+                            env={**os.environ, "DATABASE_URL": database}).returncode)
+
+shared = os.environ.get("BROWSER_TEST_DIR")
+with contextlib.nullcontext(shared) if shared else tempfile.TemporaryDirectory(prefix="threadnest-browser-tests-") as directory:
     environment = {
         **os.environ,
         "DATABASE_URL": "sqlite:///" + str(Path(directory) / "test.sqlite"),

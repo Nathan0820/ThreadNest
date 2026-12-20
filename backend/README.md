@@ -347,7 +347,11 @@ venv/bin/python -m scripts.set_operator omar            # grant
 venv/bin/python -m scripts.set_operator omar --revoke   # revoke
 ```
 
-`GET /users/me` returns `is_operator`.
+`GET /users/me` returns `is_operator`. `GET /moderation/actions` is the audit
+log, newest first and paged like `GET /posts`: `id`, `action`, `reason`,
+`created_at`, `operator_username`, `post_id`, `post_title`,
+`post_author_username` and `post_hidden`. A post its author has since moved to
+drafts or deleted shows no title. Members get `404`.
 
 ### Account deletion
 
