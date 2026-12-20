@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  // The idle badge covers the Home tab on phones.
+  devIndicators: false,
   cacheComponents: false,
   turbopack: {
     rules: { "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" } },

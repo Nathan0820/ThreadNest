@@ -1,16 +1,17 @@
 "use client";
+import { apiDate } from "@/lib/api-date";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import useSWR from "swr";
 import useSWRInfinite from "swr/infinite";
 import {
-  ArrowDown,
+  LockKeyhole,
   ArrowLeft,
   ArrowRight,
   CircleAlert,
   FilePenLine,
-  Globe2,
+  UsersRound,
   Loader2,
   RefreshCw,
   Shuffle,
@@ -75,28 +76,40 @@ export function ErrorState({
 const copy = {
   home: {
     title: "Home",
-    description: "A fresh thought starts here.",
+    description: "Newest first. Only signed-in members can read this feed.",
     empty: "A quiet start.",
     hint: "Be the first to put a thought out into the world.",
     action: "Write the first post",
   },
   mine: {
     title: "Your posts",
-    description: "A little collection of your thoughts.",
+    description: "Everything you’ve written, shared or private.",
     empty: "Your story starts here.",
     hint: "The posts you share will have a home right here.",
     action: "Write a post",
   },
   drafts: {
-    title: "Drafts",
-    description: "A little more time to find the words.",
+    title: "Your posts",
+    description: "Everything you’ve written, shared or private.",
     empty: "Room for a work in progress.",
     hint: "Save a thought as a draft. It stays private until you’re ready to share.",
     action: "Start a draft",
   },
 };
+function dayLabel(value: string, today: Date) {
+  const date = apiDate(value);
+  if (date.toDateString() === today.toDateString()) return "Today";
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return date.toLocaleDateString(undefined, {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
+}
 export function FeedView({ scope }: { scope: FeedScope }) {
-  const { user, compose, unavailable } = useApp();
+  const { user, compose, unavailable, writing } = useApp();
   const info = copy[scope];
   const router = useRouter();
   const { data, error, isLoading, isValidating, mutate, size, setSize } =
@@ -106,6 +119,8 @@ export function FeedView({ scope }: { scope: FeedScope }) {
       { shouldRetryOnError: false },
     );
   const posts = data?.flatMap((page) => page.items) ?? [];
+  const today = new Date();
+  const days = posts.map((post) => dayLabel(post.created_at, today));
   const hasMore = !!data?.at(-1)?.next_cursor;
   const loadingMore = !!data && size > data.length && !error;
   const [prompt, setPrompt] = useState(0);
@@ -114,7 +129,10 @@ export function FeedView({ scope }: { scope: FeedScope }) {
       <header className="feed-header">
         <div>
           <h1>{info.title}</h1>
-          <p>{info.description}</p>
+          <p>
+            {scope === "home" && <UsersRound size={15} />}
+            {info.description}
+          </p>
         </div>
         <Button
           variant="ghost"
@@ -133,8 +151,14 @@ export function FeedView({ scope }: { scope: FeedScope }) {
               name={user?.username || "You"}
               pictureId={user?.picture_id}
             />
-            <button onClick={() => compose()} className="composer-prompt">
+            <button
+              onClick={() => compose(undefined, prompts[prompt])}
+              className="composer-prompt"
+            >
               <span key={prompt}>{prompts[prompt]}</span>
+              <small>
+                <LockKeyhole size={12} /> Private until you post
+              </small>
             </button>
             <button
               type="button"
@@ -145,33 +169,45 @@ export function FeedView({ scope }: { scope: FeedScope }) {
               <Shuffle size={15} />
             </button>
             <Button
-              variant="outline"
-              onClick={() => compose()}
+              onClick={() => compose(undefined, prompts[prompt])}
               className="composer-post-button"
             >
-              Post
+              Write
             </Button>
-          </div>
-          <div className="feed-divider">
-            <span>
-              <Globe2 size={13} />
-              From the community
-            </span>
-            <span>
-              Latest
-              <ArrowDown size={12} />
-            </span>
           </div>
         </>
       ) : (
-        <div className="personal-tabs">
-          <Link href="/mine" className={cn(scope === "mine" && "selected")}>
-            Published
-          </Link>
-          <Link href="/drafts" className={cn(scope === "drafts" && "selected")}>
-            Drafts<span className="private-note">Only you</span>
-          </Link>
-        </div>
+        <>
+          <div className="personal-tabs">
+            <Link
+              href="/mine"
+              aria-current={scope === "mine" ? "page" : undefined}
+              className={cn(scope === "mine" && "selected")}
+            >
+              <UsersRound size={15} /> Published {writing?.published_total}
+            </Link>
+            <Link
+              href="/drafts"
+              aria-current={scope === "drafts" ? "page" : undefined}
+              className={cn(scope === "drafts" && "selected")}
+            >
+              <LockKeyhole size={14} /> Drafts {writing?.draft_total}
+            </Link>
+          </div>
+          <p className="visibility">
+            {scope === "drafts" ? (
+              <>
+                <LockKeyhole size={14} />
+                Only you can see drafts, even with the link.
+              </>
+            ) : (
+              <>
+                <UsersRound size={14} />
+                Only signed-in members can read these posts.
+              </>
+            )}
+          </p>
+        </>
       )}
       {unavailable && !user ? (
         <ErrorState
@@ -188,9 +224,14 @@ export function FeedView({ scope }: { scope: FeedScope }) {
       ) : error && !data ? (
         <ErrorState error={error} retry={() => mutate()} />
       ) : posts.length ? (
-        <div aria-busy={isValidating}>
-          {posts.map((post) => (
-            <PostCard key={post.id} post={post} />
+        <div className="post-list" aria-busy={isValidating}>
+          {posts.map((post, index) => (
+            <Fragment key={post.id}>
+              {scope === "home" && days[index] !== days[index - 1] && (
+                <h2 className="day">{days[index]}</h2>
+              )}
+              <PostCard post={post} />
+            </Fragment>
           ))}
           {error ? (
             <div className="feed-more" role="alert">
@@ -217,7 +258,9 @@ export function FeedView({ scope }: { scope: FeedScope }) {
           ) : (
             <div className="feed-end">
               <span />
-              You’re all caught up
+              {scope === "drafts"
+                ? "That’s every draft."
+                : "You’re all caught up"}
               <span />
             </div>
           )}
@@ -252,19 +295,46 @@ export function PostDetail({ id }: { id: string }) {
   return (
     <>
       <header className="detail-header">
-        <Button asChild variant="ghost" size="icon">
-          <Link href="/" aria-label="Back to home">
-            <ArrowLeft size={20} />
-          </Link>
-        </Button>
-        <h1>Post</h1>
+        <Link href="/">
+          <ArrowLeft size={17} /> Home
+        </Link>
       </header>
       {isLoading ? (
         <FeedSkeleton count={1} />
       ) : error ? (
         <ErrorState error={error} retry={() => mutate()} />
       ) : data ? (
-        <PostCard post={data.data} detail />
+        <>
+          <PostCard post={data.data} detail />
+          <aside className="post-info">
+            <section>
+              <h2>About this post</h2>
+              <p>Who can read it</p>
+              <strong>
+                {data.data.published ? (
+                  <>
+                    <UsersRound size={15} /> Signed-in members
+                  </>
+                ) : (
+                  <>
+                    <LockKeyhole size={15} /> Only you
+                  </>
+                )}
+              </strong>
+              <p>Who can change it</p>
+              <strong>
+                {user?.id === data.data.author_id
+                  ? "Only you"
+                  : "Only the author"}
+              </strong>
+              <p>
+                {data.data.published
+                  ? "Sharing the link still requires sign-in."
+                  : "Sharing the link won’t give anyone access."}
+              </p>
+            </section>
+          </aside>
+        </>
       ) : null}
     </>
   );

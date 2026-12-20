@@ -1,4 +1,5 @@
 "use client";
+import { apiDate } from "@/lib/api-date";
 import Link from "next/link";
 import { useState } from "react";
 import { useSWRConfig } from "swr";
@@ -9,7 +10,7 @@ import {
   Check,
   Copy,
   FilePenLine,
-  UsersRound,
+  Link2,
   LockKeyhole,
   MoreHorizontal,
   Pencil,
@@ -39,12 +40,11 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { clientRequest, errorMessage } from "@/lib/client-api";
+import { characters } from "@/lib/validation";
 import type { Post } from "@/lib/types";
 
 function timeAgo(value: string) {
-  const date = new Date(
-    /[zZ]|[+-]\d\d:\d\d$/.test(value) ? value : value + "Z",
-  );
+  const date = apiDate(value);
   const seconds = Math.max(0, (Date.now() - date.getTime()) / 1000);
   if (!Number.isFinite(seconds)) return "";
   if (seconds < 60) return "just now";
@@ -88,16 +88,24 @@ export function PostCard({
       );
     }
   }
-  async function moveToDrafts() {
+  const [updating, setUpdating] = useState(false);
+  async function changeVisibility(published: boolean) {
+    setUpdating(true);
     try {
       await clientRequest(`/api/posts/${post.id}`, {
         method: "PUT",
-        body: { title: post.title, content: post.content, published: false },
+        body: { title: post.title, content: post.content, published },
       });
       await refreshPosts(mutate);
-      toast.success("Moved to drafts. Only you can see it now.");
+      toast.success(
+        published
+          ? "Published to members."
+          : "Moved to drafts. Only you can see it now.",
+      );
     } catch (error) {
       toast.error(errorMessage(error));
+    } finally {
+      setUpdating(false);
     }
   }
   async function remove(event: React.MouseEvent) {
@@ -116,7 +124,12 @@ export function PostCard({
     }
   }
   return (
-    <article className="post-card" aria-label={`Post by ${author}`}>
+    <article
+      className="post-card"
+      data-detail={detail || undefined}
+      data-draft={!post.published || undefined}
+      aria-label={`Post by ${author}`}
+    >
       <UserAvatar
         name={author}
         pictureId={mine ? user.picture_id : post.author_picture_id}
@@ -126,7 +139,7 @@ export function PostCard({
           <strong>{author}</strong>
           <time
             dateTime={post.created_at}
-            title={new Date(post.created_at).toLocaleString()}
+            title={apiDate(post.created_at).toLocaleString()}
           >
             {timeAgo(post.created_at)}
           </time>
@@ -154,7 +167,10 @@ export function PostCard({
                   {post.published ? "Edit post" : "Edit draft"}
                 </DropdownMenuItem>
                 {post.published && (
-                  <DropdownMenuItem onSelect={moveToDrafts}>
+                  <DropdownMenuItem
+                    disabled={updating}
+                    onSelect={() => changeVisibility(false)}
+                  >
                     <FilePenLine size={15} />
                     Move to drafts
                   </DropdownMenuItem>
@@ -184,34 +200,43 @@ export function PostCard({
         )}
         <p className="post-content">{post.content}</p>
         <div className="post-actions">
-          {!post.published ? (
-            <span>
-              <LockKeyhole size={13} />
-              Only you can see this
-            </span>
+          {!detail && !post.published && mine ? (
+            <>
+              <Button
+                variant="outline"
+                onClick={() => compose(post)}
+                disabled={updating}
+              >
+                <Pencil size={15} /> Continue
+                <span className="hidden sm:inline">writing</span>
+              </Button>
+              <Button
+                onClick={() => changeVisibility(true)}
+                disabled={updating}
+              >
+                {updating && <Loader2 className="animate-spin" />}Publish
+              </Button>
+              <small>{characters(post.content)} characters</small>
+            </>
           ) : (
-            <span>
-              <UsersRound size={13} />
-              Members
-            </span>
+            <>
+              <Button
+                variant="ghost"
+                className="share-button"
+                onClick={copyLink}
+                aria-label="Copy post link"
+              >
+                {copied ? <Check size={16} /> : <Link2 size={16} />}{" "}
+                {detail && (copied ? "Copied" : "Copy link")}
+              </Button>
+              {!detail && (
+                <Link href={`/post/${post.id}`} className="view-post">
+                  Open post
+                  <ArrowUpRight size={14} />
+                </Link>
+              )}
+            </>
           )}
-          <div>
-            {!detail && (
-              <Link href={`/post/${post.id}`} className="view-post">
-                View post
-                <ArrowUpRight size={13} />
-              </Link>
-            )}
-            <Button
-              size="icon"
-              variant="ghost"
-              className="share-button"
-              onClick={copyLink}
-              aria-label="Copy post link"
-            >
-              {copied ? <Check size={15} /> : <Copy size={15} />}
-            </Button>
-          </div>
         </div>
       </div>
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>

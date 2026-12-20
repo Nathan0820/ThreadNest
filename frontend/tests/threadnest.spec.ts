@@ -93,6 +93,7 @@ test("real sign-up, private drafts, publication, owner-only edits and deletes, a
   await edit
     .getByLabel("Your thought", { exact: true })
     .fill("A small thought can start a real conversation.");
+  await edit.getByRole("radio", { name: /Members/ }).check();
   await edit.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(edit).not.toBeVisible();
   await page.getByRole("link", { name: "Your posts", exact: true }).click();
@@ -342,6 +343,8 @@ test("browser and API agree on emoji limits, and rejected edits keep the origina
   await expect(
     composer.getByText("Only members can read published posts"),
   ).toBeVisible();
+  await expect(composer.getByRole("radio", { name: /Only you/ })).toBeChecked();
+  await composer.getByRole("radio", { name: /Members/ }).check();
   await composer.getByLabel("Title", { exact: true }).fill("Long thought");
   const thought = composer.getByLabel("Your thought", { exact: true });
   await thought.fill("🧵".repeat(2001));
@@ -789,3 +792,116 @@ for (const width of [1280, 390]) {
     },
   );
 }
+
+test("reading desk supports private drafts, mobile publishing and device appearance", async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
+  await page.goto("/login");
+  await page.screenshot({
+    caret: "initial",
+    path: testInfo.outputPath("login.png"),
+  });
+  await register(page, credentials("writer"));
+  await page.keyboard.press("n");
+  const dialog = page.getByRole("dialog", { name: "New post" });
+  await dialog.getByLabel("Title", { exact: true }).fill("Weekend plans");
+  await dialog
+    .getByLabel("Your thought", { exact: true })
+    .fill("Half an idea about the lake. Maybe a picnic, if the weather holds.");
+  await page.screenshot({ path: testInfo.outputPath("composer.png") });
+  await dialog.getByRole("button", { name: "Save draft" }).click();
+  await expect(
+    page.getByRole("button", { name: "Weekend plans" }),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const nav = page.getByRole("navigation", { name: "Mobile navigation" });
+  await nav.getByRole("link", { name: "Drafts" }).click();
+  await expect(page.locator(".personal-tabs")).toContainText("Drafts 1");
+  await expect(
+    page.getByRole("button", { name: "Continue", exact: true }),
+  ).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("drafts.png") });
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(page.locator(".personal-tabs")).toContainText("Drafts 0");
+  await nav.getByRole("link", { name: "Home" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Today", exact: true }),
+  ).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("home-mobile.png") });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.screenshot({ path: testInfo.outputPath("home.png") });
+  await page.getByRole("link", { name: "Weekend plans" }).click();
+  await expect(
+    page.getByRole("heading", { name: "About this post" }),
+  ).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("detail.png") });
+  await page.getByRole("link", { name: "Account", exact: true }).click();
+  await page.getByRole("button", { name: "Dark", exact: true }).click();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await page.getByRole("button", { name: "Match device" }).click();
+  await expect(page.locator("html")).toHaveClass(/light/);
+  await page.screenshot({ path: testInfo.outputPath("account.png") });
+});
+
+test("landing page hydrates with extension markers in the initial HTML", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      if (!document.querySelector(".reading-icons")) return;
+      observer.disconnect();
+      performance.mark("extension-injected");
+      document.body.setAttribute("bis_register", "test");
+      document.body.setAttribute(
+        "__processed_6a794025-a767-4b32-ae6d-1cc8d7118195__",
+        "true",
+      );
+      document
+        .querySelectorAll("div")
+        .forEach((element) => element.setAttribute("bis_skin_checked", "1"));
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New prompt" }).click();
+  await expect(
+    page.getByRole("textbox", { name: "What song is on repeat lately?" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => performance.getEntriesByName("extension-injected").length,
+    ),
+  ).toBe(1);
+  expect(
+    errors.filter((message) => /hydrat|server.rendered/i.test(message)),
+  ).toEqual([]);
+});
+
+test.describe("localized account", () => {
+  test.use({ locale: "fr-FR", timezoneId: "America/Los_Angeles" });
+
+  test("joined date hydrates before switching to the browser locale", async ({
+    page,
+  }) => {
+    await register(page, credentials("locale"));
+    const errors: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto("/account");
+    await expect(page.locator(".account-details dd").last()).toHaveText(
+      /^\d{1,2} \D+ \d{4}$/,
+    );
+    expect(
+      errors.filter((message) => /hydrat|server.rendered/i.test(message)),
+    ).toEqual([]);
+  });
+});
