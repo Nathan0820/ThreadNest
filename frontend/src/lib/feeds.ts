@@ -2,9 +2,10 @@ import type { ScopedMutator } from "swr";
 import { unstable_serialize } from "swr/infinite";
 import type { FeedScope, Post, PostPage } from "@/lib/types";
 
-const scopes: FeedScope[] = ["home", "mine", "drafts"];
+const scopes: FeedScope[] = ["home", "following", "mine", "drafts"];
 const firstPage: Record<FeedScope, string> = {
   home: "/api/posts",
+  following: "/api/posts/following",
   mine: "/api/posts/mine?published=true",
   drafts: "/api/posts/mine?published=false",
 };
@@ -86,9 +87,10 @@ export async function updateCachedPost(
   ]);
 }
 
-// After a follow or unfollow: profile counts and every loaded follower list.
+// After a follow or unfollow: profile counts, every loaded follower list and the Following feed.
 export async function refreshPeople(mutate: ScopedMutator) {
   const lists = [...profilePaths].filter(([path]) => !path.endsWith("/posts"));
+  lists.push([firstPage.following, feedKey.following]);
   // As in refreshPosts: drop cached pages so every loaded page is fetched again.
   await mutate(isPageOf(lists.map(([path]) => path)), undefined, {
     revalidate: false,

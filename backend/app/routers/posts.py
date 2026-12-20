@@ -131,6 +131,25 @@ def list_posts(
     return result
 
 
+@router.get("/following", response_model=schemas.PostPage)
+def following_feed(
+    page: tuple[int | None, str | None] = Depends(page_params),
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    # Filter to followed authors' published posts before page_of adds the cursor and LIMIT,
+    # so a page never counts a row the reader can't see.
+    query = (
+        db.query(models.Post)
+        .join(models.Follow, models.Follow.followed_id == models.Post.author_id)
+        .options(selectinload(models.Post.author))
+        .filter(models.Follow.follower_id == user.id, models.Post.published.is_(True))
+    )
+    result = page_of(query, *page)
+    with_counts(db, result["items"], user)
+    return result
+
+
 @router.get("/mine", response_model=schemas.OwnerPostPage)
 def my_posts(
     published: bool | None = None,

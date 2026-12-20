@@ -29,8 +29,9 @@ The backend enforces ownership and visibility across feeds, shared links and pri
 - **Backend operations:** explicit Alembic migrations, process/database health
   endpoints, Docker development, and automated sprint-branch releases to AWS.
 
-Feeds load 20 posts at a time with **Load more**. Following, search, profile
-bios and post attachments are still outside the current release.
+Feeds load 20 posts at a time with **Load more**. Members can follow each
+other, and Home's Following tab shows only the people you follow. Search,
+profile bios and post attachments are still outside the current release.
 
 ## Architecture
 

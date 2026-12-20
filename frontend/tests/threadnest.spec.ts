@@ -1526,3 +1526,94 @@ test("Sprint 4 demo: follow, follow back and unfollow leave only Maya’s follow
     await maya.close();
   }
 });
+
+test("Following feed shows only followed members’ published posts", async ({
+  page: jin,
+  browser,
+}) => {
+  const maya = await browser.newPage({ baseURL: origin });
+  const omar = await browser.newPage({ baseURL: origin });
+  try {
+    const mayaUser = await register(maya, credentials("maya"));
+    await register(omar, credentials("omar"));
+    await register(jin, credentials("jin"));
+    const ids = [];
+    for (let index = 1; index <= 21; index++)
+      ids.push(await createPost(maya, `Maya post ${index}`));
+    const draft = await maya.request.post("/api/posts", {
+      headers: { Origin: origin },
+      data: { title: "Maya draft", content: "Private.", published: false },
+    });
+    expect(draft.status()).toBe(201);
+    await createPost(omar, "Omar post");
+
+    await jin.goto("/following");
+    await expect(
+      jin.getByRole("heading", { name: "No one here yet" }),
+    ).toBeVisible();
+    await jin.getByRole("link", { name: "Find people on Home" }).click();
+    await expect(jin).toHaveURL(origin + "/");
+    await expect(
+      jin.getByRole("heading", { name: "Omar post", exact: true }),
+    ).toBeVisible();
+
+    await jin.goto("/people/" + mayaUser.username);
+    const follow = jin.getByRole("button", {
+      name: "Follow " + mayaUser.username,
+      exact: true,
+    });
+    await follow.click();
+    await expect(
+      jin.getByRole("button", { name: "Following " + mayaUser.username }),
+    ).toBeVisible();
+    // Client-side navigation: the follow must already reach the cached feed.
+    await jin.getByRole("link", { name: "Home", exact: true }).first().click();
+    await jin.getByRole("link", { name: "Following", exact: true }).click();
+    await expect(jin).toHaveURL(origin + "/following");
+    await expect(
+      jin.getByText("Newest posts from the person you follow."),
+    ).toBeVisible();
+    await expect(jin.locator(".following-rail")).toContainText(
+      "You follow 1 person",
+    );
+    const cards = jin.locator(".post-list .post-card");
+    await expect(cards).toHaveCount(20);
+    await jin.getByRole("button", { name: "Load more" }).click();
+    await expect(cards).toHaveCount(21);
+    await expect(
+      jin.getByText("You’re all caught up with the people you follow"),
+    ).toBeVisible();
+    await expect(jin.getByText("Omar post")).toHaveCount(0);
+    await expect(jin.getByText("Maya draft")).toHaveCount(0);
+
+    const unpublished = await maya.request.put(`/api/posts/${ids[20]}`, {
+      headers: { Origin: origin },
+      data: { title: "Maya post 21", content: "Hidden.", published: false },
+    });
+    expect(unpublished.status()).toBe(200);
+    await jin.reload();
+    await expect(
+      jin.getByRole("heading", { name: "Maya post 20", exact: true }),
+    ).toBeVisible();
+    await expect(jin.getByText("Maya post 21")).toHaveCount(0);
+
+    await jin.goto("/people/" + mayaUser.username);
+    await jin
+      .getByRole("button", { name: "Following " + mayaUser.username })
+      .click();
+    await expect(follow).toBeVisible();
+    await jin.getByRole("link", { name: "Home", exact: true }).first().click();
+    await jin.getByRole("link", { name: "Following", exact: true }).click();
+    await expect(
+      jin.getByRole("heading", { name: "No one here yet" }),
+    ).toBeVisible();
+
+    await jin.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(jin).toHaveURL(origin + "/");
+    await jin.goto("/following");
+    await expect(jin).toHaveURL(origin + "/login?next=/following");
+  } finally {
+    await maya.close();
+    await omar.close();
+  }
+});
