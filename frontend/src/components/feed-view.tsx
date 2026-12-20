@@ -7,6 +7,7 @@ import useSWRInfinite from "swr/infinite";
 import {
   ArrowDown,
   ArrowLeft,
+  ArrowUp,
   ArrowRight,
   CircleAlert,
   FilePenLine,
@@ -146,9 +147,27 @@ export function FeedView({ scope }: { scope: FeedScope }) {
     useSWRInfinite<PostPage>(
       user ? feedKey[scope] : () => null,
       clientRequest,
-      { shouldRetryOnError: false },
+      // Home doesn't reshuffle under a reader; the "new posts" check below asks first.
+      { shouldRetryOnError: false, revalidateOnFocus: scope !== "home" },
     );
   const posts = data?.flatMap((page) => page.items) ?? [];
+  const { data: latest } = useSWR<PostPage>(
+    user && scope === "home" && data ? "/api/posts?limit=20" : null,
+    clientRequest,
+    { refreshInterval: 60_000, shouldRetryOnError: false },
+  );
+  const seen = new Set(posts.map((post) => post.id));
+  const fresh =
+    latest && posts.length
+      ? latest.items.filter(
+          (post) =>
+            !seen.has(post.id) && post.created_at >= posts[0].created_at,
+        ).length
+      : 0;
+  function showFresh() {
+    mutate();
+    window.scrollTo({ top: 0 });
+  }
   const hasMore = !!data?.at(-1)?.next_cursor;
   const loadingMore = !!data && size > data.length && !error;
   const [prompt, setPrompt] = useState(0);
@@ -232,6 +251,16 @@ export function FeedView({ scope }: { scope: FeedScope }) {
         <ErrorState error={error} retry={() => mutate()} />
       ) : posts.length ? (
         <div aria-busy={isValidating}>
+          <div className="fresh-posts" role="status">
+            {fresh > 0 && (
+              <Button size="sm" onClick={showFresh}>
+                <ArrowUp size={14} />
+                {fresh === 1
+                  ? "1 new post"
+                  : `${fresh}${latest?.next_cursor && fresh === latest.items.length ? "+" : ""} new posts`}
+              </Button>
+            )}
+          </div>
           {posts.map((post) => (
             <PostCard key={post.id} post={post} />
           ))}
