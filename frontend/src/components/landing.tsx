@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   ArrowDown,
   ArrowRight,
@@ -15,6 +15,10 @@ import {
   Moon,
   Sun,
   ArrowUpRight,
+  Ellipsis,
+  Trash2,
+  Undo2,
+  Copy,
 } from "lucide-react";
 import { Brand } from "./brand";
 import { Appearance } from "./appearance";
@@ -228,6 +232,219 @@ function Tour() {
   );
 }
 
+const promise =
+  "No ranking. No public audience. No one chasing your attention. Just short posts from people you know, newest first.";
+
+function Statement() {
+  const words = promise.split(" ");
+  return (
+    <section
+      className="statement-track"
+      aria-labelledby="statement-title"
+      style={{ "--n": words.length } as CSSProperties}
+    >
+      <div className="statement">
+        <h2 id="statement-title">
+          Less noise. <em>More conversation.</em>
+        </h2>
+        <p>
+          {words.map((word, i) => (
+            <span key={i} style={{ "--i": i } as CSSProperties}>
+              {word}{" "}
+            </span>
+          ))}
+        </p>
+      </div>
+    </section>
+  );
+}
+
+const feed = [
+  {
+    name: "mira",
+    title: "What did you build this week?",
+    body: "A bookshelf from a flat-pack kit. One screw left over, which I’m calling a bonus.",
+    time: "4m",
+  },
+  {
+    name: "jun",
+    title: "On repeat lately",
+    body: "The same three songs on the walk to work. The walk is getting shorter, somehow.",
+    time: "26m",
+  },
+  {
+    name: "you",
+    title: "Weekend plans",
+    body: "Half an idea about the lake. I’ll finish this one later.",
+    time: "1h",
+    draft: true,
+  },
+  {
+    name: "sol",
+    title: "A small win",
+    body: "Finally fixed the squeaky door. The whole flat sounds calmer.",
+    time: "2h",
+  },
+  {
+    name: "ana",
+    title: "Clearing my head",
+    body: "Early bus, front seat, no phone for ten whole minutes. Recommend.",
+    time: "3h",
+  },
+];
+
+function FeedShowcase() {
+  return (
+    <section className="feed-track" aria-labelledby="feed-title">
+      <div className="feed-stage">
+        <h2 id="feed-title">
+          Everyone’s latest, <em>in one quiet feed.</em>
+        </h2>
+        <div
+          className="device"
+          role="img"
+          aria-label="An example members’ feed"
+        >
+          <div className="device-bar" aria-hidden="true">
+            <Brand />
+          </div>
+          <ul className="device-feed" aria-hidden="true">
+            {feed.map((post) => (
+              <li key={post.title}>
+                <span className="sample-avatar">{post.name[0]}</span>
+                <div>
+                  <div className="sample-byline">
+                    <strong>{post.name}</strong>
+                    <span>{post.time}</span>
+                  </div>
+                  <strong>{post.title}</strong>
+                  <p>{post.body}</p>
+                  <span className="sample-reach">
+                    {post.draft ? (
+                      <LockKeyhole size={12} />
+                    ) : (
+                      <UsersRound size={12} />
+                    )}
+                    {post.draft ? "Only you" : "Members"}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <ul className="feed-notes">
+          <li>Newest first. Nothing reordered.</li>
+          <li>Your drafts show up only for you.</li>
+          <li>Usernames on posts. Email addresses never.</li>
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+function MiniPost({ draft = false }: { draft?: boolean }) {
+  return (
+    <div className="mini-post">
+      <span className="sample-avatar">y</span>
+      <div>
+        <strong>Weekend plans</strong>
+        <p>Half an idea about the lake…</p>
+        <span className="sample-reach">
+          {draft ? <LockKeyhole size={12} /> : <UsersRound size={12} />}
+          {draft ? "Only you" : "Members"}
+        </span>
+      </div>
+      <Ellipsis size={16} />
+    </div>
+  );
+}
+
+const controls = [
+  {
+    title: "Write now, share later.",
+    text: "Every post starts as a private draft. Publish it when it feels right.",
+    art: (
+      <>
+        <MiniPost draft />
+        <span className="mini-button">Publish</span>
+      </>
+    ),
+  },
+  {
+    title: "Edit whenever you like.",
+    text: "Fix a typo or add a thought after it’s out. It’s still your post.",
+    art: (
+      <div className="mini-editor">
+        <strong>Weekend plans</strong>
+        <p>
+          Half an idea about the lake. Maybe a picnic
+          <i className="caret" />
+        </p>
+        <span className="mini-button">Save changes</span>
+      </div>
+    ),
+  },
+  {
+    title: "Take it back to Drafts.",
+    text: "Changed your mind? Members stop seeing it, even with the link.",
+    art: (
+      <>
+        <MiniPost />
+        <div className="mini-menu">
+          <span>
+            <Pencil size={13} /> Edit post
+          </span>
+          <span data-active>
+            <Undo2 size={13} /> Move to drafts
+          </span>
+          <span>
+            <Copy size={13} /> Copy link
+          </span>
+        </div>
+      </>
+    ),
+  },
+  {
+    title: "Delete, with one check first.",
+    text: "Nothing disappears by accident. We always ask before anything is gone.",
+    art: (
+      <div className="mini-dialog">
+        <strong>Delete this post?</strong>
+        <p>“Weekend plans” will be permanently deleted.</p>
+        <div>
+          <span>Keep post</span>
+          <span className="mini-button">
+            <Trash2 size={12} /> Delete post
+          </span>
+        </div>
+      </div>
+    ),
+  },
+];
+
+function Controls() {
+  return (
+    <section className="yours-track" aria-labelledby="yours-title">
+      <div className="yours">
+        <h2 id="yours-title">
+          Your words <em>stay yours.</em>
+        </h2>
+        <ol className="yours-rail">
+          {controls.map(({ title, text, art }) => (
+            <li key={title}>
+              <div className="yours-art" aria-hidden="true">
+                {art}
+              </div>
+              <h3>{title}</h3>
+              <p>{text}</p>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
 const questions = [
   [
     "Who can read my posts?",
@@ -285,6 +502,9 @@ export function Landing() {
         <WritingSample />
       </div>
       <Tour />
+      <Statement />
+      <FeedShowcase />
+      <Controls />
       <section className="reading">
         <div className="reading-icons" aria-hidden="true">
           <Sun />
