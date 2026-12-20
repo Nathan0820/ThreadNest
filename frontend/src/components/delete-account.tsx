@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { clientRequest, errorMessage } from "@/lib/client-api";
+import { forgetComposer } from "@/components/composer-dialog";
 
 export function DeleteAccount({ username }: { username: string }) {
   const [open, setOpen] = useState(false);
@@ -54,6 +55,7 @@ export function DeleteAccount({ username }: { username: string }) {
                 method: "POST",
                 body: { username, password },
               });
+              forgetComposer();
               window.location.replace("/");
             } catch (e) {
               setError(errorMessage(e));

@@ -896,3 +896,116 @@ for (const width of [1280, 390]) {
     },
   );
 }
+
+test("a missing post offers a way home instead of a retry", async ({
+  page,
+}) => {
+  await register(page, credentials("missing"));
+  await page.goto("/post/2147483647");
+  await expect(
+    page.getByRole("heading", { name: "Nothing to read here." }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Back to Home", exact: true }).click();
+  await expect(page).toHaveURL(origin + "/");
+});
+
+async function createPost(
+  page: Page,
+  title: string,
+  content = "A short thought.",
+) {
+  const created = await page.request.post("/api/posts", {
+    headers: { Origin: origin },
+    data: { title, content, published: true },
+  });
+  expect(created.status()).toBe(201);
+  return (await created.json()).data.id as number;
+}
+
+test("the composer keeps unsent words, opens with n and forgets them on discard", async ({
+  page,
+}) => {
+  await register(page, credentials("keeper"));
+  await page.keyboard.press("n");
+  const composer = page.getByRole("dialog", { name: "New post" });
+  await composer.getByLabel("Title", { exact: true }).fill("Bus thought");
+  await composer.getByLabel("Your thought", { exact: true }).fill("Half done");
+  await page.reload();
+  await page.getByRole("heading", { name: "Home", exact: true }).waitFor();
+  await page.keyboard.press("n");
+  await expect(
+    composer.getByText("Picking up where you left off."),
+  ).toBeVisible();
+  await expect(composer.getByLabel("Title", { exact: true })).toHaveValue(
+    "Bus thought",
+  );
+  // Typing "n" inside a field types it, rather than opening another composer.
+  const thought = composer.getByLabel("Your thought", { exact: true });
+  await thought.press("n");
+  await expect(thought).toHaveValue(/^(nHalf done|Half donen)$/);
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Discard changes" }).click();
+  await page.keyboard.press("n");
+  await expect(composer.getByLabel("Title", { exact: true })).toHaveValue("");
+});
+
+test("home offers new posts instead of reshuffling, and long posts fold", async ({
+  page,
+  browser,
+}) => {
+  await register(page, credentials("reader"));
+  await createPost(page, "First of the day");
+  const long = await createPost(
+    page,
+    "A long one",
+    "Line of thought. ".repeat(60),
+  );
+  await page.clock.install();
+  await page.reload();
+  const more = page.getByRole("link", { name: "Read more of A long one" });
+  await expect(more).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Read more of First of the day" }),
+  ).toHaveCount(0);
+
+  const otherContext = await browser.newContext();
+  const otherPage = await otherContext.newPage();
+  await register(otherPage, credentials("writer"));
+  await createPost(otherPage, "Fresh from a friend");
+  await otherContext.close();
+
+  await page.clock.runFor(61_000);
+  const offer = page.getByRole("button", { name: "1 new post" });
+  await expect(offer).toBeVisible();
+  await expect(page.getByText("Fresh from a friend")).toHaveCount(0);
+  await offer.click();
+  await expect(page.getByText("Fresh from a friend")).toBeVisible();
+  await expect(offer).toHaveCount(0);
+
+  await more.click();
+  await expect(page).toHaveURL(origin + "/post/" + long);
+  await expect(page.getByRole("link", { name: /Read more/ })).toHaveCount(0);
+});
+
+test("moving a post to drafts can be undone", async ({ page }) => {
+  await register(page, credentials("undo"));
+  await createPost(page, "Second thoughts");
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Options for Second thoughts" })
+    .click();
+  // An open menu keeps "n" for its own type-ahead.
+  await page.keyboard.press("n");
+  await expect(page.getByRole("dialog", { name: "New post" })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Move to drafts" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Second thoughts" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("It’s back with members.")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Second thoughts" }),
+  ).toBeVisible();
+});

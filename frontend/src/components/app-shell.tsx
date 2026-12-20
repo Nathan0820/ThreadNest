@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useContext, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import {
   FilePenLine,
   House,
@@ -21,7 +21,7 @@ import { Landing } from "@/components/landing";
 import { Brand } from "@/components/brand";
 import { Landscape } from "@/components/landscape";
 import { UserAvatar } from "@/components/user-avatar";
-import { ComposerDialog } from "@/components/composer-dialog";
+import { ComposerDialog, forgetComposer } from "@/components/composer-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -87,6 +87,7 @@ export function AppShell({
     setLoggingOut(true);
     try {
       await clientRequest("/api/auth/logout", { method: "POST" });
+      forgetComposer();
       await clearCache(mutate);
       router.replace("/");
       router.refresh();
@@ -96,6 +97,33 @@ export function AppShell({
       setLoggingOut(false);
     }
   }
+  // "n" opens a new post, unless the person is typing or a dialog is open.
+  const signedIn = !!session.user;
+  useEffect(() => {
+    if (!signedIn) return;
+    function onKey(event: KeyboardEvent) {
+      const target = event.target as HTMLElement;
+      if (
+        event.key !== "n" ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.repeat ||
+        target.closest(
+          'input, textarea, select, [contenteditable]:not([contenteditable="false"])',
+        ) ||
+        document.querySelector(
+          '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]',
+        )
+      )
+        return;
+      event.preventDefault();
+      previousFocus.current = target;
+      setComposer({});
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [signedIn]);
   const authPage = pathname === "/login" || pathname === "/register";
   const welcome = pathname === "/" && !session.user && !session.unavailable;
   return (
@@ -136,9 +164,18 @@ export function AppShell({
                   </Link>
                 ))}
               </nav>
-              <Button className="rail-compose" onClick={() => compose()}>
+              <Button
+                className="rail-compose"
+                onClick={() => compose()}
+                aria-keyshortcuts={session.user ? "n" : undefined}
+              >
                 <Plus size={18} aria-hidden="true" />
                 <span>New post</span>
+                {session.user && (
+                  <kbd className="rail-kbd" aria-hidden="true">
+                    N
+                  </kbd>
+                )}
               </Button>
               <div className="rail-bottom">
                 <Appearance />

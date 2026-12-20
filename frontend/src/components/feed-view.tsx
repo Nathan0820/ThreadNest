@@ -7,6 +7,7 @@ import useSWRInfinite from "swr/infinite";
 import {
   ArrowDown,
   ArrowLeft,
+  ArrowUp,
   ArrowRight,
   CircleAlert,
   FilePenLine,
@@ -27,20 +28,48 @@ import { feedKey } from "@/lib/feeds";
 import type { FeedScope, Post, PostPage } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-export function FeedSkeleton({ count = 3 }: { count?: number }) {
+// Varied line lengths so a loading feed reads like posts, not a grid of blocks.
+const skeletonShapes = [
+  { title: "58%", lines: ["100%", "72%"] },
+  { title: "44%", lines: ["94%", "100%", "38%"] },
+  { title: "66%", lines: ["81%"] },
+];
+export function FeedSkeleton({
+  count = 3,
+  detail = false,
+}: {
+  count?: number;
+  detail?: boolean;
+}) {
   return (
     <div role="status" aria-label="Loading posts">
-      {Array.from({ length: count }, (_, key) => (
-        <div className="post-card skeleton-post" key={key}>
-          <Skeleton className="size-10 rounded-full" />
-          <div className="flex-1 space-y-3">
-            <Skeleton className="h-3 w-32" />
-            <Skeleton className="h-4 w-3/4" />
-            <Skeleton className="h-3 w-full" />
-            <Skeleton className="h-3 w-4/5" />
+      {Array.from({ length: count }, (_, key) => {
+        const shape = skeletonShapes[key % skeletonShapes.length];
+        const lines = detail ? ["100%", "96%", "100%", "64%"] : shape.lines;
+        return (
+          <div className="post-card skeleton-post" key={key} aria-hidden="true">
+            <Skeleton className="size-10 shrink-0 rounded-full" />
+            <div className="post-main">
+              <div className="post-byline">
+                <Skeleton className="h-3 w-24" />
+                <Skeleton className="h-2.5 w-10" />
+              </div>
+              <div className="skeleton-title">
+                <Skeleton style={{ width: shape.title }} />
+              </div>
+              {lines.map((width, line) => (
+                <div className="skeleton-line" key={line}>
+                  <Skeleton style={{ width }} />
+                </div>
+              ))}
+              <div className="post-actions">
+                <Skeleton className="h-2.5 w-16" />
+                <Skeleton className="h-2.5 w-20" />
+              </div>
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -52,16 +81,31 @@ export function ErrorState({
   retry: () => void;
 }) {
   const expired = error instanceof ClientError && error.status === 401;
+  // A 404 won't change on retry, so offer a way out instead.
+  const missing = error instanceof ClientError && error.status === 404;
   return (
     <div className="empty-state error-state" role="alert">
       <span className="empty-icon">
         <CircleAlert size={24} />
       </span>
-      <h2>{expired ? "Let’s get you signed in." : "A little interruption."}</h2>
+      <h2>
+        {expired
+          ? "Let’s get you signed in."
+          : missing
+            ? "Nothing to read here."
+            : "A little interruption."}
+      </h2>
       <p>{errorMessage(error)}</p>
       {expired ? (
         <Button asChild>
           <Link href="/login">Sign in again</Link>
+        </Button>
+      ) : missing ? (
+        <Button asChild variant="outline">
+          <Link href="/">
+            <ArrowLeft size={15} />
+            Back to Home
+          </Link>
         </Button>
       ) : (
         <Button variant="outline" onClick={retry}>
@@ -103,9 +147,27 @@ export function FeedView({ scope }: { scope: FeedScope }) {
     useSWRInfinite<PostPage>(
       user ? feedKey[scope] : () => null,
       clientRequest,
-      { shouldRetryOnError: false },
+      // Home doesn't reshuffle under a reader; the "new posts" check below asks first.
+      { shouldRetryOnError: false, revalidateOnFocus: scope !== "home" },
     );
   const posts = data?.flatMap((page) => page.items) ?? [];
+  const { data: latest } = useSWR<PostPage>(
+    user && scope === "home" && data ? "/api/posts?limit=20" : null,
+    clientRequest,
+    { refreshInterval: 60_000, shouldRetryOnError: false },
+  );
+  const seen = new Set(posts.map((post) => post.id));
+  const fresh =
+    latest && posts.length
+      ? latest.items.filter(
+          (post) =>
+            !seen.has(post.id) && post.created_at >= posts[0].created_at,
+        ).length
+      : 0;
+  function showFresh() {
+    mutate();
+    window.scrollTo({ top: 0 });
+  }
   const hasMore = !!data?.at(-1)?.next_cursor;
   const loadingMore = !!data && size > data.length && !error;
   const [prompt, setPrompt] = useState(0);
@@ -189,6 +251,16 @@ export function FeedView({ scope }: { scope: FeedScope }) {
         <ErrorState error={error} retry={() => mutate()} />
       ) : posts.length ? (
         <div aria-busy={isValidating}>
+          <div className="fresh-posts" role="status">
+            {fresh > 0 && (
+              <Button size="sm" onClick={showFresh}>
+                <ArrowUp size={14} />
+                {fresh === 1
+                  ? "1 new post"
+                  : `${fresh}${latest?.next_cursor && fresh === latest.items.length ? "+" : ""} new posts`}
+              </Button>
+            )}
+          </div>
           {posts.map((post) => (
             <PostCard key={post.id} post={post} />
           ))}
@@ -260,7 +332,7 @@ export function PostDetail({ id }: { id: string }) {
         <h1>Post</h1>
       </header>
       {isLoading ? (
-        <FeedSkeleton count={1} />
+        <FeedSkeleton count={1} detail />
       ) : error ? (
         <ErrorState error={error} retry={() => mutate()} />
       ) : data ? (
