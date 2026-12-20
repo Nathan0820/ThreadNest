@@ -84,3 +84,18 @@ export type ActivityPage = {
   items: ActivityItem[];
   next_cursor: string | null;
 };
+export type ModerationItem = {
+  id: number;
+  action: "hide" | "unhide";
+  reason: string;
+  created_at: string;
+  operator_username: string | null;
+  post_id: number | null;
+  post_title: string | null;
+  post_author_username: string | null;
+  post_hidden: boolean;
+};
+export type ModerationPage = {
+  items: ModerationItem[];
+  next_cursor: string | null;
+};

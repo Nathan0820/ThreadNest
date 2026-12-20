@@ -15,6 +15,7 @@ import {
   LockKeyhole,
   CircleAlert,
   RefreshCw,
+  ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import useSWR, { useSWRConfig } from "swr";
@@ -62,6 +63,12 @@ const links = [
   { href: "/drafts", label: "Drafts", icon: FilePenLine },
   { href: "/account", label: "Account", icon: UserRound },
 ];
+// Desktop only: operators review from a larger screen.
+const operatorLink = {
+  href: "/moderation",
+  label: "Moderation",
+  icon: ShieldCheck,
+};
 // Phones swap Drafts for Activity; drafts stay one tab away on Your posts.
 const mobileLinks = links.filter(({ href }) => href !== "/drafts");
 
@@ -226,7 +233,10 @@ export function AppShell({
                 <Brand />
               </Link>
               <nav className="desktop-navigation">
-                {links.map(({ href, label, icon: Icon }) => (
+                {(session.user?.is_operator
+                  ? [...links, operatorLink]
+                  : links
+                ).map(({ href, label, icon: Icon }) => (
                   <Link
                     key={href}
                     aria-label={linkLabel(href, label)}
@@ -381,6 +391,21 @@ export function AppShell({
                   <p>
                     <LockKeyhole size={15} /> Never an email address, and never
                     drafts.
+                  </p>
+                </section>
+              </aside>
+            )}
+            {session.user && pathname === "/moderation" && (
+              <aside className="right-rail">
+                <section className="members-see">
+                  <h2>When you hide a post</h2>
+                  <p>
+                    <EyeOff size={15} /> It leaves every feed, profile, count
+                    and Activity list. Its author still sees it, marked hidden.
+                  </p>
+                  <p>
+                    <ShieldCheck size={15} /> Your decision is logged with your
+                    name, the time and your reason.
                   </p>
                 </section>
               </aside>

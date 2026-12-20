@@ -194,6 +194,8 @@ class ModerationAction(Base):
     post_id = Column(Integer, ForeignKey("posts.id", name="fk_moderation_actions_post_id_posts", ondelete="SET NULL"), nullable=True, index=True)
     action = Column(String(8), nullable=False)
     reason = Column(String(500), nullable=False)
+    operator = relationship("User")
+    post = relationship("Post")
     created_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now(), default=lambda: datetime.now(timezone.utc))
 
 

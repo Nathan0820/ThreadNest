@@ -29,6 +29,7 @@ export const feedKey = Object.fromEntries(
 ) as Record<FeedScope, PageKey>;
 export const activityKey = pager("/api/activity");
 export const unreadKey = "/api/activity/unread";
+export const moderationKey = pager("/api/moderation");
 // Profile lists are opened by name, so their getKeys are made on first visit and kept.
 const profilePaths = new Map<string, PageKey>();
 export function peopleKey(
@@ -116,11 +117,15 @@ export async function refreshPeople(mutate: ScopedMutator) {
 export async function clearCache(mutate: ScopedMutator) {
   await Promise.all([
     mutate(() => true, undefined, { revalidate: false }),
-    ...[...Object.values(feedKey), ...profilePaths.values(), activityKey].map(
-      (key) =>
-        mutate(unstable_serialize(key), undefined, {
-          revalidate: false,
-        }),
+    ...[
+      ...Object.values(feedKey),
+      ...profilePaths.values(),
+      activityKey,
+      moderationKey,
+    ].map((key) =>
+      mutate(unstable_serialize(key), undefined, {
+        revalidate: false,
+      }),
     ),
   ]);
 }

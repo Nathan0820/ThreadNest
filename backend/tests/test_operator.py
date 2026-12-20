@@ -87,3 +87,20 @@ class OperatorTests(ApiTestCase):
         self.assertEqual(self.audit(), [(True, "hide", "Spam link")])
         with self.session_factory() as db:
             self.assertIsNone(db.query(models.ModerationAction).one().post_id)
+
+    def test_the_audit_log_is_for_operators_only_and_pages_newest_first(self):
+        self.call("GET", "/moderation/actions", "maya", 404)
+        self.hide()
+        self.hide(False, reason="Link was fine")
+        self.hide(reason="Spam again")
+        first = self.call("GET", "/moderation/actions", "omar", params={"limit": 2}).json()
+        self.assertEqual([(i["action"], i["reason"]) for i in first["items"]], [("hide", "Spam again"), ("unhide", "Link was fine")])
+        self.assertEqual(first["items"][0] | {"id": 0, "created_at": ""}, {
+            "id": 0, "created_at": "", "action": "hide", "reason": "Spam again", "operator_username": "omar",
+            "post_id": self.post_id, "post_title": "Lake", "post_author_username": "jin", "post_hidden": True,
+        })
+        rest = self.call("GET", "/moderation/actions", "omar", params={"cursor": first["next_cursor"]}).json()
+        self.assertEqual([i["reason"] for i in rest["items"]], ["Spam link"])
+        # Moved to drafts by its author: the title is private again.
+        self.call("PUT", f"/posts/{self.post_id}", "jin", json={"title": "Lake", "content": "Still water", "published": False})
+        self.assertIsNone(self.call("GET", "/moderation/actions", "omar").json()["items"][0]["post_title"])
