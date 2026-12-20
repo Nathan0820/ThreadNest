@@ -27,7 +27,7 @@ class FrontendReleaseTests(unittest.TestCase):
                 {
                     "GITHUB_ACTIONS": "true",
                     "GITHUB_EVENT_NAME": "push",
-                    "GITHUB_REF": "refs/heads/sprint/5",
+                    "GITHUB_REF": "refs/heads/sprint/6",
                     "GITHUB_REPOSITORY": "Nathan0820/ThreadNest",
                     "GITHUB_SHA": self.revision,
                 },
@@ -68,7 +68,7 @@ class FrontendReleaseTests(unittest.TestCase):
             with (
                 self.subTest(key=key),
                 patch.dict(frontend.os.environ, {key: value}),
-                self.assertRaisesRegex(ValueError, "matching sprint/5 push"),
+                self.assertRaisesRegex(ValueError, "matching sprint/6 push"),
             ):
                 frontend.validate_revision(self.revision)
         with self.assertRaisesRegex(ValueError, "full Git commit"):
