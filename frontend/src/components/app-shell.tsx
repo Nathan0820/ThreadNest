@@ -9,6 +9,7 @@ import {
   Plus,
   SquarePen,
   UserRound,
+  UsersRound,
   LockKeyhole,
   CircleAlert,
   RefreshCw,
@@ -334,6 +335,20 @@ export function AppShell({
                   >
                     Write about it
                   </Button>
+                </section>
+              </aside>
+            )}
+            {session.user && pathname.startsWith("/people/") && (
+              <aside className="right-rail">
+                <section className="members-see">
+                  <h2>What members see</h2>
+                  <p>
+                    <UsersRound size={15} /> Username and published posts.
+                  </p>
+                  <p>
+                    <LockKeyhole size={15} /> Never an email address, and never
+                    drafts.
+                  </p>
                 </section>
               </aside>
             )}

@@ -1415,3 +1415,43 @@ test("Sprint 3 demo keeps likes and comments consistent across members and reloa
     await maya.close();
   }
 });
+
+test("author names open read-only profiles without drafts or email", async ({
+  page: jin,
+  browser,
+}) => {
+  const maya = await browser.newPage({ baseURL: origin });
+  try {
+    const mayaUser = await register(maya, credentials("maya"));
+    await createPost(maya, "Shared on the profile");
+    const draft = await maya.request.post("/api/posts", {
+      headers: { Origin: origin },
+      data: {
+        title: "Private profile draft",
+        content: "Hidden",
+        published: false,
+      },
+    });
+    expect(draft.status()).toBe(201);
+    await register(jin, credentials("jin"));
+    await jin
+      .getByRole("article", { name: "Post by " + mayaUser.username })
+      .getByRole("link", { name: mayaUser.username, exact: true })
+      .click();
+    await expect(jin).toHaveURL(origin + "/people/" + mayaUser.username);
+    await expect(
+      jin.getByRole("heading", { name: mayaUser.username, exact: true }),
+    ).toBeVisible();
+    await expect(jin.locator(".profile-counts")).toHaveText("1 post");
+    await expect(jin.getByText("Shared on the profile")).toBeVisible();
+    await expect(jin.getByText("Private profile draft")).toHaveCount(0);
+    await expect(jin.getByText(mayaUser.email)).toHaveCount(0);
+    await jin.goto("/people/nobody_here");
+    await expect(
+      jin.getByRole("heading", { name: "Nothing to read here." }),
+    ).toBeVisible();
+    await expect(jin.getByText("We couldn’t find that member.")).toBeVisible();
+  } finally {
+    await maya.close();
+  }
+});

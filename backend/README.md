@@ -253,6 +253,16 @@ posts that were unpublished and are now hidden from them. `post_title` is
 
 Republishing a post brings back only the likes and comments that remain.
 
+### Profiles
+
+Signed-in members can read any member's profile. Guests get 401 and unknown
+usernames 404. Usernames match case-insensitively.
+
+| Request | What it does |
+| --- | --- |
+| `GET /users/{username}` | `username`, `picture_id` and `post_count` (published posts only). Never the email. |
+| `GET /users/{username}/posts` | That member's published posts, paged like `GET /posts`. Drafts never appear, even for their author. |
+
 Authenticated `PUT /users/me/picture` accepts a raw 256 × 256 JPEG up to
 96 KiB. The API re-encodes it and returns a new `picture_id`. Public
 `GET /users/pictures/{picture_id}` serves the current thumbnail. Posts include
