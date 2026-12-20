@@ -34,31 +34,42 @@ def require_author(post: models.Post, user: models.User) -> None:
         raise HTTPException(status_code=403, detail="Only the author can modify this post")
 
 
-def with_likes(db: Session, posts: list[models.Post], user: models.User) -> list[models.Post]:
-    """Set like_count and liked_by_me on every post with one grouped query, not one per post."""
-    counts = {}
+def with_counts(db: Session, posts: list[models.Post], user: models.User) -> list[models.Post]:
+    """Set like and comment counts on every post with one grouped query each, not one per post."""
+    likes, comments = {}, {}
     if posts:
+        ids = [post.id for post in posts]
         mine = func.max(case((models.Like.user_id == user.id, 1), else_=0))
-        counts = {
+        likes = {
             post_id: (total, bool(liked))
             for post_id, total, liked in db.query(models.Like.post_id, func.count(), mine)
-            .filter(models.Like.post_id.in_([post.id for post in posts]))
+            .filter(models.Like.post_id.in_(ids))
             .group_by(models.Like.post_id)
         }
+        comments = dict(
+            db.query(models.Comment.post_id, func.count())
+            .filter(models.Comment.post_id.in_(ids))
+            .group_by(models.Comment.post_id)
+        )
     for post in posts:
-        post.like_count, post.liked_by_me = counts.get(post.id, (0, False))
+        post.like_count, post.liked_by_me = likes.get(post.id, (0, False))
+        post.comment_count = comments.get(post.id, 0)
     return posts
 
 
-def add_like(db: Session, user_id: int, post_id: int) -> None:
-    # ON CONFLICT DO NOTHING: a repeated like, even one racing the first, adds no row and raises nothing.
+def insert_once(db: Session, model, **values) -> None:
+    # ON CONFLICT DO NOTHING: a repeat, even one racing the first, adds no row and raises nothing.
     insert = postgresql.insert if db.get_bind().dialect.name == "postgresql" else sqlite.insert
-    db.execute(insert(models.Like).values(user_id=user_id, post_id=post_id).on_conflict_do_nothing())
+    db.execute(insert(model).values(**values).on_conflict_do_nothing())
 
 
-def encode_cursor(post: models.Post) -> str:
-    # Full isoformat keeps microseconds, so tied or close timestamps never skip posts.
-    raw = f"{post.created_at.isoformat()}|{post.id}".encode()
+def add_like(db: Session, user_id: int, post_id: int) -> None:
+    insert_once(db, models.Like, user_id=user_id, post_id=post_id)
+
+
+def encode_cursor(row) -> str:
+    # Full isoformat keeps microseconds, so tied or close timestamps never skip rows.
+    raw = f"{row.created_at.isoformat()}|{row.id}".encode()
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 
@@ -74,16 +85,21 @@ def decode_cursor(cursor: str) -> tuple[datetime, int]:
     return position
 
 
-def page_of(query, limit: int | None, cursor: str | None) -> dict:
-    """Page an already filtered query newest first, starting strictly after the cursor."""
+def page_of(query, limit: int | None, cursor: str | None, model=models.Post, newest_first: bool = True) -> dict:
+    """Page an already filtered query by (created_at, id), starting strictly after the cursor."""
     limit = limit or 20
     if cursor is not None:
-        created_at, post_id = decode_cursor(cursor)
-        query = query.filter(or_(
-            models.Post.created_at < created_at,
-            and_(models.Post.created_at == created_at, models.Post.id < post_id),
-        ))
-    rows = ordered(query).limit(limit + 1).all()
+        created_at, row_id = decode_cursor(cursor)
+        if newest_first:
+            after = or_(model.created_at < created_at, and_(model.created_at == created_at, model.id < row_id))
+        else:
+            after = or_(model.created_at > created_at, and_(model.created_at == created_at, model.id > row_id))
+        query = query.filter(after)
+    if newest_first:
+        query = query.order_by(model.created_at.desc(), model.id.desc())
+    else:
+        query = query.order_by(model.created_at.asc(), model.id.asc())
+    rows = query.limit(limit + 1).all()
     items = rows[:limit]
     return {"items": items, "next_cursor": encode_cursor(items[-1]) if len(rows) > limit else None}
 
@@ -97,10 +113,6 @@ def page_params(
     return limit, cursor
 
 
-def ordered(query):
-    return query.order_by(models.Post.created_at.desc(), models.Post.id.desc())
-
-
 @router.get("", response_model=schemas.PostPage)
 def list_posts(
     page: tuple[int | None, str | None] = Depends(page_params),
@@ -111,7 +123,7 @@ def list_posts(
         models.Post.published.is_(True)
     )
     result = page_of(query, *page)
-    with_likes(db, result["items"], user)
+    with_counts(db, result["items"], user)
     return result
 
 
@@ -134,7 +146,7 @@ def my_posts(
         .group_by(models.Post.published)
     )
     result = page_of(query, *page)
-    with_likes(db, result["items"], user)
+    with_counts(db, result["items"], user)
     return {
         **result,
         "published_total": counts.get(True, 0),
@@ -155,7 +167,7 @@ def latest_post(
     )
     if post is None:
         raise HTTPException(status_code=404, detail="No posts found")
-    return {"data": with_likes(db, [post], user)[0]}
+    return {"data": with_counts(db, [post], user)[0]}
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=schemas.PostEnvelope)
@@ -177,7 +189,7 @@ def get_post(
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
 ):
-    return {"data": with_likes(db, [visible_post(post_id, db, user)], user)[0]}
+    return {"data": with_counts(db, [visible_post(post_id, db, user)], user)[0]}
 
 
 @router.put("/{post_id}", response_model=schemas.PostEnvelope)
@@ -193,7 +205,7 @@ def update_post(
         setattr(existing, field, value)
     db.commit()
     db.refresh(existing)
-    return {"data": with_likes(db, [existing], user)[0]}
+    return {"data": with_counts(db, [existing], user)[0]}
 
 
 @router.delete("/{post_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -223,7 +235,7 @@ def like_post(
         # The post was deleted between the visibility check and the insert.
         db.rollback()
         raise HTTPException(status_code=404, detail="Post not found")
-    return {"data": with_likes(db, [post], user)[0]}
+    return {"data": with_counts(db, [post], user)[0]}
 
 
 @router.delete("/{post_id}/like", response_model=schemas.PostEnvelope)
@@ -235,4 +247,4 @@ def unlike_post(
     post = visible_post(post_id, db, user)
     db.query(models.Like).filter_by(user_id=user.id, post_id=post.id).delete(synchronize_session=False)
     db.commit()
-    return {"data": with_likes(db, [post], user)[0]}
+    return {"data": with_counts(db, [post], user)[0]}

@@ -235,15 +235,19 @@ class OwnerPageTests(FeedFixture):
 
 
 class FeedQueryTests(FeedFixture):
-    """A feed read sends one page in four statements, however many posts or likes exist."""
+    """A feed read sends one page in five statements, however many posts, likes or comments exist."""
 
-    def test_first_page_sends_20_posts_in_four_statements(self):
+    def test_first_page_sends_20_posts_in_five_statements(self):
         from sqlalchemy import event
 
         with self.session_factory() as session:
-            # Likes from both members on every post, so a per-post count query would show up.
+            # Likes and comments from both members on every post, so a per-post query would show up.
             session.add_all(
                 models.Like(user_id=uid, post_id=pid)
+                for uid in self.user_ids.values() for pid in self.published_ids
+            )
+            session.add_all(
+                models.Comment(post_id=pid, author_id=uid, content="Hi", client_id=f"seed-{uid}-{pid}")
                 for uid in self.user_ids.values() for pid in self.published_ids
             )
             session.commit()
@@ -260,9 +264,10 @@ class FeedQueryTests(FeedFixture):
         items = response.json()["items"]
         self.assertEqual(len(items), 20)
         self.assertTrue(all(item["like_count"] == 2 and item["liked_by_me"] for item in items))
-        # Auth's user lookup, one posts query, one batched author load and one grouped like count.
+        self.assertTrue(all(item["comment_count"] == 2 for item in items))
+        # Auth's user lookup, one posts query, one batched author load, grouped like and comment counts.
         self.assertEqual(len(posts), 1)
-        self.assertEqual(len(statements), 4)
+        self.assertEqual(len(statements), 5)
 
 
 if __name__ == "__main__":

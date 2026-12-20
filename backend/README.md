@@ -218,6 +218,26 @@ post as `{"data": ...}`. Every post response includes `like_count` and
 `liked_by_me` for the signed-in member. Drafts follow the usual rule, so only
 their author can like them. Deleting a post or an account removes its likes.
 
+### Comments
+
+Migration `0005` adds a `comments` table and a `comments_open` flag on posts
+(existing posts start open).
+
+| Request | What it does |
+| --- | --- |
+| `GET /posts/{id}/comments` | Comments oldest first, 20 a page (`limit` up to 50, `cursor` as for feeds) |
+| `POST /posts/{id}/comments` | `{"content", "client_id"}` adds a comment of 1–1,000 characters after trimming. Send the same `client_id` on a retry to get the first comment back instead of a second one. |
+| `PUT /posts/{id}/comments/{comment_id}` | The comment's author edits it; sets `updated_at` |
+| `DELETE /posts/{id}/comments/{comment_id}` | The comment's author removes it |
+| `PUT /posts/{id}/comments-open` | The post's author closes or reopens comments with `{"open": false}` or `{"open": true}` |
+
+Only signed-in members can read or write. Others get 403 on someone else's
+comment, including the post's owner. Closed comments stay readable and their
+authors can still delete them, but nobody can add or edit (409). Drafts take
+no comments (409 for the author, 404 for everyone else). Post responses add
+`comment_count` and `comments_open`. Deleting a post or an account removes its
+comments.
+
 Authenticated `PUT /users/me/picture` accepts a raw 256 × 256 JPEG up to
 96 KiB. The API re-encodes it and returns a new `picture_id`. Public
 `GET /users/pictures/{picture_id}` serves the current thumbnail. Posts include
