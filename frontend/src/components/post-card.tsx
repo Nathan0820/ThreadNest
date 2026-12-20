@@ -1,14 +1,15 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { useSWRConfig } from "swr";
-import { refreshPosts } from "@/lib/feeds";
+import { refreshPosts, setCachedLikes } from "@/lib/feeds";
 import { useRouter } from "next/navigation";
 import {
   ArrowUpRight,
   Check,
   Copy,
   FilePenLine,
+  Heart,
   UsersRound,
   LockKeyhole,
   MoreHorizontal,
@@ -66,6 +67,9 @@ export function PostCard({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [liking, setLiking] = useState(false);
+  // Counts the likes made here; a new key replays the animation, and loading a liked post plays nothing.
+  const [burst, setBurst] = useState(0);
   const mine = !!user && post.author_id === user.id;
   const author =
     post.author_username ||
@@ -86,6 +90,29 @@ export function PostCard({
       toast.error(
         "Your browser couldn’t copy the link. Open the post to copy its address.",
       );
+    }
+  }
+  async function toggleLike() {
+    const liked = !post.liked_by_me;
+    if (liked) setBurst((count) => count + 1);
+    setLiking(true);
+    // Show the change at once; put the old state back if the request fails.
+    await setCachedLikes(mutate, {
+      ...post,
+      liked_by_me: liked,
+      like_count: post.like_count + (liked ? 1 : -1),
+    });
+    try {
+      const { data } = await clientRequest<{ data: Post }>(
+        `/api/posts/${post.id}/like`,
+        { method: liked ? "PUT" : "DELETE" },
+      );
+      await setCachedLikes(mutate, data);
+    } catch (error) {
+      await setCachedLikes(mutate, post);
+      toast.error(errorMessage(error));
+    } finally {
+      setLiking(false);
     }
   }
   async function moveToDrafts() {
@@ -196,6 +223,49 @@ export function PostCard({
             </span>
           )}
           <div>
+            {post.published && (
+              <span className="like-control">
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="like-button"
+                  onClick={toggleLike}
+                  disabled={liking}
+                  aria-pressed={post.liked_by_me}
+                  aria-label={`Like ${post.title}`}
+                >
+                  <Heart
+                    key={`heart-${burst}`}
+                    size={15}
+                    className={burst ? "like-heart like-pop" : "like-heart"}
+                    fill={post.liked_by_me ? "currentColor" : "none"}
+                  />
+                  {burst > 0 && (
+                    <span
+                      key={`burst-${burst}`}
+                      className="like-burst"
+                      aria-hidden="true"
+                    >
+                      {[0, 60, 120, 180, 240, 300].map((angle) => (
+                        <i
+                          key={angle}
+                          style={{ "--angle": `${angle}deg` } as CSSProperties}
+                        />
+                      ))}
+                    </span>
+                  )}
+                </Button>
+                <span
+                  key={post.like_count}
+                  className={burst ? "like-count like-tick" : "like-count"}
+                >
+                  {post.like_count}
+                  <span className="sr-only">
+                    {post.like_count === 1 ? " like" : " likes"}
+                  </span>
+                </span>
+              </span>
+            )}
             {!detail && (
               <Link href={`/post/${post.id}`} className="view-post">
                 View post
