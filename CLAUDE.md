@@ -16,7 +16,7 @@ A members-only short-post social app (like Threads). It has two deployables:
   fixed set of operations to FastAPI.
 
 The app has no microservices, queues or Redis. Search is not built yet;
-likes, comments, profiles and following are (see `docs/product/sprints.md`). Post lists are paged
+likes, comments, profiles, following and Activity are (see `docs/product/sprints.md`). Post lists are paged
 with a cursor (`backend/docs/feed-pagination.md`).
 
 ## Commands
@@ -45,7 +45,7 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
 ## Backend architecture (`backend/app`)
 
 - `main.py` builds the app and includes the routers `health`, `users`, `pictures`,
-  `auth`, `posts`, `comments` and `history`. At startup it calls `get_jwt_secret()`, so the API **refuses to
+  `auth`, `posts`, `comments`, `history` and `activity`. At startup it calls `get_jwt_secret()`, so the API **refuses to
   start without `JWT_SECRET_KEY` of at least 32 bytes**. For `/users`, `/login` and
   `/users/me/delete`, a custom 422 handler removes the echoed input so passwords
   never appear in error bodies. Add any new credential-bearing route to that set.

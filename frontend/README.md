@@ -91,6 +91,13 @@ Home has Everyone and Following tabs. `/following` (signed in only) reads
 time, with a "You follow N people" panel beside it. With no one followed it
 links back to Home.
 
+`/activity` (signed in only, design screen 16) reads `/api/activity` 20 at a
+time and groups loaded entries into New (unread) and Earlier. Opening an entry
+links to the post or the follower's profile and marks only that entry read
+through `PUT /api/activity/{id}/read`. New followers get a Follow back button.
+`activityKey` in `src/lib/feeds.ts` is cleared on sign-in and sign-out, and
+`refreshPeople` reloads it after a follow.
+
 Published posts show a like button and count in every feed and on the post
 page. A click updates the cached feeds and post at once through
 `updateCachedPost`, then calls `PUT` or `DELETE /api/posts/{id}/like`.

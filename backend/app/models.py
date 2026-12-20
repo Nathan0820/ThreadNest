@@ -160,3 +160,6 @@ class Activity(Base):
         default=lambda: datetime.now(timezone.utc),
     )
     read_at = Column(TIMESTAMP(timezone=True), nullable=True)
+    actor = relationship("User", foreign_keys=[actor_id])
+    post = relationship("Post")
+    comment = relationship("Comment")

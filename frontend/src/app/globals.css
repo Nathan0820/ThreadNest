@@ -2291,3 +2291,93 @@
     padding: 10px 16px;
   }
 }
+.activity-list > li + li {
+  border-top: 1px solid var(--border);
+}
+.activity-section {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 24px 8px;
+  font-size: 13px;
+  font-weight: 750;
+  color: var(--soft-text);
+}
+.activity-section::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--border);
+}
+.activity-entry {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 24px;
+  border-top: 1px solid var(--border);
+}
+.activity-entry[data-unread] {
+  background: var(--selected);
+}
+.activity-entry[data-unread]::before {
+  content: "";
+  position: absolute;
+  left: 9px;
+  top: 30px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-ink);
+}
+.activity-avatar {
+  position: relative;
+  flex-shrink: 0;
+}
+.activity-avatar svg {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  box-sizing: content-box;
+  padding: 2px;
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--accent-ink);
+}
+.activity-avatar svg[data-kind="like"] {
+  color: var(--like);
+  fill: currentColor;
+}
+.activity-entry > div {
+  flex: 1;
+  min-width: 0;
+}
+.activity-entry > div > a {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.activity-entry > div > a strong {
+  font-weight: 750;
+}
+.activity-entry > div > a:hover {
+  color: var(--accent-ink);
+}
+.activity-entry time {
+  font-size: 12px;
+  color: var(--soft-text);
+}
+.activity-entry blockquote {
+  margin-top: 10px;
+  padding-left: 14px;
+  border-left: 2px solid var(--border);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+@media (max-width: 640px) {
+  .activity-entry {
+    flex-wrap: wrap;
+    padding: 14px 16px 14px 24px;
+  }
+  .activity-entry .follow-button {
+    margin-left: 54px;
+  }
+}

@@ -147,6 +147,25 @@ class ConnectionPage(BaseModel):
     next_cursor: str | None
 
 
+class ActivityItem(BaseModel):
+    id: int
+    kind: Literal["follow", "like", "comment"]
+    actor_username: str
+    actor_picture_id: str | None = None
+    # Whether you follow the actor, for Follow back on new followers.
+    followed_by_me: bool
+    post_id: int | None = None
+    post_title: str | None = None
+    comment_content: str | None = None
+    created_at: datetime
+    read: bool
+
+
+class ActivityPage(BaseModel):
+    items: list[ActivityItem]
+    next_cursor: str | None
+
+
 class DeleteAccount(BaseModel):
     model_config = ConfigDict(extra="forbid")
     username: str = Field(min_length=3, max_length=30)
