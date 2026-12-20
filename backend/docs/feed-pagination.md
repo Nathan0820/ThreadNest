@@ -11,17 +11,14 @@ Both are built, and no `expectedFailure` marks remain.
 
 ## Request
 
-`GET /posts` and `GET /posts/mine` opt in with `paged=true`:
+`GET /posts` and `GET /posts/mine` always return a page (since Sprint 3):
 
 | Parameter | Rule |
 | --- | --- |
-| `paged` | `true` returns a page. Absent keeps today's array response. Any other value returns 422. |
+| `paged` | Ignored. `true` is still accepted for one release so the Sprint 2 frontend keeps working during a deploy; it will be removed in Sprint 4. Any other value returns 422. |
 | `limit` | Integer 1–50. Default 20. Anything else returns 422. |
 | `cursor` | The `next_cursor` from the previous page. Omit for the first page. A malformed cursor returns 422. Editing a cursor can only move the position, never widen what is visible (see Privacy). |
 | `published` | `/posts/mine` only, unchanged. |
-
-`limit` or `cursor` without `paged=true` returns 422, so a caller that drops
-`paged=true` can't silently get the whole array.
 
 Every request still needs a signed-in member (401 otherwise).
 
@@ -58,7 +55,8 @@ member's complete counts, whichever `published` filter is used (S2-03).
    smoke tests) to `paged=true` (S2-04). Done for the Home, Your posts,
    Drafts and Account views. The browser test that checks a draft stays out of
    another member's list still reads the array.
-3. Then make pages the default and remove the unbounded array reads.
+3. Then make pages the default and remove the unbounded array reads. Done in
+   Sprint 3: no list endpoint returns an array any more.
 
 Posts get their `created_at` from the app, in UTC with microseconds. SQLite's
 `now()` keeps only whole seconds, and a cursor compared as text against those
@@ -85,8 +83,8 @@ contract with 45 posts.
 
 ## Baseline before pagination (recorded 19 December 2026)
 
-Measured on the fixture with SQLite in tests. `FeedBaselineTests` checks the
-query count.
+Measured on the fixture with SQLite in tests. `FeedQueryTests` now checks
+that a page still takes 3 statements and sends 20 posts.
 
 | Measure | Today |
 | --- | --- |

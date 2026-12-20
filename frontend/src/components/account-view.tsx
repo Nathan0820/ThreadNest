@@ -22,7 +22,7 @@ export function AccountView() {
   const { user, compose, unavailable, logout, loggingOut } = useApp();
   const router = useRouter();
   const { data, error } = useSWR<OwnerPostPage>(
-    user ? "/api/posts/mine?paged=true&limit=1" : null,
+    user ? "/api/posts/mine?limit=1" : null,
     clientRequest,
     { shouldRetryOnError: false },
   );

@@ -13,7 +13,7 @@ export async function GET(request: Request) {
       throw new ApiError(400, "Choose a valid post filter.");
     // Forward only the filter and page parameters; FastAPI validates the page ones.
     const query = new URLSearchParams();
-    for (const name of ["published", "paged", "limit", "cursor"]) {
+    for (const name of ["published", "limit", "cursor"]) {
       const value = incoming.get(name);
       if (value !== null) query.set(name, value);
     }

@@ -60,7 +60,7 @@ password before deleting all owned posts, drafts and the account. The gateway
 checks the request origin and clears the session on successful deletion.
 
 The Home, Your posts and Drafts views read pages of 20 through
-`/api/posts?paged=true` and `/api/posts/mine?published=true|false&paged=true`,
+`/api/posts` and `/api/posts/mine?published=true|false`,
 with Load more, retry and an end-of-list line. The Account page reads its totals
 from a one-post page. `src/lib/feeds.ts` refreshes every loaded page after an
 edit, publication or deletion, and clears all cached posts on sign-in and

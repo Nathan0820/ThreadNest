@@ -65,39 +65,34 @@ def page_of(query, limit: int | None, cursor: str | None) -> dict:
 
 
 def page_params(
+    # shortcut: paged=true is accepted and ignored so the Sprint 2 frontend keeps working mid-deploy; drop it in Sprint 4.
     paged: Literal["true"] | None = None,
     limit: int | None = Query(None, ge=1, le=50),
     cursor: str | None = Query(None, max_length=200),
-) -> tuple[int | None, str | None] | None:
-    """Return (limit, cursor) for a paged request, or None for the legacy array."""
-    if paged:
-        return limit, cursor
-    if limit is not None or cursor is not None:
-        # A caller that drops paged=true must not silently get every post.
-        raise HTTPException(status_code=422, detail="limit and cursor need paged=true")
-    return None
+) -> tuple[int | None, str | None]:
+    return limit, cursor
 
 
 def ordered(query):
     return query.order_by(models.Post.created_at.desc(), models.Post.id.desc())
 
 
-@router.get("", response_model=list[schemas.PostResponse] | schemas.PostPage)
+@router.get("", response_model=schemas.PostPage)
 def list_posts(
-    page: tuple[int | None, str | None] | None = Depends(page_params),
+    page: tuple[int | None, str | None] = Depends(page_params),
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
 ):
     query = db.query(models.Post).options(selectinload(models.Post.author)).filter(
         models.Post.published.is_(True)
     )
-    return page_of(query, *page) if page else ordered(query).all()
+    return page_of(query, *page)
 
 
-@router.get("/mine", response_model=list[schemas.PostResponse] | schemas.OwnerPostPage)
+@router.get("/mine", response_model=schemas.OwnerPostPage)
 def my_posts(
     published: bool | None = None,
-    page: tuple[int | None, str | None] | None = Depends(page_params),
+    page: tuple[int | None, str | None] = Depends(page_params),
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
 ):
@@ -106,8 +101,6 @@ def my_posts(
     )
     if published is not None:
         query = query.filter(models.Post.published.is_(published))
-    if not page:
-        return ordered(query).all()
     # Totals ignore the published filter, so every tab shows both complete counts.
     counts = dict(
         db.query(models.Post.published, func.count())
