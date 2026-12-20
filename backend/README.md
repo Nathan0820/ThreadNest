@@ -206,6 +206,18 @@ Migration `0003` adds an optional picture ID and thumbnail to each user. Run
 `alembic upgrade head` before starting the updated API. Existing users keep
 their initial until they upload a picture. Downgrading removes saved pictures.
 
+### Likes
+
+Migration `0004` adds a `likes` table with one row per member and post.
+Existing posts start with no likes; downgrading removes every like.
+
+Signed-in members call `PUT /posts/{id}/like` to like a post and
+`DELETE /posts/{id}/like` to unlike it. Both are safe to repeat: liking twice
+keeps one like, and unliking a post you never liked is fine. Both return the
+post as `{"data": ...}`. Every post response includes `like_count` and
+`liked_by_me` for the signed-in member. Drafts follow the usual rule, so only
+their author can like them. Deleting a post or an account removes its likes.
+
 Authenticated `PUT /users/me/picture` accepts a raw 256 × 256 JPEG up to
 96 KiB. The API re-encodes it and returns a new `picture_id`. Public
 `GET /users/pictures/{picture_id}` serves the current thumbnail. Posts include

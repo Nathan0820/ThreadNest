@@ -319,6 +319,113 @@ test("long lists load more, survive back navigation and stay private across acco
   ).toHaveCount(0);
 });
 
+test("likes show at once, survive navigation and roll back on failure", async ({
+  page,
+  browser,
+}) => {
+  const authorContext = await browser.newContext({ baseURL: origin });
+  const authorPage = await authorContext.newPage();
+  await register(authorPage, credentials("liked"));
+  const title = `Like me ${Date.now().toString(36)}`;
+  const created = await authorPage.request.post("/api/posts", {
+    headers: { Origin: origin },
+    data: { title, content: "A post worth a heart.", published: true },
+  });
+  expect(created.status()).toBe(201);
+  const id = (await created.json()).data.id;
+
+  await register(page, credentials("liker"));
+  const card = page.locator("article.post-card", { hasText: title });
+  const button = card.getByRole("button", { name: `Like ${title}` });
+  const count = card.locator(".like-count");
+  await expect(count).toHaveText("0 likes");
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+
+  // The count changes before the server answers; wait for it before reloading.
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/api/posts/${id}/like`) &&
+      response.request().method() === "PUT",
+  );
+  await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+  await expect(count).toHaveText("1 like");
+  expect((await saved).status()).toBe(200);
+  await page.reload();
+  await expect(count).toHaveText("1 like");
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+
+  // Unliking on the post page also updates the cached Home feed.
+  await card.getByRole("link", { name: title }).click();
+  await expect(page).toHaveURL(origin + "/post/" + id);
+  await expect(count).toHaveText("1 like");
+  // Wait for the unlike to be saved, so Home's refetch after goBack() can't race it.
+  const removed = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/api/posts/${id}/like`) &&
+      response.request().method() === "DELETE",
+  );
+  await button.click();
+  await expect(count).toHaveText("0 likes");
+  expect((await removed).status()).toBe(200);
+  await page.goBack();
+  await expect(page).toHaveURL(origin + "/");
+  await expect(count).toHaveText("0 likes");
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+
+  // A failed like puts the old state back and says why.
+  const likes = (url: URL) => url.pathname === `/api/posts/${id}/like`;
+  await page.route(likes, (route) => route.abort());
+  await button.click();
+  await expect(page.getByText("You appear to be offline.")).toBeVisible();
+  await expect(count).toHaveText("0 likes");
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+  await page.unroute(likes);
+
+  const again = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/api/posts/${id}/like`) &&
+      response.request().method() === "PUT",
+  );
+  await button.click();
+  await expect(count).toHaveText("1 like");
+  expect((await again).status()).toBe(200);
+  // Unlike and like again on this same card: the animation must never leave extra hearts.
+  for (const method of ["DELETE", "PUT"]) {
+    const toggled = page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/api/posts/${id}/like`) &&
+        response.request().method() === method,
+    );
+    await button.click();
+    expect((await toggled).status()).toBe(200);
+  }
+  await expect(count).toHaveText("1 like");
+  await expect(button.locator("svg")).toHaveCount(1);
+  // The author sees the like but not as their own.
+  await authorPage.goto("/");
+  const authorCard = authorPage.locator("article.post-card", {
+    hasText: title,
+  });
+  await expect(authorCard.locator(".like-count")).toHaveText("1 like");
+  await expect(
+    authorCard.getByRole("button", { name: `Like ${title}` }),
+  ).toHaveAttribute("aria-pressed", "false");
+
+  // The gateway refuses guests and cross-site requests.
+  const forged = await page.request.put(`/api/posts/${id}/like`, {
+    headers: { Origin: "https://evil.example" },
+  });
+  expect(forged.status()).toBe(403);
+  const guest = await browser.newContext({ baseURL: origin });
+  const anonymous = await guest.request.put(`/api/posts/${id}/like`, {
+    headers: { Origin: origin },
+  });
+  expect(anonymous.status()).toBe(401);
+  await guest.close();
+  await authorContext.close();
+});
+
 test("browser and API agree on emoji limits, and rejected edits keep the original", async ({
   page,
 }) => {

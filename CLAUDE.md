@@ -15,8 +15,8 @@ A members-only short-post social app (like Threads). It has two deployables:
   gateway** under `src/app/api/**` that holds the browser session and forwards a
   fixed set of operations to FastAPI.
 
-The app has no microservices, queues or Redis. Likes, replies, following and
-search are not built yet (see `docs/product/sprints.md`). Post lists are paged
+The app has no microservices, queues or Redis. Replies, following and search
+are not built yet; likes are (see `docs/product/sprints.md`). Post lists are paged
 with a cursor (`backend/docs/feed-pagination.md`).
 
 ## Commands
@@ -60,10 +60,13 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
 - `dependencies.py`: `get_current_user` and `get_optional_user`. If an
   `Authorization` header is present but invalid, the request gets a 401; the
   dependency never falls back to anonymous.
-- `models.py` has two tables. `User` stores the username, email, Argon2 hash,
+- `models.py` has three tables. `User` stores the username, email, Argon2 hash,
   optional `picture_id` and a deferred `picture` blob. `Post` stores the title,
   content, `published` flag and a nullable `author_id` FK with `ON DELETE RESTRICT`.
-  Legacy posts may have no author, and nobody can edit those.
+  Legacy posts may have no author, and nobody can edit those. `Like` has a
+  composite (`user_id`, `post_id`) key and cascades when either side is deleted.
+  Post responses carry `like_count` and `liked_by_me` from one grouped query
+  per response (`with_likes()`); likes use `INSERT … ON CONFLICT DO NOTHING`.
 - Visibility rules (`routers/posts.py`):
   - **Every post read needs authentication.**
   - A draft (`published=false`) is visible only to its author. Everyone else gets
@@ -83,7 +86,7 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
 ### Migrations
 
 - Alembic revisions live in `backend/migrations/versions/` and are named
-  `NNNN_description.py` with `revision = "NNNN"`. The newest is `0003`.
+  `NNNN_description.py` with `revision = "NNNN"`. The newest is `0004`.
 - **Every model change needs a new migration** with a working `downgrade()`.
   `test_migrations.py` checks that a fresh schema matches the models, and CI runs
   a schema-drift check against Postgres.
