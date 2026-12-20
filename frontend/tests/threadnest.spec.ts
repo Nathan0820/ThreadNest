@@ -359,8 +359,15 @@ test("likes show at once, survive navigation and roll back on failure", async ({
   await card.getByRole("link", { name: title }).click();
   await expect(page).toHaveURL(origin + "/post/" + id);
   await expect(count).toHaveText("1 like");
+  // Wait for the unlike to be saved, so Home's refetch after goBack() can't race it.
+  const removed = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/api/posts/${id}/like`) &&
+      response.request().method() === "DELETE",
+  );
   await button.click();
   await expect(count).toHaveText("0 likes");
+  expect((await removed).status()).toBe(200);
   await page.goBack();
   await expect(page).toHaveURL(origin + "/");
   await expect(count).toHaveText("0 likes");
