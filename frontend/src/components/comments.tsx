@@ -330,7 +330,11 @@ export function Comments({ post }: { post: Post }) {
             id="comment-new"
             label="Add a comment"
             value={text}
-            onChange={setText}
+            onChange={(value) => {
+              setText(value);
+              // Edited text is a new comment, not a retry of the last one.
+              setClientId(crypto.randomUUID());
+            }}
             disabled={sending}
           />
           {formError && (

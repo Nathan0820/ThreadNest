@@ -527,9 +527,28 @@ test("comments: add once despite a retry, edit, close, reopen and page", async (
   await page.getByRole("button", { name: "Load more comments" }).click();
   await expect(comments).toHaveCount(21);
   await expect(comments.last()).toContainText("Reply 21");
+
+  // A lost answer followed by reworded text is a new comment, not a retry.
+  await page.route(
+    (url) => url.pathname === commentsPath,
+    async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await box.fill("Second thought");
+  await send.click();
+  await expect(page.getByText("You appear to be offline.")).toBeVisible();
+  await box.fill("Second thought, reworded");
+  await send.click();
+  await expect(comments).toHaveCount(23);
+  await expect(comments.last()).toContainText("Second thought, reworded");
+
   await page.goto("/");
   await expect(
-    card.getByRole("link", { name: `21 comments on ${title}` }),
+    card.getByRole("link", { name: `23 comments on ${title}` }),
   ).toBeVisible();
 
   // Guests and cross-site requests are refused.
