@@ -102,6 +102,10 @@ export function PostCard({
   const [deleting, setDeleting] = useState(false);
   const [copied, setCopied] = useState(false);
   const [liking, setLiking] = useState(false);
+  const [likeFailure, setLikeFailure] = useState<{
+    liked: boolean;
+    message: string;
+  } | null>(null);
   // Counts the likes made here; a new key replays the animation, and loading a liked post plays nothing.
   const [burst, setBurst] = useState(0);
   const mine = !!user && post.author_id === user.id;
@@ -146,6 +150,7 @@ export function PostCard({
   async function toggleLike() {
     const liked = !post.liked_by_me;
     if (liked) setBurst((count) => count + 1);
+    setLikeFailure(null);
     setLiking(true);
     // Show the change at once; put the old state back if the request fails.
     await updateCachedPost(mutate, post.id, {
@@ -166,7 +171,7 @@ export function PostCard({
         like_count: post.like_count,
         liked_by_me: post.liked_by_me,
       });
-      toast.error(errorMessage(error));
+      setLikeFailure({ liked, message: errorMessage(error) });
     } finally {
       setLiking(false);
     }
@@ -449,6 +454,19 @@ export function PostCard({
             </>
           )}
         </div>
+        {post.published &&
+          likeFailure &&
+          likeFailure.liked !== post.liked_by_me && (
+            <div
+              className="form-error flex flex-wrap items-center justify-between gap-2"
+              role="alert"
+            >
+              <span>{likeFailure.message}</span>
+              <Button variant="outline" size="sm" onClick={toggleLike}>
+                {likeFailure.liked ? "Retry like" : "Retry unlike"}
+              </Button>
+            </div>
+          )}
       </div>
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>
