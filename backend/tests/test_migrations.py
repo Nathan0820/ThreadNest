@@ -94,13 +94,45 @@ class MigrationTests(unittest.TestCase):
             self.assertNotIn("follows", inspect(connection).get_table_names())
             self.assertEqual(connection.execute(text("SELECT count(*) FROM users")).scalar_one(), 2)
 
+    def test_activity_migration_backfills_existing_actions_as_read_and_downgrades(self):
+        with self.engine.begin() as connection:
+            command.upgrade(migration_config(connection), "0006")
+            for user_id, name in ((10, "alice"), (11, "bobby")):
+                connection.execute(text(
+                    f"INSERT INTO users (id, username, email, password_hash) VALUES ({user_id}, '{name}', '{name}@example.com', 'hash')"
+                ))
+            connection.execute(text("INSERT INTO posts (id, title, content, author_id) VALUES (20, 'mine', 'kept', 10)"))
+            connection.execute(text("INSERT INTO posts (id, title, content) VALUES (21, 'legacy', 'no author')"))
+            connection.execute(text("INSERT INTO follows (follower_id, followed_id) VALUES (11, 10)"))
+            # Bobby likes and comments on Alice's post; Alice's own and the legacy post's add nothing.
+            for user_id, post_id in ((11, 20), (10, 20), (11, 21)):
+                connection.execute(text(f"INSERT INTO likes (user_id, post_id) VALUES ({user_id}, {post_id})"))
+                connection.execute(text(
+                    f"INSERT INTO comments (id, post_id, author_id, content, client_id) "
+                    f"VALUES ({30 + user_id + post_id}, {post_id}, {user_id}, 'hi', 'key-{user_id}-{post_id}')"
+                ))
+            command.upgrade(migration_config(connection), "head")
+            rows = connection.execute(text(
+                "SELECT recipient_id, actor_id, kind, post_id, comment_id, read_at = created_at FROM activities ORDER BY id"
+            )).all()
+            self.assertEqual([tuple(row) for row in rows], [
+                (10, 11, "follow", None, None, 1), (10, 11, "like", 20, None, 1), (10, 11, "comment", 20, 61, 1),
+            ])
+            with self.assertRaises(IntegrityError), connection.begin_nested():
+                connection.execute(text("INSERT INTO activities (recipient_id, actor_id, kind) VALUES (10, 10, 'follow')"))
+            connection.execute(text("DELETE FROM comments WHERE id = 61"))
+            self.assertEqual(connection.execute(text("SELECT count(*) FROM activities")).scalar_one(), 2)
+            command.downgrade(migration_config(connection), "0006")
+            self.assertNotIn("activities", inspect(connection).get_table_names())
+            self.assertEqual(connection.execute(text("SELECT count(*) FROM likes")).scalar_one(), 3)
+
     def test_adopts_matching_legacy_database_and_preserves_rows(self):
         with self.engine.begin() as connection:
             command.upgrade(migration_config(connection), "0001")
             connection.execute(text("INSERT INTO posts (id, title, content) VALUES (20, 'legacy', 'unchanged')"))
             connection.exec_driver_sql("DROP TABLE alembic_version")
             adopt_database(connection)
-            self.assertEqual(connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one(), "0006")
+            self.assertEqual(connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one(), "0007")
             self.assertEqual(connection.execute(text("SELECT content FROM posts WHERE id = 20")).scalar_one(), "unchanged")
             with self.assertRaisesRegex(RuntimeError, "already uses Alembic"):
                 adopt_database(connection)

@@ -10,7 +10,7 @@ from .. import models, schemas
 from ..database import get_db
 from ..dependencies import get_current_user
 from ..security import hash_password, verify_password
-from .posts import insert_once, page_of, page_params, with_counts
+from .posts import insert_once, notify, page_of, page_params, with_counts
 
 
 router = APIRouter(prefix="/users", tags=["Access Control"])
@@ -96,7 +96,8 @@ def follow(
     if user.id == viewer.id:
         raise HTTPException(status_code=400, detail="You can't follow yourself")
     try:
-        insert_once(db, models.Follow, follower_id=viewer.id, followed_id=user.id, created_at=datetime.now(timezone.utc))
+        if insert_once(db, models.Follow, follower_id=viewer.id, followed_id=user.id, created_at=datetime.now(timezone.utc)):
+            notify(db, "follow", viewer.id, user.id)
         db.commit()
     except IntegrityError:
         # The account was deleted between the lookup and the insert.
@@ -113,6 +114,9 @@ def unfollow(
 ):
     user = member(username, db)
     db.query(models.Follow).filter_by(follower_id=viewer.id, followed_id=user.id).delete(synchronize_session=False)
+    db.query(models.Activity).filter_by(kind="follow", actor_id=viewer.id, recipient_id=user.id).delete(
+        synchronize_session=False
+    )
     db.commit()
     return profile(db, user, viewer)
 

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, selectinload
 from .. import models, schemas
 from ..database import get_db
 from ..dependencies import get_current_user
-from .posts import insert_once, page_of, page_params, require_author, visible_post, with_counts
+from .posts import insert_once, notify, page_of, page_params, require_author, visible_post, with_counts
 
 
 router = APIRouter(prefix="/posts/{post_id}", tags=["Comments"])
@@ -58,10 +58,12 @@ def add_comment(
     if not post.comments_open:
         raise HTTPException(status_code=409, detail="Comments are closed")
     try:
-        insert_once(
+        if insert_once(
             db, models.Comment, post_id=post.id, author_id=user.id, content=comment.content,
             client_id=comment.client_id, created_at=datetime.now(timezone.utc),
-        )
+        ):
+            comment_id = db.query(models.Comment.id).filter_by(author_id=user.id, client_id=comment.client_id).scalar()
+            notify(db, "comment", user.id, post.author_id, post_id=post.id, comment_id=comment_id)
         db.commit()
     except IntegrityError:
         # The post was deleted between the visibility check and the insert.
