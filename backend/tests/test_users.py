@@ -26,7 +26,7 @@ class RegistrationTests(ApiTestCase):
         response = self.register()
         self.assertEqual(response.status_code, 201, response.text)
         data = response.json()
-        self.assertEqual(set(data), {"id", "username", "email", "created_at", "picture_id", "is_operator", "email_verified"})
+        self.assertEqual(set(data), {"id", "username", "email", "created_at", "picture_id", "is_operator", "email_verified", "is_private"})
         self.assertEqual(data["username"], "alice_123")
         self.assertEqual(data["email"], "alice@example.com")
         self.assertTrue(data["created_at"])

@@ -59,6 +59,8 @@ class User(Base):
     # Granted only by scripts/set_operator.py; never through the API.
     is_operator = Column(Boolean, server_default=false(), nullable=False)
     email_verified_at = Column(TIMESTAMP(timezone=True), nullable=True)
+    # Private: following needs the owner's approval (P11).
+    is_private = Column(Boolean, server_default=false(), nullable=False)
     created_at = Column(
         TIMESTAMP(timezone=True), nullable=False, server_default=func.now()
     )
@@ -147,6 +149,27 @@ class Follow(Base):
     )
 
 
+class FollowRequest(Base):
+    """A pending follow of a private account. Kept apart from follows, which always means approved."""
+
+    __tablename__ = "follow_requests"
+    __table_args__ = (CheckConstraint("requester_id <> owner_id", name="ck_follow_requests_not_self"),)
+
+    requester_id = Column(
+        Integer, ForeignKey("users.id", name="fk_follow_requests_requester_id_users", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    # The owner's pending requests, and going public, need owner_id first.
+    owner_id = Column(
+        Integer, ForeignKey("users.id", name="fk_follow_requests_owner_id_users", ondelete="CASCADE"),
+        primary_key=True, index=True,
+    )
+    created_at = Column(
+        TIMESTAMP(timezone=True), nullable=False, server_default=func.now(),
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+
 class Activity(Base):
     """One entry in a member's private Activity: a new follower, or a like or comment on their post.
 
@@ -156,7 +179,7 @@ class Activity(Base):
 
     __tablename__ = "activities"
     __table_args__ = (
-        CheckConstraint("kind IN ('follow', 'like', 'comment')", name="ck_activities_kind"),
+        CheckConstraint("kind IN ('follow', 'follow_request', 'like', 'comment')", name="ck_activities_kind"),
         CheckConstraint("actor_id <> recipient_id", name="ck_activities_not_self"),
         # A member's Activity, newest first, paged with the (created_at, id) cursor.
         Index("ix_activities_recipient_id_created_at_id", "recipient_id", "created_at", "id"),
