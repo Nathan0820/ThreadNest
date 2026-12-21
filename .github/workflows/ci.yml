@@ -197,7 +197,7 @@ jobs:
           compression-level: 0
 
   deploy-backend:
-    name: Deploy sprint 6 backend
+    name: Deploy sprint 7 backend
     needs: [backend-tests, docker-smoke, aws-templates, frontend]
     if: github.event_name == 'push' && github.ref == 'refs/heads/sprint/7'
     runs-on: ubuntu-24.04
@@ -264,7 +264,7 @@ jobs:
         run: python scripts/release_aws.py --account-id "$EXPECTED_ACCOUNT" --revision "$RELEASE_REVISION"
 
   deploy-frontend:
-    name: Deploy sprint 6 frontend
+    name: Deploy sprint 7 frontend
     needs: [frontend, deploy-backend]
     if: github.event_name == 'push' && github.ref == 'refs/heads/sprint/7' && needs.deploy-backend.outputs.released == 'true'
     runs-on: ubuntu-24.04

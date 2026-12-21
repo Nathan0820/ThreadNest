@@ -54,7 +54,7 @@ GitHub-hosted runners are discarded after jobs, including cancelled runs.
 
 ## Backend deployment after CI
 
-A fifth job, **Deploy sprint 6 backend**, depends on all four validation jobs and
+A fifth job, **Deploy sprint 7 backend**, depends on all four validation jobs and
 runs only for pushes to `sprint/7`. It downloads the exact smoke-tested Docker
 image, authenticates with AWS through OIDC, publishes by digest, runs migrations,
 updates the existing service, and verifies readiness. The job times out after
@@ -67,7 +67,7 @@ See the [CD guide](../../infra/aws/continuous-deployment.md) for setup, first-ru
 verification, and rollback. The four validation checks remain appropriate for
 PR branch rules; do not require the deployment job on PRs where it is skipped.
 
-A sixth job, **Deploy sprint 6 frontend**, follows a successful backend release.
+A sixth job, **Deploy sprint 7 frontend**, follows a successful backend release.
 It promotes the tested Amplify artifact to Tokyo, configures the canonical HTTPS
 origin, and verifies the frontend revision, API readiness, and registration origin
 checks. The frontend validation job builds the adapter output; only a sprint push
