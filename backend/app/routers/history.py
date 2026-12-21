@@ -4,13 +4,14 @@ Members can remove their own likes and comments here even while the post is hidd
 and the history never shows a hidden post's title or content.
 """
 from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from .. import models, schemas
 from ..database import get_db
 from ..dependencies import get_current_user
 from ..rate_limits import limit_writes
-from .posts import page_of, page_params, remove_like
+from .posts import page_of, page_params, readable_by, remove_like
 
 
 router = APIRouter(prefix="/users/me", tags=["History"])
@@ -19,11 +20,13 @@ router = APIRouter(prefix="/users/me", tags=["History"])
 def with_titles(db: Session, page: dict, user: models.User, fields) -> dict:
     """Turn a page of likes or comments into history rows, with one query for their posts."""
     ids = {row.post_id for row in page["items"]}
-    posts = {post.id: post for post in db.query(models.Post).filter(models.Post.id.in_(ids))} if ids else {}
+    # A title only when the member could open the post now: not a draft, hidden or private one.
+    titles = dict(db.query(models.Post.id, models.Post.title).filter(
+        models.Post.id.in_(ids), or_(models.Post.author_id == user.id, readable_by(user))
+    )) if ids else {}
 
     def title(post_id):
-        post = posts[post_id]
-        return post.title if post.listed or post.author_id == user.id else None
+        return titles.get(post_id)
 
     items = [
         {"post_id": row.post_id, "post_title": title(row.post_id), "created_at": row.created_at,

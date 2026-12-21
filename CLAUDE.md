@@ -87,8 +87,12 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
     through `routers/history.py` (`/users/me/likes`, `/users/me/comments`),
     which never shows a hidden post's title.
   - Responses expose `author_username`/`author_picture_id`, never the email.
-  - Filter what other members may see with `Post.listed` (published and not
-    hidden by an operator), never `Post.published` alone. Operators
+  - Filter what other members may see with `readable_by(viewer)` in
+    `routers/posts.py`: `Post.listed` (published and not hidden by an
+    operator) and an author who is the viewer, public or followed by the viewer
+    (private accounts, P11). Never filter on `Post.published` alone. A private
+    account's profile posts and Followers/Following lists go through
+    `require_access()` (403 for members who aren't approved). Operators
     (`users.is_operator`, set only by `scripts/set_operator.py`) hide posts
     through `PUT /posts/{id}/hidden`; each change adds a `moderation_actions` row.
 - Profile pictures (`routers/pictures.py`): the browser crops images to a 256×256

@@ -91,6 +91,14 @@ def published_by(db: Session, user: models.User):
     return db.query(models.Post).filter(models.Post.author_id == user.id, models.Post.listed)
 
 
+def require_access(db: Session, user: models.User, viewer: models.User) -> None:
+    """A private account's posts and lists are for the owner and approved followers only (P11)."""
+    if user.is_private and user.id != viewer.id and db.query(models.Follow).filter_by(
+        follower_id=viewer.id, followed_id=user.id
+    ).first() is None:
+        raise HTTPException(status_code=403, detail="This account is private")
+
+
 def profile(db: Session, user: models.User, viewer: models.User) -> dict:
     follows = db.query(models.Follow)
     return {
@@ -247,6 +255,7 @@ def connections(
     viewer: models.User,
 ) -> dict:
     user = member(username, db)
+    require_access(db, user, viewer)
     # Followers are the rows pointing at this member; following, the rows leaving them.
     mine, other, person = (
         ("followed_id", "follower_id", models.Follow.follower)
@@ -302,7 +311,9 @@ def profile_posts(
     db: Session = Depends(get_db),
     viewer: models.User = Depends(get_current_user),
 ):
-    query = published_by(db, member(username, db)).options(selectinload(models.Post.author))
+    user = member(username, db)
+    require_access(db, user, viewer)
+    query = published_by(db, user).options(selectinload(models.Post.author))
     result = page_of(query, *page)
     with_counts(db, result["items"], viewer)
     return result
