@@ -1297,7 +1297,11 @@ test("the composer keeps unsent words, opens with n and forgets them on discard"
   await composer.getByLabel("Your thought", { exact: true }).fill("Half done");
   await page.reload();
   await page.getByRole("heading", { name: "Home", exact: true }).waitFor();
-  await page.keyboard.press("n");
+  // The shortcut listens only after hydration, which can trail the server HTML on a slow runner.
+  await expect(async () => {
+    if (!(await composer.isVisible())) await page.keyboard.press("n");
+    await expect(composer).toBeVisible({ timeout: 2000 });
+  }).toPass();
   await expect(
     composer.getByText("Picking up where you left off."),
   ).toBeVisible();
