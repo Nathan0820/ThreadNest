@@ -11,7 +11,7 @@ import {
 // The browser shrinks photos to 2,048 px before upload; the API re-encodes them again.
 const MAX_BYTES = 4 * 1024 * 1024;
 const messages: Record<number, string> = {
-  413: "That photo is too large. Choose one up to 10 MB.",
+  413: "That photo is too large to upload. Try another one.",
   415: "Choose a JPG, PNG or WebP photo.",
   422: "We couldn’t read that photo. Try another one.",
 };

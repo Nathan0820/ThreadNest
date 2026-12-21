@@ -2,6 +2,8 @@ import { ClientError } from "@/lib/client-api";
 
 export const MAX_PHOTOS = 4;
 const LONG_EDGE = 2048;
+// Matches the cap in app/api/photos/route.ts.
+export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 
 // Local photo links are API paths served through the gateway; hosted ones are S3 URLs.
 export function photoSrc(url: string) {
@@ -31,16 +33,21 @@ export async function preparePhoto(file: File) {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return await new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob(
-        (blob) =>
-          blob
-            ? resolve(blob)
-            : reject(new Error("We couldn’t prepare that photo.")),
-        "image/jpeg",
-        0.88,
-      ),
-    );
+    // Busy photos can pass the gateway's cap at high quality: step down until one fits.
+    for (const quality of [0.88, 0.75, 0.6]) {
+      const blob = await new Promise<Blob>((resolve, reject) =>
+        canvas.toBlob(
+          (result) =>
+            result
+              ? resolve(result)
+              : reject(new Error("We couldn’t prepare that photo.")),
+          "image/jpeg",
+          quality,
+        ),
+      );
+      if (blob.size <= MAX_UPLOAD_BYTES) return blob;
+    }
+    throw new Error("That photo is too detailed to upload. Try another one.");
   } finally {
     image.close();
   }
