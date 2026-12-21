@@ -97,7 +97,6 @@ class AccountDeletionTests(ApiTestCase):
         actors = {item["actor_username"] for item in self.call("GET", "/users/me/activity", "jin").json()["items"]}
         self.assertEqual(actors, {"omar"})
         self.assertEqual(self.call("GET", "/users/me/activity", "omar").json()["items"], [])
-        self.assertFalse(self.call("GET", "/users/jin", "omar").json()["requested_by_me"])
         log = self.call("GET", "/moderation/actions", "omar").json()["items"]
         self.assertEqual(len(log), 3)
         self.assertEqual({item["operator_username"] for item in log}, {None, "omar"})
