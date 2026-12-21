@@ -2,31 +2,45 @@
 import { useState } from "react";
 import { useSWRConfig } from "swr";
 import { toast } from "sonner";
-import { Check, Loader2, UserPlus } from "lucide-react";
+import { Check, Clock, Loader2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { clientRequest, errorMessage } from "@/lib/client-api";
 import { refreshPeople } from "@/lib/feeds";
 import type { Profile } from "@/lib/types";
 
-// Follow, Follow back or Following. Clicking Following unfollows; both are easy to undo.
+// Follow, Follow back, Requested (a private account hasn't approved yet) or Following.
+// Clicking Following unfollows and clicking Requested cancels; both are easy to undo.
 export function FollowButton({
   username,
   following,
   followsMe,
+  requested = false,
 }: {
   username: string;
   following: boolean;
   followsMe: boolean;
+  requested?: boolean;
 }) {
   const { mutate } = useSWRConfig();
   const [pending, setPending] = useState(false);
+  // Lists don't carry request state, so keep the last answer until the props themselves change.
+  const basis = `${following}|${requested}`;
+  const [answer, setAnswer] = useState<{ basis: string; profile: Profile }>();
+  const latest = answer?.basis === basis ? answer.profile : null;
+  const isFollowing = latest ? latest.followed_by_me : following;
+  const isRequested = latest ? latest.requested_by_me : requested;
   async function toggle() {
     setPending(true);
     try {
       const profile = await clientRequest<Profile>(
         `/api/people/${username}/follow`,
-        { method: following ? "DELETE" : "PUT" },
+        { method: isFollowing || isRequested ? "DELETE" : "PUT" },
       );
+      setAnswer({ basis, profile });
+      if (profile.requested_by_me)
+        toast.success(
+          `Request sent. You’ll see ${username}’s posts once they approve it.`,
+        );
       await mutate(`/api/people/${username}`, profile, { revalidate: false });
       await refreshPeople(mutate);
     } catch (error) {
@@ -35,19 +49,27 @@ export function FollowButton({
       setPending(false);
     }
   }
-  const label = following ? "Following" : followsMe ? "Follow back" : "Follow";
+  const label = isFollowing
+    ? "Following"
+    : isRequested
+      ? "Requested"
+      : followsMe
+        ? "Follow back"
+        : "Follow";
   return (
     <Button
-      variant={following ? "outline" : "default"}
+      variant={isFollowing || isRequested ? "outline" : "default"}
       className="follow-button"
-      aria-pressed={following}
+      aria-pressed={isFollowing || isRequested}
       disabled={pending}
       onClick={toggle}
     >
       {pending ? (
         <Loader2 className="animate-spin" size={15} />
-      ) : following ? (
+      ) : isFollowing ? (
         <Check size={15} />
+      ) : isRequested ? (
+        <Clock size={15} />
       ) : (
         <UserPlus size={15} />
       )}

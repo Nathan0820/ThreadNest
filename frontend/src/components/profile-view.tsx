@@ -1,8 +1,9 @@
 "use client";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import useSWR from "swr";
 import useSWRInfinite from "swr/infinite";
-import { ArrowLeft, SquarePen } from "lucide-react";
+import { ArrowLeft, LockKeyhole, SquarePen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { FollowButton } from "@/components/follow-button";
@@ -15,6 +16,25 @@ import { clientRequest } from "@/lib/client-api";
 import { peopleKey } from "@/lib/feeds";
 import type { PostPage, Profile } from "@/lib/types";
 
+// A private account's posts and lists are for its owner and approved followers only.
+export const isLocked = (profile: Profile | undefined, me?: string) =>
+  !!profile &&
+  profile.is_private &&
+  !profile.followed_by_me &&
+  profile.username !== me;
+
+export function Locked({ username }: { username: string }) {
+  return (
+    <div className="empty-state">
+      <span className="empty-icon">
+        <LockKeyhole size={26} />
+      </span>
+      <h2>This account is private.</h2>
+      <p>Follow {username} to see their posts and who they follow.</p>
+    </div>
+  );
+}
+
 export function ProfileView({ username }: { username: string }) {
   const { user } = useApp();
   const profile = useSWR<Profile>(
@@ -22,9 +42,12 @@ export function ProfileView({ username }: { username: string }) {
     clientRequest,
     { shouldRetryOnError: false },
   );
+  const locked = isLocked(profile.data, user?.username);
   const { data, error, isLoading, isValidating, mutate, size, setSize } =
     useSWRInfinite<PostPage>(
-      user && profile.data ? peopleKey(username, "posts") : () => null,
+      user && profile.data && !locked
+        ? peopleKey(username, "posts")
+        : () => null,
       clientRequest,
       { shouldRetryOnError: false },
     );
@@ -52,6 +75,11 @@ export function ProfileView({ username }: { username: string }) {
               {profile.data?.follows_me && (
                 <Badge variant="secondary">Follows you</Badge>
               )}
+              {profile.data?.is_private && (
+                <Badge variant="secondary">
+                  <LockKeyhole size={12} /> Private
+                </Badge>
+              )}
               <div className="profile-counts">
                 {!profile.data ? (
                   <Skeleton className="h-3 w-40" />
@@ -60,15 +88,19 @@ export function ProfileView({ username }: { username: string }) {
                     <span>
                       <strong>{count}</strong> {count === 1 ? "post" : "posts"}
                     </span>
-                    <Link href={`/people/${username}/followers`}>
+                    <PeopleCount
+                      href={locked ? null : `/people/${username}/followers`}
+                    >
                       <strong>{profile.data.follower_count}</strong>{" "}
                       {profile.data.follower_count === 1
                         ? "follower"
                         : "followers"}
-                    </Link>
-                    <Link href={`/people/${username}/following`}>
+                    </PeopleCount>
+                    <PeopleCount
+                      href={locked ? null : `/people/${username}/following`}
+                    >
                       <strong>{profile.data.following_count}</strong> following
-                    </Link>
+                    </PeopleCount>
                   </>
                 )}
               </div>
@@ -78,11 +110,14 @@ export function ProfileView({ username }: { username: string }) {
                 username={username}
                 following={profile.data.followed_by_me}
                 followsMe={profile.data.follows_me}
+                requested={profile.data.requested_by_me}
               />
             )}
           </section>
           <h2 className="profile-section">Posts</h2>
-          {!profile.data || isLoading ? (
+          {locked ? (
+            <Locked username={username} />
+          ) : !profile.data || isLoading ? (
             <FeedSkeleton />
           ) : error && !data ? (
             <ErrorState error={error} retry={() => mutate()} />
@@ -123,4 +158,15 @@ export function ProfileView({ username }: { username: string }) {
       )}
     </>
   );
+}
+
+// Counts stay visible on a locked profile, but the lists behind them don't open.
+function PeopleCount({
+  href,
+  children,
+}: {
+  href: string | null;
+  children: ReactNode;
+}) {
+  return href ? <Link href={href}>{children}</Link> : <span>{children}</span>;
 }

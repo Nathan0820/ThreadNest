@@ -1,14 +1,17 @@
 "use client";
 import Link from "next/link";
+import { useState } from "react";
 import useSWR from "swr";
+import { toast } from "sonner";
 import useSWRInfinite from "swr/infinite";
 import { ArrowLeft, UsersRound } from "lucide-react";
 import { useApp } from "@/components/app-shell";
 import { ErrorState, FeedFooter, FeedSkeleton } from "@/components/feed-view";
 import { FollowButton } from "@/components/follow-button";
+import { isLocked, Locked } from "@/components/profile-view";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/user-avatar";
-import { clientRequest } from "@/lib/client-api";
+import { clientRequest, errorMessage } from "@/lib/client-api";
 import { peopleKey } from "@/lib/feeds";
 import type { ConnectionPage, Profile } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -26,12 +29,30 @@ export function ConnectionsView({
     clientRequest,
     { shouldRetryOnError: false },
   );
+  const locked = isLocked(profile.data, user?.username);
   const { data, error, isLoading, isValidating, mutate, size, setSize } =
     useSWRInfinite<ConnectionPage>(
-      user ? peopleKey(username, list) : () => null,
+      user && profile.data && !locked ? peopleKey(username, list) : () => null,
       clientRequest,
       { shouldRetryOnError: false },
     );
+  // Only you can remove people from your own followers.
+  const removable = list === "followers" && user?.username === username;
+  const [removing, setRemoving] = useState<string | null>(null);
+  async function remove(name: string) {
+    setRemoving(name);
+    try {
+      await clientRequest(`/api/account/followers/${name}`, {
+        method: "DELETE",
+      });
+      toast.success(`${name} no longer follows you.`);
+      await Promise.all([mutate(), profile.mutate()]);
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setRemoving(null);
+    }
+  }
   const people = data?.flatMap((page) => page.items) ?? [];
   const tabs = [
     ["followers", "Followers", profile.data?.follower_count],
@@ -49,7 +70,9 @@ export function ConnectionsView({
           <h1>{username}’s people</h1>
           <p>
             <UsersRound size={15} />
-            Signed-in members can see who follows whom.
+            {profile.data?.is_private
+              ? `Only ${username} and approved followers can see these lists.`
+              : "Signed-in members can see who follows whom."}
           </p>
         </div>
       </header>
@@ -65,7 +88,11 @@ export function ConnectionsView({
           </Link>
         ))}
       </nav>
-      {error && !data ? (
+      {locked ? (
+        <Locked username={username} />
+      ) : profile.error ? (
+        <ErrorState error={profile.error} retry={() => profile.mutate()} />
+      ) : error && !data ? (
         <ErrorState error={error} retry={() => mutate()} />
       ) : isLoading || !data ? (
         <FeedSkeleton count={2} />
@@ -83,6 +110,16 @@ export function ConnectionsView({
                 </Link>
                 {person.follows_me && <small>Follows you</small>}
               </div>
+              {removable && (
+                <Button
+                  variant="ghost"
+                  disabled={removing === person.username}
+                  onClick={() => remove(person.username)}
+                >
+                  Remove
+                  <span className="sr-only"> {person.username}</span>
+                </Button>
+              )}
               {person.username === user?.username ? (
                 <span className="people-you">That’s you</span>
               ) : (

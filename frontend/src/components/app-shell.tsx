@@ -398,6 +398,10 @@ export function AppShell({
                     <LockKeyhole size={15} /> Never an email address, and never
                     drafts.
                   </p>
+                  <p>
+                    <LockKeyhole size={15} /> On a private account, posts and
+                    lists are for approved followers only.
+                  </p>
                 </section>
               </aside>
             )}
@@ -421,8 +425,8 @@ export function AppShell({
                 <section className="members-see">
                   <h2>What shows up here</h2>
                   <p>
-                    <Bell size={15} /> New followers, and likes and comments on
-                    your posts.
+                    <Bell size={15} /> New followers, follow requests, and likes
+                    and comments on your posts.
                   </p>
                   <p>
                     <EyeOff size={15} /> Not your own actions. Anything undone,
