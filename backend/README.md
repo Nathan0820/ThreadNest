@@ -290,6 +290,21 @@ the folder in `MEDIA_DIR` otherwise: `backend/media/` natively and the
 `media_data` volume in Compose. Downgrading drops the rows; remove the files by
 hand.
 
+`POST /posts` and `PUT /posts/{id}` take `photo_ids`: up to 4 of your own
+uploaded photos that no other post uses, in display order. A missing,
+foreign, already used or repeated ID gets `422`. On an edit, leaving
+`photo_ids` out keeps the current photos and a list replaces them; photos it
+drops are deleted. Every post response carries `photos` (`id`, `width`,
+`height`, `url`). Responses only ever include posts the viewer may read, so a
+draft, a hidden post or a private account's post never reaches anyone else's
+links. Each `url` works for 5 minutes and needs no sign-in, so treat it like
+the photo itself: S3 presigned links when hosted, and
+`/media/posts/<id>.jpg?expires=…&signature=…` (an HMAC with the JWT key) from
+the local folder. Deleting a post deletes its files after the commit; if that
+fails, the photo stays as an unclaimed row and the owner's next upload sweeps
+it. Deleting an account deletes all of its files the same way, but a failure
+there is only logged, because the rows are already gone.
+
 ### Likes
 
 Migration `0004` adds a `likes` table with one row per member and post.

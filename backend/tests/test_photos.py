@@ -1,4 +1,3 @@
-import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
@@ -10,7 +9,7 @@ from PIL import Image
 
 from app import models
 from app.main import app
-from app.storage import LocalStorage, S3Storage, StorageError, get_storage, photo_key
+from app.storage import S3Storage, StorageError, get_storage, photo_key
 from tests.base import ApiTestCase
 
 
@@ -31,9 +30,8 @@ class BrokenStorage:
 class PhotoTests(ApiTestCase):
     def setUp(self):
         super().setUp()
-        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.storage = LocalStorage(self.root)
-        app.dependency_overrides[get_storage] = lambda: self.storage
+        self.root = Path(self.media_root)
+        self.storage = get_storage()
         self.headers = {}
         for name in ("mira", "kai"):
             creds = {"email": f"{name}@example.com", "password": "photo-test-password"}

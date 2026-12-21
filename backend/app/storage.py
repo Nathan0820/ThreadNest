@@ -1,8 +1,15 @@
 """Where post photos live: S3 when MEDIA_BUCKET is set, otherwise a local folder (Compose and tests)."""
 
+import hashlib
+import hmac
 import os
+import time
 from functools import cache
 from pathlib import Path
+
+from .security import get_jwt_secret
+
+LINK_SECONDS = 300
 
 
 class StorageError(Exception):
@@ -12,6 +19,10 @@ class StorageError(Exception):
 def photo_key(photo_id: str) -> str:
     # The API's S3 role covers only this prefix.
     return f"posts/{photo_id}.jpg"
+
+
+def local_signature(key: str, expires: int) -> str:
+    return hmac.digest(get_jwt_secret().encode(), f"media:{key}:{expires}".encode(), hashlib.sha256).hex()
 
 
 class LocalStorage:
@@ -31,6 +42,11 @@ class LocalStorage:
             (self.root / key).unlink(missing_ok=True)
         except OSError as exc:
             raise StorageError(type(exc).__name__) from exc
+
+    def url(self, key: str) -> str:
+        """An API path that serves the file until it expires (GET /media/...)."""
+        expires = int(time.time()) + LINK_SECONDS
+        return f"/media/{key}?expires={expires}&signature={local_signature(key, expires)}"
 
 
 class S3Storage:
@@ -54,6 +70,11 @@ class S3Storage:
     def delete(self, key: str) -> None:
         # S3 answers 204 for a missing key, so a retried delete is harmless.
         self._call(self.client.delete_object, Key=key)
+
+    def url(self, key: str) -> str:
+        # Signed locally with the task's credentials: no request to S3.
+        return self.client.generate_presigned_url(
+            "get_object", Params={"Bucket": self.bucket, "Key": key}, ExpiresIn=LINK_SECONDS)
 
 
 @cache

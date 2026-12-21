@@ -65,6 +65,7 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
   `MEDIA_DIR` folder. Routes get it through `Depends(get_storage)`, which tests override
   with a temporary `LocalStorage`. `routers/photos.py` re-encodes every upload to a
   metadata-free JPEG before it is stored; never store or serve the original bytes.
+  Photo links come only from `with_counts()`, so pass it nothing the viewer may not read.
 - `dependencies.py`: `get_current_user` and `get_optional_user`. If an
   `Authorization` header is present but invalid, the request gets a 401; the
   dependency never falls back to anonymous.
