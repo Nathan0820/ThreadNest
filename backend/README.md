@@ -398,7 +398,13 @@ drafts or deleted shows no title. Members get `404`.
 Send an authenticated `POST /users/me/delete` with the current username and
 password as JSON. The session selects the account. A username mismatch returns
 409 to guard against a stale browser tab. Incorrect passwords return 403.
-Success returns 204 after removing owned posts, drafts, the member’s likes and comments and the account together.
+Success returns 204 after removing everything in one transaction: owned posts and
+drafts (with every like, comment and activity on them), the member’s own likes,
+comments and follows in both directions, activity they caused or received, emailed
+links (`account_tokens`), and their rate-limit counters (per account and per email,
+so a new account with the same email starts fresh). Moderation records stay for the
+audit log: the operator and post become empty. `tests/test_account_deletion.py`
+checks every column that points at `users`, so a new table can’t be missed.
 Deploying the new token format requires one sign-in for existing sessions.
 
 ## Posts and ownership

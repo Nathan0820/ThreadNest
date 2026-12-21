@@ -65,6 +65,12 @@ def delete_account(
     if user is None or user.password_hash != password_hash:
         raise HTTPException(status_code=401, detail="Account no longer exists")
     db.query(models.Post).filter_by(author_id=user.id).delete(synchronize_session=False)
+    # Counters aren't foreign keys: drop this account's, so a reused ID or email starts fresh.
+    keys = [
+        f"write:user:{user.id}", f"verify:user:{user.id}",
+        f"login:email:{user.email}", f"recovery:email:{user.email}",
+    ]
+    db.query(models.RateLimit).filter(models.RateLimit.key.in_(keys)).delete(synchronize_session=False)
     db.delete(user)
     db.commit()
 
