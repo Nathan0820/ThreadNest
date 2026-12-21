@@ -13,7 +13,7 @@ from sqlalchemy.schema import CreateSchema, DropSchema
 from app.database import engine as application_engine
 from app import account_tokens, models
 from app.rate_limits import hit
-from app.routers.posts import add_like, insert_once
+from app.routers.posts import add_like, insert_once, set_photos
 from app.routers.users import approve
 from tests import test_migrations
 from tests.support import migration_config
@@ -128,6 +128,38 @@ class PostgreSQLMigrationTests(test_migrations.MigrationTests):
         for thread in threads:
             thread.join(10)
         self.assertEqual(sorted(winners, key=str), [10] + [None] * 9)
+
+    def test_concurrent_posts_claiming_one_photo_have_one_winner(self):
+        photo_id = "a" * 32
+        with self.engine.begin() as connection:
+            command.upgrade(migration_config(connection), "head")
+            connection.execute(text("INSERT INTO users (id, username, email, password_hash) VALUES (10, 'alice', 'alice@example.com', 'hash')"))
+            connection.execute(text(f"INSERT INTO post_photos (id, owner_id, width, height) VALUES ('{photo_id}', 10, 1, 1)"))
+        start, outcomes = threading.Barrier(10), []
+
+        def attempt():
+            with Session(self.engine) as session:
+                post = models.Post(title="t", content="c", author_id=10)
+                session.add(post)
+                session.flush()
+                start.wait()
+                try:
+                    set_photos(session, post, [photo_id])
+                    session.commit()
+                    outcomes.append(True)
+                except HTTPException:
+                    session.rollback()
+                    outcomes.append(False)
+
+        threads = [threading.Thread(target=attempt) for _ in range(10)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(10)
+        self.assertEqual(sorted(outcomes), [False] * 9 + [True])
+        with self.engine.connect() as connection:
+            self.assertEqual(connection.execute(text("SELECT count(*) FROM posts")).scalar_one(), 1)
+            self.assertIsNotNone(connection.execute(text("SELECT post_id FROM post_photos")).scalar_one())
 
     def test_concurrent_approvals_of_one_request_add_one_follow(self):
         with self.engine.begin() as connection:

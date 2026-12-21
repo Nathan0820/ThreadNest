@@ -5,7 +5,11 @@ from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+import hmac
+import time
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+from fastapi.responses import FileResponse
 from PIL import Image, ImageOps
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -13,10 +17,11 @@ from sqlalchemy.orm import Session
 from .. import models, schemas
 from ..database import get_db
 from ..rate_limits import PHOTOS_PER_ACCOUNT, hit, limit_writes
-from ..storage import StorageError, get_storage, photo_key
+from ..storage import LocalStorage, StorageError, get_storage, local_signature, photo_key
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/photos", tags=["Photos"])
+media_router = APIRouter(tags=["Photos"])
 MAX_BYTES = 10 * 1024 * 1024
 MAX_SIDE = 6000
 LONG_EDGE = 2048
@@ -106,3 +111,18 @@ def upload_photo(
             logger.warning("Could not remove a photo whose row failed to save")
         raise
     return photo
+
+
+@media_router.get("/media/posts/{name}", include_in_schema=False)
+def local_photo(
+    name: str = Path(pattern=r"^[0-9a-f]{32}\.jpg$"),
+    expires: int = Query(),
+    signature: str = Query(max_length=64),
+    storage=Depends(get_storage),
+):
+    """Serve a signed link from the local folder. Hosted photos come straight from S3 instead."""
+    key, remaining = f"posts/{name}", expires - int(time.time())
+    path = storage.root / key if isinstance(storage, LocalStorage) else None
+    if remaining <= 0 or not hmac.compare_digest(signature.encode(), local_signature(key, expires).encode()) or path is None or not path.is_file():
+        raise HTTPException(404, "Photo not found")
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": f"private, max-age={remaining}"})
