@@ -344,8 +344,15 @@ Private accounts (migration `0011`) keep pending requests in a separate
 counts, lists and the Following feed need no extra filter. Existing followers
 stay when an account goes private. Approving deletes the request first, so of
 two approvals at once only one adds the follow. A request shows in the owner's
-Activity as `follow_request` and becomes `follow` when approved. S8-02 applies
-privacy to what members can see; until then it changes only how following works.
+Activity as `follow_request` and becomes `follow` when approved.
+
+Members who aren't approved see a private account's name, picture and counts
+only. Its posts leave their Home feed and `/posts/latest`, opening one (or its
+comments, or liking it) is a 404 like a draft, and its profile posts and
+Followers/Following lists return 403. Likes and comments they left earlier stay,
+and their history shows them without the post's title. Operators can still open
+any published post by ID for moderation. One expression, `readable_by()` in
+`app/routers/posts.py`, decides this for every list.
 
 `GET /posts/following` is the Following feed: published posts by the members
 you follow, newest first and paged like `GET /posts`. Following nobody gives an
