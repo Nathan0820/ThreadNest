@@ -323,10 +323,14 @@ usernames 404. Usernames match case-insensitively.
 
 | Request | What it does |
 | --- | --- |
-| `GET /users/{username}` | `username`, `picture_id`, `post_count` (published posts only), `follower_count`, `following_count`, and whether you follow them (`followed_by_me`) or they follow you (`follows_me`). Never the email. |
+| `GET /users/{username}` | `username`, `picture_id`, `post_count` (published posts only), `follower_count`, `following_count`, and whether you follow them (`followed_by_me`) or they follow you (`follows_me`), whether the account is private (`is_private`) and whether your follow request is waiting (`requested_by_me`). Never the email. |
 | `GET /users/{username}/posts` | That member's published posts, paged like `GET /posts`. Drafts never appear, even for their author. |
-| `PUT /users/{username}/follow` | Follow. Safe to repeat. Returns the profile. Following yourself is a 400. |
-| `DELETE /users/{username}/follow` | Unfollow. Safe to repeat. Returns the profile. |
+| `PUT /users/{username}/follow` | Follow, or on a private account send a follow request. Safe to repeat. Returns the profile. Following yourself is a 400. |
+| `DELETE /users/{username}/follow` | Unfollow, or cancel a pending request. Safe to repeat. Returns the profile. |
+| `PUT /users/me/privacy` | `{"private": true\|false}`. Returns your account. Going public turns every pending request into a follow. |
+| `PUT /users/me/follow-requests/{username}` | Approve a request: 204, safe to repeat; 404 if there was none. |
+| `DELETE /users/me/follow-requests/{username}` | Decline a request. 204, safe to repeat. |
+| `DELETE /users/me/followers/{username}` | Remove a follower. 204, safe to repeat. |
 | `GET /users/{username}/followers`, `/following` | Newest first, paged like feeds: `username`, `picture_id`, `followed_by_me`, `follows_me`. |
 
 The `follows` table (migration `0006`) has a `(follower_id, followed_id)`
@@ -334,6 +338,22 @@ primary key, so each direction exists once, and a check constraint rejects
 self-follows. The key also serves "who does X follow"; `ix_follows_followed_id`
 serves "who follows X". Both foreign keys cascade, so deleting an account
 removes its follows in both directions.
+
+Private accounts (migration `0011`) keep pending requests in a separate
+`follow_requests` table, so `follows` always means an approved follower and
+counts, lists and the Following feed need no extra filter. Existing followers
+stay when an account goes private. Approving deletes the request first, so of
+two approvals at once only one adds the follow. A request shows in the owner's
+Activity as `follow_request` and becomes `follow` when approved.
+
+Members who aren't approved see a private account's name, picture and counts
+only. Its posts leave their Home feed and `/posts/latest`, opening one (or its
+comments, or liking it) is a 404 like a draft, and its profile posts and
+Followers/Following lists return 403. Likes and comments they left earlier stay,
+and their history shows them without the post's title. Operators can still open
+any published post by ID for moderation. One expression, `readable_by()` in
+`app/routers/posts.py`, decides this for every list. The [private account notes](docs/private-accounts.md)
+compare five ways to write it on PostgreSQL.
 
 `GET /posts/following` is the Following feed: published posts by the members
 you follow, newest first and paged like `GET /posts`. Following nobody gives an
@@ -359,7 +379,7 @@ read.
 
 | Request | What it does |
 | --- | --- |
-| `GET /users/me/activity` | Your Activity, newest first, paged like `GET /posts`: `id`, `kind` (`follow`, `like` or `comment`), `actor_username`, `actor_picture_id`, `followed_by_me` (for Follow back), `post_id`, `post_title`, `comment_content`, `created_at` and `read`. |
+| `GET /users/me/activity` | Your Activity, newest first, paged like `GET /posts`: `id`, `kind` (`follow`, `follow_request`, `like` or `comment`), `actor_username`, `actor_picture_id`, `followed_by_me` (for Follow back), `post_id`, `post_title`, `comment_content`, `created_at` and `read`. |
 | `PUT /users/me/activity/{id}/read` | Mark one entry read. Safe to repeat. Another member's entry is a 404. |
 | `GET /users/me/activity/unread` | `{"count": N}`: your unread entries that the list would show. |
 | `PUT /users/me/activity/read` | Mark all as read, including entries hidden on drafted posts, so republishing doesn't bring back old news as new. Safe to repeat. |
@@ -404,7 +424,7 @@ password as JSON. The session selects the account. A username mismatch returns
 409 to guard against a stale browser tab. Incorrect passwords return 403.
 Success returns 204 after removing everything in one transaction: owned posts and
 drafts (with every like, comment and activity on them), the member’s own likes,
-comments and follows in both directions, activity they caused or received, emailed
+comments, follows and follow requests in both directions, activity they caused or received, emailed
 links (`account_tokens`), and their rate-limit counters (per account and per email,
 so a new account with the same email starts fresh). Moderation records stay for the
 audit log: the operator and post become empty. `tests/test_account_deletion.py`

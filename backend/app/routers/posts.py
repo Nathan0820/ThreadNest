@@ -3,7 +3,7 @@ import binascii
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response, status
-from sqlalchemy import and_, case, func, or_
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -17,17 +17,34 @@ from ..rate_limits import limit_writes
 router = APIRouter(prefix="/posts", tags=["Posts"])
 
 
+def readable_by(viewer: models.User):
+    """Posts in the viewer's lists (P11): listed, and by the viewer, a public author or one they follow."""
+    # One IN over public and followed authors: as fast as no filter, where two EXISTS in the OR were
+    # 6x slower on PostgreSQL (backend/docs/private-accounts.md).
+    authors = select(models.User.id).where(models.User.is_private.is_(False)).union_all(
+        select(models.Follow.followed_id).where(models.Follow.follower_id == viewer.id)
+    )
+    return and_(models.Post.listed, or_(
+        models.Post.author_id.is_(None),
+        models.Post.author_id == viewer.id,
+        models.Post.author_id.in_(authors),
+    ))
+
+
 def visible_post(
     post_id: int, db: Session, user: models.User, *, lock: bool = False
 ) -> models.Post:
-    query = db.query(models.Post).options(selectinload(models.Post.author)).filter(models.Post.id == post_id)
+    allowed = [models.Post.author_id == user.id, readable_by(user)]
+    # Operators can still open any published post, hidden or private, so they can review it; drafts stay private.
+    if user.is_operator:
+        allowed.append(models.Post.published.is_(True))
+    query = db.query(models.Post).options(selectinload(models.Post.author)).filter(
+        models.Post.id == post_id, or_(*allowed)
+    )
     if lock:
         query = query.with_for_update()
     post = query.first()
-    # Operators can still open a hidden post, so they can review and un-hide it; drafts stay private.
-    if post is None or (
-        not post.listed and post.author_id != user.id and not (user.is_operator and post.published)
-    ):
+    if post is None:
         raise HTTPException(status_code=404, detail="Post not found")
     return post
 
@@ -137,9 +154,7 @@ def list_posts(
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
 ):
-    query = db.query(models.Post).options(selectinload(models.Post.author)).filter(
-        models.Post.listed
-    )
+    query = db.query(models.Post).options(selectinload(models.Post.author)).filter(readable_by(user))
     result = page_of(query, *page)
     with_counts(db, result["items"], user)
     return result
@@ -152,7 +167,8 @@ def following_feed(
     user=Depends(get_current_user),
 ):
     # Filter to followed authors' published posts before page_of adds the cursor and LIMIT,
-    # so a page never counts a row the reader can't see.
+    # so a page never counts a row the reader can't see. A follows row is an approved follow,
+    # so listed posts by these authors are readable even when the account is private.
     query = (
         db.query(models.Post)
         .join(models.Follow, models.Follow.followed_id == models.Post.author_id)
@@ -198,7 +214,7 @@ def latest_post(
     post = (
         db.query(models.Post)
         .options(selectinload(models.Post.author))
-        .filter(models.Post.listed)
+        .filter(readable_by(user))
         .order_by(models.Post.created_at.desc(), models.Post.id.desc())
         .first()
     )

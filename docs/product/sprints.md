@@ -147,12 +147,34 @@ Carried over: `GATEWAY_SECRET` on the hosted app (per-address limits), and the h
 
 Carried over: hosted email (no SES this sprint, see the review), `GATEWAY_SECRET` on the hosted app, and the hosting and budget decision, needed before Sprint 9.
 
-## Roadmap after Sprint 7
+## Sprint 8 · Private accounts
+
+[Sprint 8 review](../sprint-8-summary.md)
+
+**Demo** — Maya makes her account private. Jin already follows her, so he keeps seeing her posts. Omar taps Follow and it becomes Requested; Maya sees his request in Activity. Until she approves, Omar sees only her name, picture and counts: no posts, no likes or comments on them, no follower lists, and a direct link to her post is not found. Maya approves Omar and her posts appear in his feeds. She then removes Jin as a follower, and her posts disappear for him. When Maya goes public again, every pending request is approved.
+
+| Order | Work item | Completion test |
+| --- | --- | --- |
+| S8-01 | Add the privacy setting and follow requests. Migration `0011` adds `users.is_private` (default false) and a `follow_requests` table (requester, owner, `created_at`, unique pair, cascades with either user), and allows a `follow_request` Activity kind. `PUT /users/me/privacy` switches the setting; going public turns every pending request into a follow. `PUT /users/{username}/follow` on a private account creates a request instead of a follow, and `DELETE` cancels either. `PUT` and `DELETE /users/me/follow-requests/{username}` approve or decline. `DELETE /users/me/followers/{username}` removes a follower. The profile response adds `is_private` and `requested_by_me`. | Following a private account never creates a `follows` row. Approving moves the request into `follows` once, even when repeated or raced. Existing followers stay when an account goes private. Only the owner can approve, decline or remove. |
+| S8-02 | Apply one per-viewer visibility rule. A post is visible to a viewer when it is listed and its author is public, is the viewer, or is followed by the viewer. Use it everywhere `Post.listed` decides what other members see: Home and Following feeds, `/posts/latest`, profile posts, a single post (404, not 403), comments, likes, counts, Activity and history titles. A private profile shows name, picture and counts to members who aren’t approved, and its Followers and Following lists return 403. | Two-account checks cover every transition: public → private, request, approve, decline, remove follower, private → public. A member who isn’t approved gets nothing from any list, count detail, comment or direct link. Queries stay one grouped query per list. |
+| S8-03 | Add the private account UI. A “Private account” switch on Your account with a short explanation, Follow / Requested / Following button states, a locked profile (“This account is private. Follow to see their posts.”), follow requests in Activity with Approve and Decline, and Remove on the owner’s Followers list. Adapt design screens 04, 14, 15 and 16; there is no screen for these states yet. | The e2e demo passes with three accounts. Signing out and in as another member never shows the previous member’s private data. |
+| S8-04 | Recheck account deletion and operators. Deleting either side removes requests and their Activity. Operators keep opening published posts by ID for moderation, including private ones, and see no other private content. | Deletion tests cover `follow_requests`. An operator test checks a private post opens by ID and stays out of the operator’s feeds. |
+
+**Request decision.** Pending requests live in their own table, so `follows` keeps meaning “approved follower”. Follower counts, the Following feed and connection lists then need no change, and a forgotten filter can’t leak posts to someone who only asked. Existing followers are kept when an account goes private, as on Threads and Instagram; Remove follower covers the case where the owner wants someone gone.
+
+**Visibility decision.** P11 shows members who aren’t approved a private profile’s name and counts only, so its Followers and Following lists are hidden from them too. Likes and comments that someone left before an account went private stay in place, and that member can still remove them through their history, which no longer shows the post’s title. Accounts stay members-only either way (P1).
+
+**Verification.** The [browser suite](../../frontend/tests/threadnest.spec.ts) includes the three-account Sprint 8 demo. The demo also passed on the hosted preview on 21 December 2026 ([Sprint 8 review](../sprint-8-summary.md)). Run it with `npm run test:e2e -- -g "Sprint 8 demo"` from `frontend/`.
+
+**Backend exercise.** The [private accounts notes](../../backend/docs/private-accounts.md) compare five forms of “author is public, the viewer or followed” on 10,000 posts and 1,000 follows. The shipped `IN` over public and followed authors takes 2.03 ms against 9.88 ms for the first version, and no index was added.
+
+Carried over: hosted email, `GATEWAY_SECRET` on the hosted app, the deployment alarm counting scanner 404s (see the review), and the hosting and budget decision, needed before Sprint 9.
+
+## Roadmap after Sprint 8
 
 | Sprint | User outcome and scope | Backend lesson | Exit demo |
 | --- | --- | --- | --- |
 | — · Hosting decision | Choose where the app runs after the AWS free tier, including object storage for media. | Compare cost, cold starts and data migration. | The demo stays online within the agreed budget. |
-| 8 · Private accounts, P11 | A member can make their account private. Only approved followers see their posts; follow requests show in Activity. Everything stays members-only. | Apply a per-viewer visibility rule across feeds, profiles, posts, comments, likes, counts and Activity. | Maya goes private. Jin’s follow becomes a request; he sees nothing until Maya approves, then her posts appear. Omar, not approved, never does. |
 | 9 · Photos, P12 | Attach photos to posts. | Validate and re-encode uploads, store them in object storage and serve members-only signed links. | Jin posts a photo. Maya sees it; a guest and an expired link don’t. Deleting the post removes the file. |
 | 10 · Videos, P12 | Attach short videos (MP4, about 60 seconds and 50 MB) played in the browser. | Large uploads, size and type checks without transcoding, and storage and bandwidth cost. | Jin posts a short clip that plays for Maya. An oversized or non-MP4 file is rejected with a clear message. |
 | 11 · Pilot and review | Run the seven-day pilot in the PRD and fix the largest observed obstacle. | Produce reproducible aggregate queries, review errors and measure hosting usage. | Present outcomes against all five pilot targets, observed friction and a decision on the next feature. |

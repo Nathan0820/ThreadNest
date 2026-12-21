@@ -14,6 +14,7 @@ from app.database import engine as application_engine
 from app import account_tokens, models
 from app.rate_limits import hit
 from app.routers.posts import add_like, insert_once
+from app.routers.users import approve
 from tests import test_migrations
 from tests.support import migration_config
 
@@ -127,3 +128,29 @@ class PostgreSQLMigrationTests(test_migrations.MigrationTests):
         for thread in threads:
             thread.join(10)
         self.assertEqual(sorted(winners, key=str), [10] + [None] * 9)
+
+    def test_concurrent_approvals_of_one_request_add_one_follow(self):
+        with self.engine.begin() as connection:
+            command.upgrade(migration_config(connection), "head")
+            connection.execute(text("INSERT INTO users (id, username, email, password_hash, is_private) VALUES (10, 'alice', 'alice@example.com', 'hash', true)"))
+            connection.execute(text("INSERT INTO users (id, username, email, password_hash) VALUES (11, 'bobby', 'bobby@example.com', 'hash')"))
+            connection.execute(text("INSERT INTO follow_requests (requester_id, owner_id) VALUES (11, 10)"))
+            connection.execute(text("INSERT INTO activities (recipient_id, actor_id, kind) VALUES (10, 11, 'follow_request')"))
+        start, outcomes = threading.Barrier(10), []
+
+        def attempt():
+            with Session(self.engine) as session:
+                start.wait()
+                outcomes.append(approve(session, 10, 11))
+                session.commit()
+
+        threads = [threading.Thread(target=attempt) for _ in range(10)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(10)
+        self.assertEqual(sorted(outcomes), [False] * 9 + [True])
+        with self.engine.connect() as connection:
+            self.assertEqual(connection.execute(text("SELECT count(*) FROM follows")).scalar_one(), 1)
+            self.assertEqual(connection.execute(text("SELECT count(*) FROM follow_requests")).scalar_one(), 0)
+            self.assertEqual(connection.execute(text("SELECT kind FROM activities")).scalars().all(), ["follow"])

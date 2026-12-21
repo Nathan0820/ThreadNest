@@ -78,9 +78,10 @@ def delete_account(
 Username = Path(pattern=r"^[A-Za-z0-9_]{3,30}$")
 
 
-def member(username: str, db: Session) -> models.User:
+def member(username: str, db: Session, *, lock: bool = False) -> models.User:
     # Usernames are stored lowercase; "me" is too short to be one, so /users/me never lands here.
-    user = db.query(models.User).filter_by(username=username.lower()).first()
+    query = db.query(models.User).filter_by(username=username.lower())
+    user = (query.with_for_update() if lock else query).first()
     if user is None:
         raise HTTPException(status_code=404, detail="Member not found")
     return user
@@ -88,6 +89,14 @@ def member(username: str, db: Session) -> models.User:
 
 def published_by(db: Session, user: models.User):
     return db.query(models.Post).filter(models.Post.author_id == user.id, models.Post.listed)
+
+
+def require_access(db: Session, user: models.User, viewer: models.User) -> None:
+    """A private account's posts and lists are for the owner and approved followers only (P11)."""
+    if user.is_private and user.id != viewer.id and db.query(models.Follow).filter_by(
+        follower_id=viewer.id, followed_id=user.id
+    ).first() is None:
+        raise HTTPException(status_code=403, detail="This account is private")
 
 
 def profile(db: Session, user: models.User, viewer: models.User) -> dict:
@@ -100,6 +109,8 @@ def profile(db: Session, user: models.User, viewer: models.User) -> dict:
         "following_count": follows.filter_by(follower_id=user.id).count(),
         "followed_by_me": follows.filter_by(follower_id=viewer.id, followed_id=user.id).count() > 0,
         "follows_me": follows.filter_by(follower_id=user.id, followed_id=viewer.id).count() > 0,
+        "is_private": user.is_private,
+        "requested_by_me": db.query(models.FollowRequest).filter_by(requester_id=viewer.id, owner_id=user.id).count() > 0,
     }
 
 
@@ -118,18 +129,38 @@ def follow(
     db: Session = Depends(get_db),
     viewer: models.User = Depends(limit_writes),
 ):
-    user = member(username, db)
+    # Locked so switching to public can't miss a request made at the same moment.
+    user = member(username, db, lock=True)
     if user.id == viewer.id:
         raise HTTPException(status_code=400, detail="You can't follow yourself")
+    now = datetime.now(timezone.utc)
+    following = db.query(models.Follow).filter_by(follower_id=viewer.id, followed_id=user.id).first() is not None
     try:
-        if insert_once(db, models.Follow, follower_id=viewer.id, followed_id=user.id, created_at=datetime.now(timezone.utc)):
-            notify(db, "follow", viewer.id, user.id)
+        if not user.is_private:
+            if insert_once(db, models.Follow, follower_id=viewer.id, followed_id=user.id, created_at=now):
+                notify(db, "follow", viewer.id, user.id)
+        elif not following:
+            if insert_once(db, models.FollowRequest, requester_id=viewer.id, owner_id=user.id, created_at=now):
+                notify(db, "follow_request", viewer.id, user.id)
         db.commit()
     except IntegrityError:
         # The account was deleted between the lookup and the insert.
         db.rollback()
         raise HTTPException(status_code=404, detail="Member not found")
     return profile(db, user, viewer)
+
+
+def end_follow(db: Session, follower_id: int, followed_id: int) -> None:
+    """Remove a follow or a pending request, and its Activity entry."""
+    db.query(models.Follow).filter_by(follower_id=follower_id, followed_id=followed_id).delete(synchronize_session=False)
+    db.query(models.FollowRequest).filter_by(requester_id=follower_id, owner_id=followed_id).delete(
+        synchronize_session=False
+    )
+    db.query(models.Activity).filter(
+        models.Activity.kind.in_(("follow", "follow_request")),
+        models.Activity.actor_id == follower_id,
+        models.Activity.recipient_id == followed_id,
+    ).delete(synchronize_session=False)
 
 
 @router.delete("/{username}/follow", response_model=schemas.ProfileResponse)
@@ -139,12 +170,81 @@ def unfollow(
     viewer: models.User = Depends(limit_writes),
 ):
     user = member(username, db)
-    db.query(models.Follow).filter_by(follower_id=viewer.id, followed_id=user.id).delete(synchronize_session=False)
-    db.query(models.Activity).filter_by(kind="follow", actor_id=viewer.id, recipient_id=user.id).delete(
+    end_follow(db, viewer.id, user.id)
+    db.commit()
+    return profile(db, user, viewer)
+
+
+def approve(db: Session, owner_id: int, requester_id: int) -> bool:
+    """Turn a pending request into a follow. Deleting the request first means only one caller wins it."""
+    if not db.query(models.FollowRequest).filter_by(requester_id=requester_id, owner_id=owner_id).delete(
+        synchronize_session=False
+    ):
+        return False
+    insert_once(db, models.Follow, follower_id=requester_id, followed_id=owner_id, created_at=datetime.now(timezone.utc))
+    # The owner's Activity entry now reads as a new follower.
+    db.query(models.Activity).filter_by(kind="follow_request", actor_id=requester_id, recipient_id=owner_id).update(
+        {"kind": "follow"}, synchronize_session=False
+    )
+    return True
+
+
+@router.put("/me/privacy", response_model=schemas.UserResponse)
+def set_privacy(
+    body: schemas.PrivacyUpdate,
+    db: Session = Depends(get_db),
+    viewer: models.User = Depends(limit_writes),
+):
+    user = db.query(models.User).filter_by(id=viewer.id).with_for_update().one()
+    user.is_private = body.private
+    if not body.private:
+        # Going public lets everyone follow, so waiting requests become follows.
+        pending = db.query(models.FollowRequest.requester_id).filter_by(owner_id=user.id).all()
+        for (requester_id,) in pending:
+            approve(db, user.id, requester_id)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+@router.put("/me/follow-requests/{username}", status_code=status.HTTP_204_NO_CONTENT)
+def approve_request(
+    username: str = Username,
+    db: Session = Depends(get_db),
+    viewer: models.User = Depends(limit_writes),
+):
+    requester = member(username, db)
+    approved = approve(db, viewer.id, requester.id)
+    db.commit()
+    # A repeat after approval finds the follow and succeeds; anything else had no request.
+    if not approved and db.query(models.Follow).filter_by(follower_id=requester.id, followed_id=viewer.id).first() is None:
+        raise HTTPException(status_code=404, detail="No follow request from this member")
+
+
+@router.delete("/me/follow-requests/{username}", status_code=status.HTTP_204_NO_CONTENT)
+def decline_request(
+    username: str = Username,
+    db: Session = Depends(get_db),
+    viewer: models.User = Depends(limit_writes),
+):
+    requester = member(username, db)
+    db.query(models.FollowRequest).filter_by(requester_id=requester.id, owner_id=viewer.id).delete(
+        synchronize_session=False
+    )
+    db.query(models.Activity).filter_by(kind="follow_request", actor_id=requester.id, recipient_id=viewer.id).delete(
         synchronize_session=False
     )
     db.commit()
-    return profile(db, user, viewer)
+
+
+@router.delete("/me/followers/{username}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_follower(
+    username: str = Username,
+    db: Session = Depends(get_db),
+    viewer: models.User = Depends(limit_writes),
+):
+    end_follow(db, member(username, db).id, viewer.id)
+    db.commit()
 
 
 def connections(
@@ -155,6 +255,7 @@ def connections(
     viewer: models.User,
 ) -> dict:
     user = member(username, db)
+    require_access(db, user, viewer)
     # Followers are the rows pointing at this member; following, the rows leaving them.
     mine, other, person = (
         ("followed_id", "follower_id", models.Follow.follower)
@@ -210,7 +311,9 @@ def profile_posts(
     db: Session = Depends(get_db),
     viewer: models.User = Depends(get_current_user),
 ):
-    query = published_by(db, member(username, db)).options(selectinload(models.Post.author))
+    user = member(username, db)
+    require_access(db, user, viewer)
+    query = published_by(db, user).options(selectinload(models.Post.author))
     result = page_of(query, *page)
     with_counts(db, result["items"], viewer)
     return result

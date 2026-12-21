@@ -86,6 +86,15 @@ Following button (none on your own). `/people/{username}/followers` and
 through `PUT`/`DELETE /api/people/{username}/follow`, then `refreshPeople`
 reloads profile counts, every loaded list and the Following feed.
 
+Private accounts (Sprint 8, P11). Your account has a "Who can see your posts"
+choice, All members or Followers you approve, saved through
+`PUT /api/account/privacy`. On a private account you don't follow, the profile
+keeps its name, picture and counts but shows "This account is private." in
+place of posts, and the follower lists stay closed; `isLocked` in
+`profile-view.tsx` decides this, so those lists are never requested. Follow
+becomes Requested until the owner answers; clicking Requested cancels. On your
+own Followers list, Remove calls `DELETE /api/account/followers/{username}`.
+
 Home has Everyone and Following tabs. `/following` (signed in only) reads
 `/api/posts/following`: published posts from the people you follow, 20 at a
 time, with a "You follow N people" panel beside it. With no one followed it
@@ -94,7 +103,10 @@ links back to Home.
 `/activity` (signed in only, design screen 16) reads `/api/activity` 20 at a
 time and groups loaded entries into New (unread) and Earlier. Opening an entry
 links to the post or the follower's profile and marks only that entry read
-through `PUT /api/activity/{id}/read`. New followers get a Follow back button.
+through `PUT /api/activity/{id}/read`. New followers get a Follow back button;
+follow requests get Approve and Decline (`PUT`/`DELETE
+/api/account/follow-requests/{username}`), and an approved request becomes a
+new follower entry.
 `activityKey` in `src/lib/feeds.ts` is cleared on sign-in and sign-out, and
 `refreshPeople` reloads it after a follow.
 
@@ -151,7 +163,7 @@ Moving a post to drafts hides its likes and comments. Republishing restores only
 `/api/account/history/[kind]` and `/api/account/history/[kind]/[id]`, where
 `kind` is `likes` or `comments`.
 
-Pushes to `sprint/7` release the backend
+Pushes to `sprint/8` release the backend
 before the Amplify preview in Tokyo. See the
 [hosting and deployment guide](../infra/aws/frontend-deployment.md).
 

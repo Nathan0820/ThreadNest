@@ -87,8 +87,12 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
     through `routers/history.py` (`/users/me/likes`, `/users/me/comments`),
     which never shows a hidden post's title.
   - Responses expose `author_username`/`author_picture_id`, never the email.
-  - Filter what other members may see with `Post.listed` (published and not
-    hidden by an operator), never `Post.published` alone. Operators
+  - Filter what other members may see with `readable_by(viewer)` in
+    `routers/posts.py`: `Post.listed` (published and not hidden by an
+    operator) and an author who is the viewer, public or followed by the viewer
+    (private accounts, P11). Never filter on `Post.published` alone. A private
+    account's profile posts and Followers/Following lists go through
+    `require_access()` (403 for members who aren't approved). Operators
     (`users.is_operator`, set only by `scripts/set_operator.py`) hide posts
     through `PUT /posts/{id}/hidden`; each change adds a `moderation_actions` row.
 - Profile pictures (`routers/pictures.py`): the browser crops images to a 256×256
@@ -102,7 +106,7 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
 ### Migrations
 
 - Alembic revisions live in `backend/migrations/versions/` and are named
-  `NNNN_description.py` with `revision = "NNNN"`. The newest is `0010`.
+  `NNNN_description.py` with `revision = "NNNN"`. The newest is `0011`.
 - **Every model change needs a new migration** with a working `downgrade()`.
   `test_migrations.py` checks that a fresh schema matches the models, and CI runs
   a schema-drift check against Postgres.
@@ -162,7 +166,7 @@ Next APIs.
   branches, and on manual dispatch. It has four checks: backend + Postgres
   migrations, Docker/Compose smoke, AWS CloudFormation validation (cfn-lint +
   guard rules in `infra/aws/security.guard`), and frontend lint/build/types/Playwright.
-- **Pushes to the current release branch (`sprint/7`) also deploy.** It moves to the next `sprint/N` only when a sprint closes. The tested image goes to ECR, migrations run,
+- **Pushes to the current release branch (`sprint/8`) also deploy.** It moves to the next `sprint/N` only when a sprint closes. The tested image goes to ECR, migrations run,
   the ECS Fargate service is updated (Singapore, `ap-southeast-1`), and then the
   tested Next.js bundle is deployed to Amplify Gen 3 (Tokyo, `ap-northeast-1`).
   Deploys authenticate through GitHub OIDC and use no static keys. The deploy

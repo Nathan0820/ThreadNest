@@ -1,4 +1,4 @@
-"""S7-04: deleting an account removes its rows from every table and leaves other members correct."""
+"""S7-04, S8-04: deleting an account removes its rows from every table and leaves other members correct."""
 
 from unittest.mock import patch
 
@@ -53,6 +53,14 @@ class AccountDeletionTests(ApiTestCase):
         self.call("PUT", f"/posts/{jins}/hidden", "maya", json={"hidden": True, "reason": "Check"})
         self.call("PUT", f"/posts/{jins}/hidden", "maya", json={"hidden": False, "reason": "Fine"})
         self.call("PUT", f"/posts/{mayas}/hidden", "omar", json={"hidden": True, "reason": "Spam"})
+        # Follow requests on both sides: Maya asks private Omar, and Omar asks Maya once she is private.
+        for user in ("omar", "maya"):
+            self.call("PUT", "/users/me/privacy", user, json={"private": True})
+        self.call("PUT", "/users/omar/follow", "maya")
+        self.call("PUT", "/users/maya/follow", "omar")
+        with self.session_factory() as db:
+            self.assertEqual(db.query(models.FollowRequest).count(), 2)
+            self.assertEqual(db.query(models.Activity).filter_by(kind="follow_request").count(), 2)
         self.call("POST", "/users/me/verification", expected=202)
         with self.session_factory() as db:
             db.get(models.User, self.ids["maya"]).email_verified_at = func.now()
@@ -88,6 +96,7 @@ class AccountDeletionTests(ApiTestCase):
         self.assertEqual((profile["follower_count"], profile["following_count"], profile["post_count"]), (1, 0, 1))
         actors = {item["actor_username"] for item in self.call("GET", "/users/me/activity", "jin").json()["items"]}
         self.assertEqual(actors, {"omar"})
+        self.assertEqual(self.call("GET", "/users/me/activity", "omar").json()["items"], [])
         log = self.call("GET", "/moderation/actions", "omar").json()["items"]
         self.assertEqual(len(log), 3)
         self.assertEqual({item["operator_username"] for item in log}, {None, "omar"})
