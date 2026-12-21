@@ -43,6 +43,12 @@ class EmailVerificationTests(ApiTestCase):
         self.assertEqual(reused.status_code, 400)
         self.assertEqual(reused.json()["detail"], "This link is invalid or has expired")
 
+    def test_invalid_body_never_echoes_the_token(self):
+        token = self.token_for("maya@example.com")
+        response = self.client.post("/email-verification", json={"token": token, "extra": 1})
+        self.assertEqual(response.status_code, 422)
+        self.assertNotIn(token, response.text)
+
     def test_only_the_hash_is_stored(self):
         token = self.token_for("maya@example.com")
         with self.session_factory() as db:

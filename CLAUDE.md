@@ -46,7 +46,7 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
 
 - `main.py` builds the app and includes the routers `health`, `users`, `pictures`,
   `auth`, `posts`, `comments`, `history`, `activity` and `moderation`. At startup it calls `get_jwt_secret()`, so the API **refuses to
-  start without `JWT_SECRET_KEY` of at least 32 bytes**. For `/users`, `/login` and
+  start without `JWT_SECRET_KEY` of at least 32 bytes**. For `/users`, `/login`, `/email-verification` and
   `/users/me/delete`, a custom 422 handler removes the echoed input so passwords
   never appear in error bodies. Add any new credential-bearing route to that set.
 - `database.py` picks the connection from `DATABASE_URL`, or from `DB_HOST`/`DB_USER`/
