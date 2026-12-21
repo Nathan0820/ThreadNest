@@ -352,7 +352,8 @@ comments, or liking it) is a 404 like a draft, and its profile posts and
 Followers/Following lists return 403. Likes and comments they left earlier stay,
 and their history shows them without the post's title. Operators can still open
 any published post by ID for moderation. One expression, `readable_by()` in
-`app/routers/posts.py`, decides this for every list.
+`app/routers/posts.py`, decides this for every list. The [private account notes](docs/private-accounts.md)
+compare five ways to write it on PostgreSQL.
 
 `GET /posts/following` is the Following feed: published posts by the members
 you follow, newest first and paged like `GET /posts`. Following nobody gives an

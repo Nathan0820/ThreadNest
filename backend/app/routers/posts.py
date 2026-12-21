@@ -3,7 +3,7 @@ import binascii
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response, status
-from sqlalchemy import and_, case, exists, func, or_
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -19,11 +19,15 @@ router = APIRouter(prefix="/posts", tags=["Posts"])
 
 def readable_by(viewer: models.User):
     """Posts in the viewer's lists (P11): listed, and by the viewer, a public author or one they follow."""
+    # One IN over public and followed authors: as fast as no filter, where two EXISTS in the OR were
+    # 6x slower on PostgreSQL (backend/docs/private-accounts.md).
+    authors = select(models.User.id).where(models.User.is_private.is_(False)).union_all(
+        select(models.Follow.followed_id).where(models.Follow.follower_id == viewer.id)
+    )
     return and_(models.Post.listed, or_(
         models.Post.author_id.is_(None),
         models.Post.author_id == viewer.id,
-        ~exists().where(models.User.id == models.Post.author_id, models.User.is_private.is_(True)),
-        exists().where(models.Follow.follower_id == viewer.id, models.Follow.followed_id == models.Post.author_id),
+        models.Post.author_id.in_(authors),
     ))
 
 
