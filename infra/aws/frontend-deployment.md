@@ -34,7 +34,7 @@ checks types, and runs the browser suite. On a `sprint/7` push, it packages the
 `.amplify` output as a zip with the tested commit and Linux/amd64 identity, then
 retains it as a one-day workflow artifact.
 
-**Deploy sprint 6 frontend** runs only after **Deploy sprint 6 backend** succeeds
+**Deploy sprint 7 frontend** runs only after **Deploy sprint 7 backend** succeeds
 and confirms that it released the commit. Before obtaining temporary AWS
 credentials, the frontend job checks that the commit is still the `sprint/7`
 head. PRs, other branches, manual CI dispatch, failed backend releases, and stale

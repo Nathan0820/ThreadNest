@@ -126,6 +126,8 @@ Carried over: `GATEWAY_SECRET` on the hosted app (per-address limits), and the h
 
 ## Sprint 7 · Account access
 
+[Sprint 7 review](../sprint-7-summary.md)
+
 **Demo** — Maya registers and gets a verification email in the test mailbox. Until she opens the link, a “Verify your email” banner stays up. She can still sign in. Later she forgets her password, asks for a recovery link, and sets a new password from the email. Her session on another device stops working. Opening the same link a second time fails, and so does an expired one. A recovery request for an unknown or unverified email gets the same answer as a real one, and no email goes out. Jin’s account doesn’t change at any point.
 
 | Order | Work item | Completion test |
@@ -139,7 +141,11 @@ Carried over: `GATEWAY_SECRET` on the hosted app (per-address limits), and the h
 
 **Verification decision.** Verification doesn’t block sign-in. Unverified members see a banner, and recovery works only for verified addresses (P7). Blocking sign-in would lock out existing accounts, and the demo doesn’t need it.
 
-Carried over: `GATEWAY_SECRET` on the hosted app, and the hosting and budget decision, needed before Sprint 9.
+**Verification.** The [browser suite](../../frontend/tests/threadnest.spec.ts) includes the Sprint 7 demo, reading the mail from a test SMTP catcher, and the sign-in limit test with its reset link. A demo without email also passed on the hosted preview on 21 December 2026 ([Sprint 7 review](../sprint-7-summary.md)). Run them with `npm run test:e2e -- -g "Sprint 7 demo|sign-ins are paused"` from `frontend/`.
+
+**Backend exercise.** The [account access notes](../../backend/docs/account-access.md) compare an atomic `UPDATE … RETURNING` with read-then-update under 50 concurrent uses of one link, measure whether recovery timing reveals accounts, and explain why a reset needs no session table.
+
+Carried over: hosted email (no SES this sprint, see the review), `GATEWAY_SECRET` on the hosted app, and the hosting and budget decision, needed before Sprint 9.
 
 ## Roadmap after Sprint 7
 

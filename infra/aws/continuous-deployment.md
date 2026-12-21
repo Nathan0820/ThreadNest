@@ -178,7 +178,7 @@ replace the AWS/Docker boundaries and cover account/revision guards, failed
 migrations, timeout cleanup, image identity, and preservation of service parameters.
 
 After review and merge into `sprint/7`, open GitHub Actions, select the **CI** push
-run, and follow **Deploy sprint 6 backend**. Expect migration/startup and the
+run, and follow **Deploy sprint 7 backend**. Expect migration/startup and the
 managed rollout to take several minutes. The first hosted run verifies actual
 OIDC trust and all runtime permissions; do not substitute a local dry run for it.
 
