@@ -74,7 +74,7 @@ A privacy or ownership failure pauses the pilot. If participants publish but do 
 ## Scope boundaries and decisions
 
 - **Later, if requested by testers** — profile editing, search, email notifications and media.
-- **Outside this pilot** — direct messages, nested comments, comment likes, private accounts, follow requests, ranked recommendations, native apps, payments and a general public launch.
+- **Outside this pilot** — direct messages, nested comments, comment likes, ranked recommendations, native apps, payments and a general public launch.
 - **Sprint 3** — moving a post to drafts hides its interactions. Members can still remove their own interactions through private history. Republishing restores the remaining interactions. Deleting the post removes them permanently.
 - **Before Sprint 4** — confirm that follower counts are public and signed-in members can browse both relationship lists.
 - **Before recruitment** — confirm open registration and members-only visibility are acceptable, identify the moderation contact, agree on report retention and set a hosting budget and end date. If access must be restricted, put membership ahead of Activity.
