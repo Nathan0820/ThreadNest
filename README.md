@@ -264,7 +264,7 @@ These checks use disposable resources on the runner and require no production
 AWS credentials. See the [CI guide](backend/docs/ci.md) for exact triggers and
 local reproduction commands.
 
-**Backend and frontend CD target `sprint/6`.** Each push or PR merge into that
+**Backend and frontend CD target `sprint/7`.** Each push or PR merge into that
 branch runs all four checks, then promotes the exact tested
 Docker image to ECR, runs migrations, updates the existing ECS service, and checks
 HTTPS readiness. The frontend job then deploys the tested Next.js artifact to
