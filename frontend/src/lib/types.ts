@@ -22,7 +22,10 @@ export type Post = {
   comment_count: number;
   comments_open: boolean;
   hidden?: boolean;
+  photos?: Photo[];
 };
+// `url` is a 5-minute signed link: S3 when hosted, an API path locally (see photoSrc).
+export type Photo = { id: string; width: number; height: number; url: string };
 export type Comment = {
   id: number;
   post_id: number;

@@ -95,6 +95,18 @@ place of posts, and the follower lists stay closed; `isLocked` in
 becomes Requested until the owner answers; clicking Requested cancels. On your
 own Followers list, Remove calls `DELETE /api/account/followers/{username}`.
 
+Photos (Sprint 9, P12). The composer's Add photos button takes up to 4 JPG,
+PNG or WebP files. `lib/photos.ts` turns each one upright, shrinks it to 2,048
+px and re-encodes it as a JPEG in the browser, then sends it to
+`POST /api/photos` (4 MB cap; the API re-encodes it again and strips any
+metadata). Posting sends the uploaded IDs as `photo_ids`; editing sends the
+current list, and an edit without it (such as Move to drafts) keeps them.
+`PhotoGrid` shows 1–4 photos with their width and height, so the layout holds
+while they load. Their links expire after 5 minutes: hosted ones point at S3,
+local ones go through `/api/media/posts/{id}.jpg` (`photoSrc`). A photo that
+fails to load refreshes the feeds once for new links. Unsent photos aren't kept
+with the saved draft text.
+
 Home has Everyone and Following tabs. `/following` (signed in only) reads
 `/api/posts/following`: published posts from the people you follow, 20 at a
 time, with a "You follow N people" panel beside it. With no one followed it

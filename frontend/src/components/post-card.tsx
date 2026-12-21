@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useApp } from "@/components/app-shell";
+import { PhotoGrid } from "@/components/photo-grid";
 import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -407,6 +408,7 @@ export function PostCard({
         >
           {post.content}
         </p>
+        <PhotoGrid photos={post.photos ?? []} title={post.title} />
         {folded && (
           <Link
             href={`/post/${post.id}`}
