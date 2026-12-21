@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app.database import engine as application_engine
-from app import models
+from app import account_tokens, models
 from app.rate_limits import hit
 from app.routers.posts import add_like, insert_once
 from tests import test_migrations
@@ -105,3 +105,25 @@ class PostgreSQLMigrationTests(test_migrations.MigrationTests):
         self.assertEqual(sorted(outcomes), [200] * 3 + [429] * 7)
         with self.engine.connect() as connection:
             self.assertEqual(connection.execute(text("SELECT hits FROM rate_limits")).scalar_one(), 10)
+
+    def test_concurrent_uses_of_one_link_have_one_winner(self):
+        with self.engine.begin() as connection:
+            command.upgrade(migration_config(connection), "head")
+            connection.execute(text("INSERT INTO users (id, username, email, password_hash) VALUES (10, 'alice', 'alice@example.com', 'hash')"))
+        with Session(self.engine) as session:
+            token = account_tokens.issue(session, 10, "reset", account_tokens.RESET_LIFETIME)
+            session.commit()
+        start, winners = threading.Barrier(10), []
+
+        def attempt():
+            with Session(self.engine) as session:
+                start.wait()
+                winners.append(account_tokens.use(session, token, "reset"))
+                session.commit()
+
+        threads = [threading.Thread(target=attempt) for _ in range(10)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(10)
+        self.assertEqual(sorted(winners, key=str), [10] + [None] * 9)
