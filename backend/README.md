@@ -423,7 +423,7 @@ password as JSON. The session selects the account. A username mismatch returns
 409 to guard against a stale browser tab. Incorrect passwords return 403.
 Success returns 204 after removing everything in one transaction: owned posts and
 drafts (with every like, comment and activity on them), the member’s own likes,
-comments and follows in both directions, activity they caused or received, emailed
+comments, follows and follow requests in both directions, activity they caused or received, emailed
 links (`account_tokens`), and their rate-limit counters (per account and per email,
 so a new account with the same email starts fresh). Moderation records stay for the
 audit log: the operator and post become empty. `tests/test_account_deletion.py`
