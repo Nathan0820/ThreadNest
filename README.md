@@ -143,6 +143,7 @@ npm run dev
 | http://127.0.0.1:8001/docs | Docker API Swagger documentation |
 | http://127.0.0.1:8001/health/live | API process health |
 | http://127.0.0.1:8001/health/ready | Database connectivity check |
+| http://127.0.0.1:8025 | Mailpit: verification and recovery emails sent by the Docker API |
 
 Register an account in the web app, then create a post or save a draft. There are
 no seeded accounts or posts. Docker, native PostgreSQL, and AWS use **separate
@@ -161,6 +162,9 @@ hostname during a session because cookies belong to that hostname.
 | `API_BASE_URL` | Next.js server | Backend origin; defaults to `http://127.0.0.1:8001` |
 | `APP_ORIGIN` | Next.js server | Exact public HTTPS frontend origin behind a production reverse proxy; leave unset for normal local development |
 | `GATEWAY_SECRET` | Next.js server and API | Optional shared secret of at least 32 characters. When both sides have it, the gateway forwards each browser’s address and the API limits sign-in and sign-up per address; without it only the per-email and per-account limits apply |
+| `SMTP_HOST`, `SMTP_PORT` | API | Mail server for verification emails. Compose points them at Mailpit; hosted, Amazon SES. Without `SMTP_HOST` no email is sent |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | API | Optional SMTP sign-in; when set, the API uses STARTTLS (SES) |
+| `MAIL_FROM`, `APP_ORIGIN` | API | Sender address, and the web origin used to build links in emails (default `http://localhost:3000`) |
 
 The frontend works with the Docker defaults without creating `.env.local`. For a
 native API on port 8000, set `API_BASE_URL=http://127.0.0.1:8000` in that file.
@@ -260,7 +264,7 @@ These checks use disposable resources on the runner and require no production
 AWS credentials. See the [CI guide](backend/docs/ci.md) for exact triggers and
 local reproduction commands.
 
-**Backend and frontend CD target `sprint/6`.** Each push or PR merge into that
+**Backend and frontend CD target `sprint/7`.** Each push or PR merge into that
 branch runs all four checks, then promotes the exact tested
 Docker image to ECR, runs migrations, updates the existing ECS service, and checks
 HTTPS readiness. The frontend job then deploys the tested Next.js artifact to

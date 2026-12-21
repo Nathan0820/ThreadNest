@@ -5,6 +5,7 @@ export type User = {
   email: string;
   created_at: string;
   is_operator?: boolean;
+  email_verified?: boolean;
 };
 export type Post = {
   id: number;

@@ -2,14 +2,14 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Request, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from .. import models, schemas
+from .. import account_tokens, mail, models, schemas
 from ..database import get_db
 from ..dependencies import get_current_user
-from ..rate_limits import SIGNUP_PER_ADDRESS, client_address, hit, limit_writes
+from ..rate_limits import SIGNUP_PER_ADDRESS, VERIFY_EMAILS_PER_ACCOUNT, client_address, hit, limit_writes
 from ..security import hash_password, verify_password
 from .posts import insert_once, notify, page_of, page_params, with_counts
 
@@ -24,6 +24,25 @@ router = APIRouter(prefix="/users", tags=["Access Control"])
 )
 def get_me(current_user: models.User = Depends(get_current_user)):
     return current_user
+
+
+@router.post(
+    "/me/verification",
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={409: {"description": "Email already verified"}, 429: {"description": "Too many requests"}},
+)
+def resend_verification(
+    background: BackgroundTasks,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.email_verified:
+        raise HTTPException(status_code=409, detail="Email already verified")
+    hit(db, f"verify:user:{current_user.id}", VERIFY_EMAILS_PER_ACCOUNT)
+    token = account_tokens.issue(db, current_user.id, "verify", account_tokens.VERIFY_LIFETIME)
+    email = current_user.email
+    db.commit()
+    send_verification(background, email, token)
 
 
 @router.post("/me/delete", status_code=status.HTTP_204_NO_CONTENT)
@@ -46,6 +65,12 @@ def delete_account(
     if user is None or user.password_hash != password_hash:
         raise HTTPException(status_code=401, detail="Account no longer exists")
     db.query(models.Post).filter_by(author_id=user.id).delete(synchronize_session=False)
+    # Counters aren't foreign keys: drop this account's, so a reused ID or email starts fresh.
+    keys = [
+        f"write:user:{user.id}", f"verify:user:{user.id}",
+        f"login:email:{user.email}", f"recovery:email:{user.email}",
+    ]
+    db.query(models.RateLimit).filter(models.RateLimit.key.in_(keys)).delete(synchronize_session=False)
     db.delete(user)
     db.commit()
 
@@ -197,7 +222,9 @@ def profile_posts(
     response_model=schemas.UserResponse,
     responses={409: {"description": "Username or email already registered"}},
 )
-def register_user(user: schemas.UserCreate, request: Request, db: Session = Depends(get_db)):
+def register_user(
+    user: schemas.UserCreate, request: Request, background: BackgroundTasks, db: Session = Depends(get_db)
+):
     address = client_address(request)
     if address:
         hit(db, f"signup:address:{address}", SIGNUP_PER_ADDRESS)
@@ -208,6 +235,8 @@ def register_user(user: schemas.UserCreate, request: Request, db: Session = Depe
     )
     db.add(new_user)
     try:
+        db.flush()
+        token = account_tokens.issue(db, new_user.id, "verify", account_tokens.VERIFY_LIFETIME)
         db.commit()
     except IntegrityError as exc:
         db.rollback()
@@ -222,4 +251,14 @@ def register_user(user: schemas.UserCreate, request: Request, db: Session = Depe
             ) from None
         raise
     db.refresh(new_user)
+    send_verification(background, new_user.email, token)
     return new_user
+
+
+def send_verification(background: BackgroundTasks, email: str, token: str) -> None:
+    # Sent after the response: a slow or failed delivery never fails the request.
+    background.add_task(
+        mail.send, email, "Verify your Threadnest email",
+        "Open this link to verify your email address. It works once and expires in 24 hours.\n\n"
+        f"{mail.app_link('/verify-email', token)}\n\nIf you didn’t create a Threadnest account, ignore this email.",
+    )

@@ -152,7 +152,7 @@ Send `POST /users` with a JSON body:
 }
 ```
 
-Success returns HTTP 201 with `id`, `username`, `email`, and `created_at`.
+Success returns HTTP 201 with `id`, `username`, `email`, `email_verified` and `created_at`.
 Passwords are stored as Argon2id hashes and never returned. Usernames and emails
 are stored lowercase and must each be unique. A duplicate returns a generic
 HTTP 409; invalid input returns HTTP 422 without echoing the submitted values.
@@ -166,6 +166,48 @@ Each hash or check uses 64 MiB, so the API runs at most two at once. Others wait
 up to 5 seconds, then get HTTP 503, and they release their database connection
 before waiting. This keeps a burst of logins from exhausting the 512 MB ECS task,
 the connection pool or the worker threads.
+
+### Email verification
+
+Registration also emails a verification link to `APP_ORIGIN/verify-email#token=…`.
+The token rides in the URL fragment, so it never reaches a server log or a
+`Referer` header. It works once and expires after 24 hours. Only its SHA-256 is
+stored, in `account_tokens` (migration `0010`), and the rows go when the account
+is deleted. Mail is sent after the response: a failed delivery is logged without
+the body and never fails registration. Without `SMTP_HOST` nothing is sent.
+
+- `POST /email-verification` with `{"token": "…"}` returns 204, or 400 for an
+  unknown, used or expired link. It needs no sign-in, since the link may be
+  opened on another device. The token is used up in one conditional `UPDATE`, so
+  two concurrent requests can’t both succeed.
+- `POST /users/me/verification` (signed in) sends a fresh link: 202, 409 once
+  verified, 429 with `Retry-After` after 3 requests in 15 minutes.
+
+Existing accounts start unverified. Verification never blocks sign-in.
+
+### Password recovery
+
+- `POST /password-recovery` with `{"email": "…"}` always returns the same 202
+  body, whether the account exists, is unverified or is real. Only a verified
+  address gets an email: a link to `APP_ORIGIN/reset-password#token=…` that works
+  once and expires after 30 minutes. Mail goes out after the response, so timing
+  reveals nothing either. Limited to 3 requests per email and 10 per client
+  address (with `GATEWAY_SECRET`) in 15 minutes; then 429 with `Retry-After`.
+- `POST /password-reset` with `{"token": "…", "password": "…"}` (same password
+  rules as registration) returns 200 with the account’s `email` (the token
+  proved the mailbox, and the web app uses it to sign straight in), or 400 for
+  an unknown, used or expired link. Unknown tokens are rejected before any Argon2 work. The token is used up
+  in one conditional `UPDATE`, so of two concurrent resets exactly one wins.
+  The reset also cancels the account’s other open links and clears its failed
+  sign-in count. The new hash changes the token’s `account` binding, so every
+  earlier session gets 401.
+
+Both routes are in the 422 handler’s scrub set, so errors never echo the token
+or password.
+
+The [Sprint 7 notes](docs/account-access.md) race 50 requests on one link in
+Postgres (atomic update against read-then-write) and time recovery for real
+and unknown emails.
 
 ## Log in and access your account
 
@@ -360,7 +402,13 @@ drafts or deleted shows no title. Members get `404`.
 Send an authenticated `POST /users/me/delete` with the current username and
 password as JSON. The session selects the account. A username mismatch returns
 409 to guard against a stale browser tab. Incorrect passwords return 403.
-Success returns 204 after removing owned posts, drafts, the member’s likes and comments and the account together.
+Success returns 204 after removing everything in one transaction: owned posts and
+drafts (with every like, comment and activity on them), the member’s own likes,
+comments and follows in both directions, activity they caused or received, emailed
+links (`account_tokens`), and their rate-limit counters (per account and per email,
+so a new account with the same email starts fresh). Moderation records stay for the
+audit log: the operator and post become empty. `tests/test_account_deletion.py`
+checks every column that points at `users`, so a new table can’t be missed.
 Deploying the new token format requires one sign-in for existing sessions.
 
 ## Posts and ownership

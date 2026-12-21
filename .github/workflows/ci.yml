@@ -13,7 +13,7 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   # Finish an in-flight sprint deployment before starting its replacement.
-  cancel-in-progress: ${{ github.event_name != 'push' || github.ref != 'refs/heads/sprint/6' }}
+  cancel-in-progress: ${{ github.event_name != 'push' || github.ref != 'refs/heads/sprint/7' }}
 
 jobs:
   backend-tests:
@@ -101,10 +101,10 @@ jobs:
       - name: Verify cloud database role isolation
         run: python scripts/smoke_aws_database.py --image threadnest-backend:dev
       - name: Export the tested release image
-        if: github.event_name == 'push' && github.ref == 'refs/heads/sprint/6'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/sprint/7'
         run: docker save threadnest-backend:dev | gzip > "$RUNNER_TEMP/threadnest-backend.tar.gz"
       - name: Retain the tested image for deployment
-        if: github.event_name == 'push' && github.ref == 'refs/heads/sprint/6'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/sprint/7'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tested-backend-${{ github.sha }}
@@ -183,12 +183,12 @@ jobs:
         run: npm run test:e2e
         working-directory: frontend
       - name: Package the tested frontend artifact
-        if: github.event_name == 'push' && github.ref == 'refs/heads/sprint/6'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/sprint/7'
         env:
           RELEASE_REVISION: ${{ github.sha }}
         run: python scripts/release_frontend.py --prepare frontend/.amplify --artifact "$RUNNER_TEMP/threadnest-frontend.zip" --revision "$RELEASE_REVISION"
       - name: Retain the tested frontend for deployment
-        if: github.event_name == 'push' && github.ref == 'refs/heads/sprint/6'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/sprint/7'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tested-frontend-${{ github.sha }}
@@ -197,9 +197,9 @@ jobs:
           compression-level: 0
 
   deploy-backend:
-    name: Deploy sprint 6 backend
+    name: Deploy sprint 7 backend
     needs: [backend-tests, docker-smoke, aws-templates, frontend]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/sprint/6'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/sprint/7'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -220,7 +220,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_SHA: ${{ github.sha }}
         run: |
-          current_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/sprint/6" --jq .object.sha)
+          current_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/sprint/7" --jq .object.sha)
           if [ "$current_sha" = "$EXPECTED_SHA" ]; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           else
@@ -264,9 +264,9 @@ jobs:
         run: python scripts/release_aws.py --account-id "$EXPECTED_ACCOUNT" --revision "$RELEASE_REVISION"
 
   deploy-frontend:
-    name: Deploy sprint 6 frontend
+    name: Deploy sprint 7 frontend
     needs: [frontend, deploy-backend]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/sprint/6' && needs.deploy-backend.outputs.released == 'true'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/sprint/7' && needs.deploy-backend.outputs.released == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -286,7 +286,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_SHA: ${{ github.sha }}
         run: |
-          current_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/sprint/6" --jq .object.sha)
+          current_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/sprint/7" --jq .object.sha)
           if [ "$current_sha" = "$EXPECTED_SHA" ]; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           else

@@ -46,7 +46,8 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
 
 - `main.py` builds the app and includes the routers `health`, `users`, `pictures`,
   `auth`, `posts`, `comments`, `history`, `activity` and `moderation`. At startup it calls `get_jwt_secret()`, so the API **refuses to
-  start without `JWT_SECRET_KEY` of at least 32 bytes**. For `/users`, `/login` and
+  start without `JWT_SECRET_KEY` of at least 32 bytes**. For `/users`, `/login`, `/email-verification`, `/password-recovery`,
+  `/password-reset` and
   `/users/me/delete`, a custom 422 handler removes the echoed input so passwords
   never appear in error bodies. Add any new credential-bearing route to that set.
 - `database.py` picks the connection from `DATABASE_URL`, or from `DB_HOST`/`DB_USER`/
@@ -101,7 +102,7 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
 ### Migrations
 
 - Alembic revisions live in `backend/migrations/versions/` and are named
-  `NNNN_description.py` with `revision = "NNNN"`. The newest is `0009`.
+  `NNNN_description.py` with `revision = "NNNN"`. The newest is `0010`.
 - **Every model change needs a new migration** with a working `downgrade()`.
   `test_migrations.py` checks that a fresh schema matches the models, and CI runs
   a schema-drift check against Postgres.
@@ -161,7 +162,7 @@ Next APIs.
   branches, and on manual dispatch. It has four checks: backend + Postgres
   migrations, Docker/Compose smoke, AWS CloudFormation validation (cfn-lint +
   guard rules in `infra/aws/security.guard`), and frontend lint/build/types/Playwright.
-- **Pushes to the current release branch (`sprint/6`) also deploy.** It moves to the next `sprint/N` only when a sprint closes. The tested image goes to ECR, migrations run,
+- **Pushes to the current release branch (`sprint/7`) also deploy.** It moves to the next `sprint/N` only when a sprint closes. The tested image goes to ECR, migrations run,
   the ECS Fargate service is updated (Singapore, `ap-southeast-1`), and then the
   tested Next.js bundle is deployed to Amplify Gen 3 (Tokyo, `ap-northeast-1`).
   Deploys authenticate through GitHub OIDC and use no static keys. The deploy
