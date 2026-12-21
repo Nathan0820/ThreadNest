@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     project = "threadnest-smoke-" + uuid4().hex[:12]
     process_environment = os.environ.copy()
-    for key in ("DOCKER_POSTGRES_PASSWORD", "DOCKER_JWT_SECRET_KEY", "DOCKER_API_PORT"):
+    for key in ("DOCKER_POSTGRES_PASSWORD", "DOCKER_JWT_SECRET_KEY", "DOCKER_API_PORT", "DOCKER_MAILPIT_PORT"):
         process_environment.pop(key, None)
     with tempfile.TemporaryDirectory(prefix="threadnest-docker-test-") as directory:
         environment = Path(directory) / ".env"
@@ -25,6 +25,7 @@ def main():
             f"DOCKER_POSTGRES_PASSWORD='test@:/?#%&${secrets.token_hex(16)}'\n"
             f"DOCKER_JWT_SECRET_KEY={secrets.token_hex(32)}\n"
             "DOCKER_API_PORT=0\n"
+            "DOCKER_MAILPIT_PORT=0\n"
         )
         environment.chmod(0o600)
         compose = ["docker", "compose", "--project-name", project, "--env-file", str(environment), "-f", str(ROOT / "compose.yaml")]
@@ -90,7 +91,7 @@ def main():
             assert request(base, "GET", draft_path, token=headers[0])[0] == 200
             run("exec", "-T", "backend", "python", "-c", "import os,pathlib,shutil; assert os.geteuid()!=0; assert not pathlib.Path('/app/.env').exists(); assert not pathlib.Path('/app/venv').exists(); assert shutil.which('gcc') is None")
             revision = run("exec", "-T", "backend", "python", "-m", "alembic", "current").stdout
-            assert "0009" in revision
+            assert "0010" in revision
             print("Container migrations, login, ownership, and non-root runtime passed.", flush=True)
             run("down")
             base = start()

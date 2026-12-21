@@ -46,7 +46,8 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
 
 - `main.py` builds the app and includes the routers `health`, `users`, `pictures`,
   `auth`, `posts`, `comments`, `history`, `activity` and `moderation`. At startup it calls `get_jwt_secret()`, so the API **refuses to
-  start without `JWT_SECRET_KEY` of at least 32 bytes**. For `/users`, `/login` and
+  start without `JWT_SECRET_KEY` of at least 32 bytes**. For `/users`, `/login`, `/email-verification`, `/password-recovery`,
+  `/password-reset` and
   `/users/me/delete`, a custom 422 handler removes the echoed input so passwords
   never appear in error bodies. Add any new credential-bearing route to that set.
 - `database.py` picks the connection from `DATABASE_URL`, or from `DB_HOST`/`DB_USER`/
@@ -101,7 +102,7 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
 ### Migrations
 
 - Alembic revisions live in `backend/migrations/versions/` and are named
-  `NNNN_description.py` with `revision = "NNNN"`. The newest is `0009`.
+  `NNNN_description.py` with `revision = "NNNN"`. The newest is `0010`.
 - **Every model change needs a new migration** with a working `downgrade()`.
   `test_migrations.py` checks that a fresh schema matches the models, and CI runs
   a schema-drift check against Postgres.
