@@ -3,7 +3,7 @@
 ## Merge controls
 
 The [integration branch ruleset](https://github.com/Nathan0820/ThreadNest/rules/29960558)
-protects `main` and `sprint/1` to `sprint/6`. Changes go through a pull request. The four
+protects `main` and `sprint/1` to `sprint/7`. Changes go through a pull request. The four
 required checks are the backend, Docker, AWS infrastructure and frontend jobs
 listed in the [CI guide](../../backend/docs/ci.md). GitHub Actions must report
 each result. Force pushes and branch deletion are blocked. No second reviewer
@@ -11,7 +11,7 @@ is required. The rules allow a passing PR to merge without updating its base.
 
 Keep check names aligned with the ruleset. At setup, `main` did not yet contain
 the workflow. Its first integration PR needs to include the workflow so the
-required checks can run. Deployment jobs run after a merge to `sprint/6` and
+required checks can run. Deployment jobs run after a merge to `sprint/7` and
 are intentionally excluded from the required checks.
 
 ## Grant operator rights
