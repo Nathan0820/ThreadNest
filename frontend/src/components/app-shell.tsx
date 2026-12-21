@@ -143,7 +143,13 @@ export function AppShell({
   // The Following tab is part of Home.
   const current = (href: string) =>
     pathname === href || (href === "/" && pathname === "/following");
-  const authPage = pathname === "/login" || pathname === "/register";
+  const authPage = [
+    "/login",
+    "/register",
+    "/forgot-password",
+    "/reset-password",
+    "/verify-email",
+  ].includes(pathname);
   useEffect(() => {
     if (!session.user || authPage) return;
     function shortcut(event: KeyboardEvent) {

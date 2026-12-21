@@ -872,6 +872,60 @@
   margin-top: 22px;
   color: var(--body-text);
 }
+.access-notice,
+.access-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 0;
+}
+.access-notice svg,
+.access-note svg {
+  flex: none;
+  margin-top: 4px;
+  color: var(--accent-ink);
+}
+.forgot-link,
+.link-button,
+.form-error a {
+  font-size: 12px;
+  font-weight: 750;
+  color: var(--accent-ink);
+}
+.forgot-link {
+  align-self: flex-end;
+}
+.form-error a {
+  color: inherit;
+  text-decoration: underline;
+}
+.verify-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--selected);
+  border-radius: 16px;
+  padding: 12px 12px 12px 18px;
+  margin-bottom: 20px;
+  font-size: 14px;
+  color: var(--foreground);
+}
+.verify-banner > svg {
+  flex: none;
+}
+.verify-banner > p {
+  flex: 1;
+}
+.verify-banner > button[data-slot="button"] {
+  border-radius: 40px;
+  min-height: 40px;
+  padding-inline: 18px;
+}
+.verify-error {
+  display: block;
+  color: var(--destructive);
+  font-size: 12px;
+}
 .composer-dialog[data-slot="dialog-content"] {
   width: min(590px, calc(100% - 32px));
   max-width: 590px;

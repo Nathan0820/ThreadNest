@@ -194,8 +194,9 @@ Existing accounts start unverified. Verification never blocks sign-in.
   reveals nothing either. Limited to 3 requests per email and 10 per client
   address (with `GATEWAY_SECRET`) in 15 minutes; then 429 with `Retry-After`.
 - `POST /password-reset` with `{"token": "…", "password": "…"}` (same password
-  rules as registration) returns 204, or 400 for an unknown, used or expired
-  link. Unknown tokens are rejected before any Argon2 work. The token is used up
+  rules as registration) returns 200 with the account’s `email` (the token
+  proved the mailbox, and the web app uses it to sign straight in), or 400 for
+  an unknown, used or expired link. Unknown tokens are rejected before any Argon2 work. The token is used up
   in one conditional `UPDATE`, so of two concurrent resets exactly one wins.
   The reset also cancels the account’s other open links and clears its failed
   sign-in count. The new hash changes the token’s `account` binding, so every

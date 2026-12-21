@@ -22,6 +22,15 @@ export const registrationSchema = loginSchema.extend({
       "Choose a password with more than spaces.",
     ),
 });
+export const recoverySchema = loginSchema.pick({ email: true }).strict();
+// Tokens are URL-safe base64 from the API's secrets.token_urlsafe(32).
+const linkToken = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]{20,128}$/, "This link is incomplete.");
+export const linkSchema = z.object({ token: linkToken }).strict();
+export const resetSchema = z
+  .object({ token: linkToken, password: registrationSchema.shape.password })
+  .strict();
 // The counter counts code points, as zod's max() and the API (Python len) do, so an emoji counts once.
 export const characters = (value: string) => [...value].length;
 export const postSchema = z
