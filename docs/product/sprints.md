@@ -124,12 +124,28 @@ Carried over: the hosting and budget decision.
 
 Carried over: `GATEWAY_SECRET` on the hosted app (per-address limits), and the hosting and budget decision, needed before Sprint 9.
 
-## Roadmap after Sprint 6
+## Sprint 7 · Account access
+
+**Demo** — Maya registers and gets a verification email in the test mailbox. Until she opens the link, a “Verify your email” banner stays up. She can still sign in. Later she forgets her password, asks for a recovery link, and sets a new password from the email. Her session on another device stops working. Opening the same link a second time fails, and so does an expired one. A recovery request for an unknown or unverified email gets the same answer as a real one, and no email goes out. Jin’s account doesn’t change at any point.
+
+| Order | Work item | Completion test |
+| --- | --- | --- |
+| S7-01 | Add email delivery and verification. Migration `0010` adds `users.email_verified_at` and an `account_tokens` table (user, purpose `verify` or `reset`, SHA-256 hash of the token, `expires_at`, `used_at`). It cascades when the user is deleted. Existing accounts start unverified. A small stdlib `smtplib` sender reads `SMTP_*` and `MAIL_FROM`. Mailpit is the mailbox in Compose and Playwright. Registration sends a verification link that lasts 24 hours. Add `POST /users/me/verification` (resend, rate-limited) and `POST /email-verification`, which takes the token. | Only the hash is stored. A token works once and fails after it expires. A failed send doesn’t fail registration. Verifying one account leaves every other account unchanged. |
+| S7-02 | Add password recovery (P7). `POST /password-recovery` always returns the same 202 with the same timing. It emails only verified addresses and is rate-limited per email and per client address through `rate_limits`. `POST /password-reset` takes the token and a new password (12 characters minimum) and uses up the token in one atomic `UPDATE … WHERE used_at IS NULL AND expires_at > now() RETURNING`. Links last 30 minutes. A reset sets a new Argon2 hash, so the `account` binding ends every old session. It also cancels the account’s other open reset tokens. Add both routes to the 422 handler’s password-scrub set. | Two concurrent resets with one token: exactly one wins. Old JWTs get 401. Unknown, unverified and real emails get the same response. A 422 or 429 never echoes the password. |
+| S7-03 | Add the account access UI from design screen 19: `/forgot-password`, `/reset-password`, `/verify-email`, the Verify banner with a resend countdown, and the rate-limit alert. Links carry the token in the URL fragment (`#token=`), so it stays out of server logs and the `Referer` header. Add gateway routes that follow the usual pattern. | The e2e demo passes, reading the mail from Mailpit. A reused or expired link shows a clear message and offers a new one. Signing in clears the SWR cache. |
+| S7-04 | Recheck account deletion across follows, likes, comments, activity, rate-limit rows, moderation records and the new tokens. | Deleting Maya removes her rows and leaves Jin’s posts, counts and activity correct. The tests cover each table. |
+
+**Delivery decision.** Use one SMTP sender everywhere. Mailpit catches mail locally and in e2e. The hosted app will use Amazon SES in sandbox mode, which can send only to verified test inboxes. That is enough for the demo and costs nothing at this volume. Setting up SES (identity, SMTP credentials as a secret, the ECS task environment) changes real AWS resources, so it waits for approval at sprint close. If a send fails, the error is logged without the token and the response doesn’t change.
+
+**Verification decision.** Verification doesn’t block sign-in. Unverified members see a banner, and recovery works only for verified addresses (P7). Blocking sign-in would lock out existing accounts, and the demo doesn’t need it.
+
+Carried over: `GATEWAY_SECRET` on the hosted app, and the hosting and budget decision, needed before Sprint 9.
+
+## Roadmap after Sprint 7
 
 | Sprint | User outcome and scope | Backend lesson | Exit demo |
 | --- | --- | --- | --- |
 | — · Hosting decision | Choose where the app runs after the AWS free tier, including object storage for media. | Compare cost, cold starts and data migration. | The demo stays online within the agreed budget. |
-| 7 · Account access, P7 | Verify email and recover a lost password. Recheck account deletion across follows, likes, comments and activity. | Handle expiring single-use tokens, delivery failures, recovery abuse and session invalidation. | A tester recovers access using a test mailbox. A reused link fails, prior sessions stop working and unrelated accounts are unchanged. |
 | 8 · Private accounts, P11 | A member can make their account private. Only approved followers see their posts; follow requests show in Activity. Everything stays members-only. | Apply a per-viewer visibility rule across feeds, profiles, posts, comments, likes, counts and Activity. | Maya goes private. Jin’s follow becomes a request; he sees nothing until Maya approves, then her posts appear. Omar, not approved, never does. |
 | 9 · Photos, P12 | Attach photos to posts. | Validate and re-encode uploads, store them in object storage and serve members-only signed links. | Jin posts a photo. Maya sees it; a guest and an expired link don’t. Deleting the post removes the file. |
 | 10 · Videos, P12 | Attach short videos (MP4, about 60 seconds and 50 MB) played in the browser. | Large uploads, size and type checks without transcoding, and storage and bandwidth cost. | Jin posts a short clip that plays for Maya. An oversized or non-MP4 file is rejected with a clear message. |
