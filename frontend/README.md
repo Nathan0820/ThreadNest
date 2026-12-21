@@ -115,6 +115,19 @@ the role with `python3 scripts/test-backend.py operator <username>`, which
 reaches the test API's database through `BROWSER_TEST_DIR` (set by
 `playwright.config.ts`).
 
+Account access (design screen 19): **Forgot password?** on sign-in opens
+`/forgot-password`, which posts to `/api/auth/forgot-password`. The answer is
+the same for every email, and **Send again** waits 60 seconds. Emailed links
+carry the token in the URL fragment (`#token=…`). `/reset-password` and
+`/verify-email` read the token once, remove it from the address bar, and send
+it to `/api/auth/reset-password` (which then signs in with the new password)
+or `/api/auth/verify-email`. A used or expired link shows “This link has
+expired.” with a way to get a new one. Until the email is verified, Your
+account shows a Verify banner that calls `/api/account/verification`. After too
+many failed sign-ins, the alert links to `/forgot-password`. In browser tests,
+`scripts/test-backend.py` runs a small SMTP catcher that appends each email to
+`mail.jsonl` in `BROWSER_TEST_DIR`, and the tests read the links from there.
+
 Published posts show a like button and count in every feed and on the post
 page. A click updates the cached feeds and post at once through
 `updateCachedPost`, then calls `PUT` or `DELETE /api/posts/{id}/like`.

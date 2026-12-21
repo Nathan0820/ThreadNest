@@ -1,4 +1,6 @@
 import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test, expect, type Page } from "@playwright/test";
 const origin = "http://127.0.0.1:3100";
 function credentials(prefix: string) {
@@ -1805,9 +1807,13 @@ test("repeated failed sign-ins are paused with a retry time", async ({
   const response = page.waitForResponse("**/api/auth/login");
   await signIn.click();
   expect((await response).status()).toBe(429);
+  const alert = page
+    .getByRole("alert")
+    .filter({ hasText: "try again in 15 minutes" });
+  await expect(alert).toBeVisible();
   await expect(
-    page.getByRole("alert").filter({ hasText: "try again in 15 minutes" }),
-  ).toBeVisible();
+    alert.getByRole("link", { name: "Reset your password" }),
+  ).toHaveAttribute("href", "/forgot-password");
 });
 
 test("Sprint 6 demo: an operator hides and un-hides a post, members can’t, and the log records both", async ({
@@ -1902,4 +1908,124 @@ test("Sprint 6 demo: an operator hides and un-hides a post, members can’t, and
     await jin.close();
     await maya.close();
   }
+});
+
+// scripts/test-backend.py catches the API's email in this file, one JSON object per line.
+function mailTo(address: string) {
+  const file = join(process.env.BROWSER_TEST_DIR!, "mail.jsonl");
+  if (!existsSync(file)) return [];
+  return readFileSync(file, "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line) as { to: string; body: string })
+    .filter((message) => message.to === address);
+}
+async function latestLink(address: string, count: number) {
+  await expect.poll(() => mailTo(address).length).toBe(count);
+  const link = mailTo(address)
+    .at(-1)!
+    .body.match(/http\S+#token=\S+/)![0];
+  return link.replace("http://127.0.0.1:3100", "");
+}
+
+test("Sprint 7 demo: verify an email, recover a lost password, and a reused link fails", async ({
+  page,
+  browser,
+}) => {
+  const maya = await register(page, credentials("maya"));
+  const verifyLink = await latestLink(maya.email, 1);
+  await page.goto("/account");
+  const banner = page
+    .getByRole("status")
+    .filter({ hasText: "Verify your email" });
+  await expect(banner).toBeVisible();
+  await page.goto(verifyLink);
+  await expect(
+    page.getByRole("heading", { name: "Your email is verified." }),
+  ).toBeVisible();
+  expect(page.url()).not.toContain("token");
+  await page.goto("/account");
+  await expect(
+    page.getByRole("heading", { name: "Your account" }),
+  ).toBeVisible();
+  await expect(banner).toHaveCount(0);
+
+  const jinContext = await browser.newContext();
+  const jinPage = await jinContext.newPage();
+  const jin = await register(jinPage, credentials("jin"));
+
+  // Maya forgets her password on a new device; her first session should end.
+  const recovery = await browser.newContext();
+  const recover = await recovery.newPage();
+  await recover.goto("/login");
+  await recover.getByRole("link", { name: "Forgot password?" }).click();
+  await expect(
+    recover.getByRole("heading", { name: "Forgot your password?" }),
+  ).toBeVisible();
+  await recover.waitForLoadState("networkidle");
+  await recover.getByLabel("Email", { exact: true }).fill("nobody@example.com");
+  await recover.getByRole("button", { name: "Send reset link" }).click();
+  await expect(
+    recover.getByRole("heading", { name: "Check your email" }),
+  ).toBeVisible();
+  await recover.getByRole("button", { name: "Use a different email" }).click();
+  await recover.getByLabel("Email", { exact: true }).fill(maya.email);
+  await recover.getByRole("button", { name: "Send reset link" }).click();
+  await expect(
+    recover.getByRole("button", { name: /Send again in 0:5\d/ }),
+  ).toBeDisabled();
+  const resetLink = await latestLink(maya.email, 2);
+  expect(mailTo("nobody@example.com")).toHaveLength(0);
+
+  await recover.goto(resetLink);
+  await expect(
+    recover.getByRole("heading", { name: "Choose a new password" }),
+  ).toBeVisible();
+  expect(recover.url()).not.toContain("token");
+  const newPassword = "Recovered-password-456!";
+  await recover.getByLabel("New password").fill(newPassword);
+  await recover.getByLabel("Type it again").fill("Something-else-entirely");
+  await recover.getByRole("button", { name: "Save and sign in" }).click();
+  await expect(
+    recover.getByRole("alert").filter({ hasText: "don’t match" }),
+  ).toBeVisible();
+  await recover.getByLabel("Type it again").fill(newPassword);
+  await recover.getByRole("button", { name: "Save and sign in" }).click();
+  await expect(recover).toHaveURL(origin + "/");
+  await expect(
+    recover.getByRole("heading", { name: "Home", exact: true }),
+  ).toBeVisible();
+
+  await page.goto("/account");
+  await expect(page).toHaveURL(/\/login/);
+
+  await recover.goto(resetLink);
+  await expect(
+    recover.getByRole("heading", { name: "Choose a new password" }),
+  ).toBeVisible();
+  await recover.getByLabel("New password").fill("Another-password-789!");
+  await recover.getByLabel("Type it again").fill("Another-password-789!");
+  await recover.getByRole("button", { name: "Save and sign in" }).click();
+  await expect(
+    recover.getByRole("heading", { name: "This link has expired." }),
+  ).toBeVisible();
+  await expect(
+    recover.getByRole("link", { name: "Send a new link" }),
+  ).toBeVisible();
+
+  await page.goto("/login");
+  await page.getByLabel("Email", { exact: true }).fill(maya.email);
+  await page.getByLabel("Password", { exact: true }).fill(maya.password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "isn’t right" }),
+  ).toBeVisible();
+
+  await jinPage.goto("/account");
+  await expect(
+    jinPage.getByRole("heading", { name: "Your account" }),
+  ).toBeVisible();
+  await expect(jinPage.getByText(jin.email)).toBeVisible();
+  await jinContext.close();
+  await recovery.close();
 });

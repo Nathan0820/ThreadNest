@@ -48,7 +48,9 @@ class PasswordRecoveryTests(ApiTestCase):
 
     def test_reset_changes_password_ends_old_sessions_and_leaves_others_alone(self):
         token = self.reset_link()
-        self.assertEqual(self.reset(token).status_code, 204)
+        response = self.reset(token)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"email": "maya@example.com"})
         self.assertEqual(self.client.get("/users/me", headers=self.headers["maya"]).status_code, 401)
         self.assertEqual(self.login("maya@example.com", PASSWORD), 401)
         self.assertEqual(self.login("maya@example.com", NEW_PASSWORD), 200)
@@ -57,7 +59,7 @@ class PasswordRecoveryTests(ApiTestCase):
 
     def test_link_works_once_and_other_open_links_are_cancelled(self):
         first, second = self.reset_link(), self.reset_link()
-        self.assertEqual(self.reset(second).status_code, 204)
+        self.assertEqual(self.reset(second).status_code, 200)
         for token in (second, first):
             response = self.reset(token, "another-long-password")
             self.assertEqual(response.status_code, 400)
@@ -92,7 +94,7 @@ class PasswordRecoveryTests(ApiTestCase):
         for _ in range(5):
             self.login("maya@example.com", "wrong-password-x")
         self.assertEqual(self.login("maya@example.com", PASSWORD), 429)
-        self.assertEqual(self.reset(self.reset_link()).status_code, 204)
+        self.assertEqual(self.reset(self.reset_link()).status_code, 200)
         self.assertEqual(self.login("maya@example.com", NEW_PASSWORD), 200)
 
     def test_errors_never_echo_the_password_or_token(self):
@@ -117,4 +119,4 @@ class PasswordRecoveryTests(ApiTestCase):
             thread.start()
         for thread in threads:
             thread.join()
-        self.assertEqual(sorted(results), [204, 400])
+        self.assertEqual(sorted(results), [200, 400])

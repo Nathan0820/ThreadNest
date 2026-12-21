@@ -194,8 +194,9 @@ Existing accounts start unverified. Verification never blocks sign-in.
   reveals nothing either. Limited to 3 requests per email and 10 per client
   address (with `GATEWAY_SECRET`) in 15 minutes; then 429 with `Retry-After`.
 - `POST /password-reset` with `{"token": "…", "password": "…"}` (same password
-  rules as registration) returns 204, or 400 for an unknown, used or expired
-  link. Unknown tokens are rejected before any Argon2 work. The token is used up
+  rules as registration) returns 200 with the account’s `email` (the token
+  proved the mailbox, and the web app uses it to sign straight in), or 400 for
+  an unknown, used or expired link. Unknown tokens are rejected before any Argon2 work. The token is used up
   in one conditional `UPDATE`, so of two concurrent resets exactly one wins.
   The reset also cancels the account’s other open links and clears its failed
   sign-in count. The new hash changes the token’s `account` binding, so every
@@ -397,7 +398,13 @@ drafts or deleted shows no title. Members get `404`.
 Send an authenticated `POST /users/me/delete` with the current username and
 password as JSON. The session selects the account. A username mismatch returns
 409 to guard against a stale browser tab. Incorrect passwords return 403.
-Success returns 204 after removing owned posts, drafts, the member’s likes and comments and the account together.
+Success returns 204 after removing everything in one transaction: owned posts and
+drafts (with every like, comment and activity on them), the member’s own likes,
+comments and follows in both directions, activity they caused or received, emailed
+links (`account_tokens`), and their rate-limit counters (per account and per email,
+so a new account with the same email starts fresh). Moderation records stay for the
+audit log: the operator and post become empty. `tests/test_account_deletion.py`
+checks every column that points at `users`, so a new table can’t be missed.
 Deploying the new token format requires one sign-in for existing sessions.
 
 ## Posts and ownership
