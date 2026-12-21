@@ -257,3 +257,24 @@ class AccountToken(Base):
     expires_at = Column(TIMESTAMP(timezone=True), nullable=False)
     used_at = Column(TIMESTAMP(timezone=True), nullable=True)
     created_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now(), default=lambda: datetime.now(timezone.utc))
+
+
+class PostPhoto(Base):
+    """A re-encoded JPEG in media storage under photo_key(id). post_id stays empty until a post claims it."""
+
+    __tablename__ = "post_photos"
+    __table_args__ = (CheckConstraint("position BETWEEN 0 AND 3", name="ck_post_photos_position"),)
+
+    id = Column(String(32), primary_key=True)
+    owner_id = Column(
+        Integer, ForeignKey("users.id", name="fk_post_photos_owner_id_users", ondelete="CASCADE"),
+        nullable=False, index=True,
+    )
+    post_id = Column(
+        Integer, ForeignKey("posts.id", name="fk_post_photos_post_id_posts", ondelete="CASCADE"),
+        nullable=True, index=True,
+    )
+    position = Column(Integer, nullable=False, server_default="0")
+    width = Column(Integer, nullable=False)
+    height = Column(Integer, nullable=False)
+    created_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now(), default=lambda: datetime.now(timezone.utc))

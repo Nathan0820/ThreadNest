@@ -13,6 +13,8 @@ x-backend: &backend
     SMTP_PORT: "1025"
     MAIL_FROM: Threadnest <no-reply@threadnest.local>
     APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
+    # Post photos go to a local folder here; the hosted API uses S3 (MEDIA_BUCKET).
+    MEDIA_DIR: /media
 
 services:
   db:
@@ -54,6 +56,8 @@ services:
       retries: 10
       start_period: 10s
     init: true
+    volumes:
+      - media_data:/media
 
   mailpit:
     image: axllent/mailpit:v1.27
@@ -62,3 +66,4 @@ services:
 
 volumes:
   postgres_data:
+  media_data:

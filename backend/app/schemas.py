@@ -277,3 +277,11 @@ class MyComment(LikedPost):
 class MyCommentPage(BaseModel):
     items: list[MyComment]
     next_cursor: str | None
+
+
+class PhotoResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    width: int
+    height: int

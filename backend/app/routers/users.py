@@ -67,7 +67,7 @@ def delete_account(
     db.query(models.Post).filter_by(author_id=user.id).delete(synchronize_session=False)
     # Counters aren't foreign keys: drop this account's, so a reused ID or email starts fresh.
     keys = [
-        f"write:user:{user.id}", f"verify:user:{user.id}",
+        f"write:user:{user.id}", f"verify:user:{user.id}", f"photo:user:{user.id}",
         f"login:email:{user.email}", f"recovery:email:{user.email}",
     ]
     db.query(models.RateLimit).filter(models.RateLimit.key.in_(keys)).delete(synchronize_session=False)

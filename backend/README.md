@@ -24,10 +24,12 @@ backend/
 │   ├── schemas.py       # Request and response validation
 │   ├── security.py      # Password hashing and JWT helpers
 │   ├── dependencies.py  # Authenticated-user dependency
+│   ├── storage.py       # Photo storage: S3, or a local folder
 │   └── routers/
 │       ├── auth.py      # Login
 │       ├── users.py     # Registration and current-user lookup
 │       ├── posts.py     # Member/personal feeds and author-protected writes
+│       ├── photos.py    # Photo uploads, re-encoded before storage
 │       └── health.py    # Process and database health checks
 ├── tests/               # Authentication, post authorization, and migration tests
 ├── migrations/          # Alembic schema history
@@ -268,6 +270,25 @@ read-then-write counter and per-process memory.
 Migration `0003` adds an optional picture ID and thumbnail to each user. Run
 `alembic upgrade head` before starting the updated API. Existing users keep
 their initial until they upload a picture. Downgrading removes saved pictures.
+
+### Post photos
+
+Migration `0012` adds `post_photos`. `POST /photos` takes one image as the raw
+request body with `Content-Type` `image/jpeg`, `image/png` or `image/webp`, at
+most 10 MB and 6,000 px per side, and answers `201` with `{"id", "width",
+"height"}`. The API turns it upright from its EXIF orientation, flattens any
+transparency onto white, shrinks it to 2,048 px on the long side and re-encodes
+it as a JPEG with no EXIF, GPS, comment or ICC data. Only that JPEG is stored,
+under `posts/<id>.jpg`. A wrong type gets `415`, a larger body `413`, and a file
+that isn't a readable image of that type `422`; none of them store anything. If
+storage fails the answer is `503` and no row is saved. Each account may upload
+30 photos an hour. A new photo belongs to no post; the uploader's photos that no
+post claims within a day are deleted on their next upload.
+
+Photos go to S3 when `MEDIA_BUCKET` is set (the bucket comes in S9-04) and to
+the folder in `MEDIA_DIR` otherwise: `backend/media/` natively and the
+`media_data` volume in Compose. Downgrading drops the rows; remove the files by
+hand.
 
 ### Likes
 

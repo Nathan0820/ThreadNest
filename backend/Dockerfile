@@ -20,7 +20,8 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends libpq5 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 threadnest \
-    && useradd --uid 10001 --gid threadnest --no-create-home threadnest
+    && useradd --uid 10001 --gid threadnest --no-create-home threadnest \
+    && install -d -o threadnest -g threadnest /media
 COPY --from=builder /wheels /wheels
 RUN python -m pip install --no-cache-dir --no-index /wheels/* \
     && rm -rf /wheels

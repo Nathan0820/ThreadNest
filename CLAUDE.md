@@ -45,7 +45,7 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
 ## Backend architecture (`backend/app`)
 
 - `main.py` builds the app and includes the routers `health`, `users`, `pictures`,
-  `auth`, `posts`, `comments`, `history`, `activity` and `moderation`. At startup it calls `get_jwt_secret()`, so the API **refuses to
+  `auth`, `posts`, `photos`, `comments`, `history`, `activity` and `moderation`. At startup it calls `get_jwt_secret()`, so the API **refuses to
   start without `JWT_SECRET_KEY` of at least 32 bytes**. For `/users`, `/login`, `/email-verification`, `/password-recovery`,
   `/password-reset` and
   `/users/me/delete`, a custom 422 handler removes the echoed input so passwords
@@ -61,6 +61,10 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
 - `rate_limits.py`: Postgres-backed fixed-window limits. Write routes depend on
   `limit_writes` instead of `get_current_user`; login and registration call `hit()`.
   A 429 carries `Retry-After`.
+- `storage.py`: post photos live in S3 when `MEDIA_BUCKET` is set, otherwise in the
+  `MEDIA_DIR` folder. Routes get it through `Depends(get_storage)`, which tests override
+  with a temporary `LocalStorage`. `routers/photos.py` re-encodes every upload to a
+  metadata-free JPEG before it is stored; never store or serve the original bytes.
 - `dependencies.py`: `get_current_user` and `get_optional_user`. If an
   `Authorization` header is present but invalid, the request gets a 401; the
   dependency never falls back to anonymous.
@@ -106,7 +110,7 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
 ### Migrations
 
 - Alembic revisions live in `backend/migrations/versions/` and are named
-  `NNNN_description.py` with `revision = "NNNN"`. The newest is `0011`.
+  `NNNN_description.py` with `revision = "NNNN"`. The newest is `0012`.
 - **Every model change needs a new migration** with a working `downgrade()`.
   `test_migrations.py` checks that a fresh schema matches the models, and CI runs
   a schema-drift check against Postgres.
