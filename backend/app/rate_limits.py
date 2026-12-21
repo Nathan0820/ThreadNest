@@ -19,6 +19,8 @@ LOGIN_PER_ADDRESS = (20, 15 * 60)
 SIGNUP_PER_ADDRESS = (5, 60 * 60)
 WRITES_PER_ACCOUNT = (60, 60)
 VERIFY_EMAILS_PER_ACCOUNT = (3, 15 * 60)
+RECOVERY_PER_EMAIL = (3, 15 * 60)
+RECOVERY_PER_ADDRESS = (10, 15 * 60)
 
 
 def hit(db: Session, key: str, limit: tuple[int, int]) -> None:

@@ -202,6 +202,25 @@ class EmailVerification(BaseModel):
     token: str = Field(min_length=20, max_length=128)
 
 
+class PasswordRecovery(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: EmailStr = Field(max_length=254)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return value.lower()
+
+
+class PasswordReset(EmailVerification):
+    password: SecretStr = Field(min_length=12, max_length=128)
+
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, value: SecretStr) -> SecretStr:
+        return UserCreate.validate_password(value)
+
+
 class DeleteAccount(BaseModel):
     model_config = ConfigDict(extra="forbid")
     username: str = Field(min_length=3, max_length=30)
