@@ -101,7 +101,7 @@ The Python code is linted with Ruff (the repo has a `.ruff_cache`).
 ### Migrations
 
 - Alembic revisions live in `backend/migrations/versions/` and are named
-  `NNNN_description.py` with `revision = "NNNN"`. The newest is `0009`.
+  `NNNN_description.py` with `revision = "NNNN"`. The newest is `0010`.
 - **Every model change needs a new migration** with a working `downgrade()`.
   `test_migrations.py` checks that a fresh schema matches the models, and CI runs
   a schema-drift check against Postgres.

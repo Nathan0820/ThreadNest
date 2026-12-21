@@ -152,7 +152,7 @@ Send `POST /users` with a JSON body:
 }
 ```
 
-Success returns HTTP 201 with `id`, `username`, `email`, and `created_at`.
+Success returns HTTP 201 with `id`, `username`, `email`, `email_verified` and `created_at`.
 Passwords are stored as Argon2id hashes and never returned. Usernames and emails
 are stored lowercase and must each be unique. A duplicate returns a generic
 HTTP 409; invalid input returns HTTP 422 without echoing the submitted values.
@@ -166,6 +166,24 @@ Each hash or check uses 64 MiB, so the API runs at most two at once. Others wait
 up to 5 seconds, then get HTTP 503, and they release their database connection
 before waiting. This keeps a burst of logins from exhausting the 512 MB ECS task,
 the connection pool or the worker threads.
+
+### Email verification
+
+Registration also emails a verification link to `APP_ORIGIN/verify-email#token=…`.
+The token rides in the URL fragment, so it never reaches a server log or a
+`Referer` header. It works once and expires after 24 hours. Only its SHA-256 is
+stored, in `account_tokens` (migration `0010`), and the rows go when the account
+is deleted. Mail is sent after the response: a failed delivery is logged without
+the body and never fails registration. Without `SMTP_HOST` nothing is sent.
+
+- `POST /email-verification` with `{"token": "…"}` returns 204, or 400 for an
+  unknown, used or expired link. It needs no sign-in, since the link may be
+  opened on another device. The token is used up in one conditional `UPDATE`, so
+  two concurrent requests can’t both succeed.
+- `POST /users/me/verification` (signed in) sends a fresh link: 202, 409 once
+  verified, 429 with `Retry-After` after 3 requests in 15 minutes.
+
+Existing accounts start unverified. Verification never blocks sign-in.
 
 ## Log in and access your account
 

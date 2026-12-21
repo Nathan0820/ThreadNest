@@ -1,7 +1,9 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
-from .. import models, schemas
+from .. import account_tokens, models, schemas
 from ..database import get_db
 from ..rate_limits import LOGIN_PER_ADDRESS, LOGIN_PER_EMAIL, clear, client_address, hit
 from ..security import (
@@ -60,3 +62,19 @@ def login(
         token_type="bearer",
         expires_in=ACCESS_TOKEN_EXPIRE_SECONDS,
     )
+
+
+@router.post(
+    "/email-verification",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={400: {"description": "Link is invalid, used or expired"}},
+)
+def verify_email(body: schemas.EmailVerification, db: Session = Depends(get_db)):
+    # No sign-in needed: the link may be opened on another device. The token alone proves the mailbox.
+    user_id = account_tokens.use(db, body.token, "verify")
+    if user_id is None:
+        raise HTTPException(status_code=400, detail="This link is invalid or has expired")
+    db.query(models.User).filter(models.User.id == user_id, models.User.email_verified_at.is_(None)).update(
+        {"email_verified_at": datetime.now(timezone.utc)}, synchronize_session=False
+    )
+    db.commit()

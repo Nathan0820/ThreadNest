@@ -8,6 +8,11 @@ x-backend: &backend
     DATABASE_URL: postgresql+psycopg2://threadnest@db:5432/threadnest
     PGPASSWORD: ${DOCKER_POSTGRES_PASSWORD:?Run the Docker environment setup script first}
     JWT_SECRET_KEY: ${DOCKER_JWT_SECRET_KEY:?Run the Docker environment setup script first}
+    # Mail goes to the local Mailpit catcher; read it at http://127.0.0.1:8025.
+    SMTP_HOST: mailpit
+    SMTP_PORT: "1025"
+    MAIL_FROM: Threadnest <no-reply@threadnest.local>
+    APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
 
 services:
   db:
@@ -49,6 +54,11 @@ services:
       retries: 10
       start_period: 10s
     init: true
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "127.0.0.1:${DOCKER_MAILPIT_PORT:-8025}:8025"
 
 volumes:
   postgres_data:

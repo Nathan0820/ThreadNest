@@ -148,6 +148,7 @@ class UserResponse(BaseModel):
     email: EmailStr
     created_at: datetime
     is_operator: bool = False
+    email_verified: bool = False
 
 
 class ProfileResponse(BaseModel):
@@ -194,6 +195,11 @@ class ActivityPage(BaseModel):
 
 class UnreadCount(BaseModel):
     count: int
+
+
+class EmailVerification(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(min_length=20, max_length=128)
 
 
 class DeleteAccount(BaseModel):

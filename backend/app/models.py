@@ -58,9 +58,14 @@ class User(Base):
     password_hash = Column(String, nullable=False)
     # Granted only by scripts/set_operator.py; never through the API.
     is_operator = Column(Boolean, server_default=false(), nullable=False)
+    email_verified_at = Column(TIMESTAMP(timezone=True), nullable=True)
     created_at = Column(
         TIMESTAMP(timezone=True), nullable=False, server_default=func.now()
     )
+
+    @property
+    def email_verified(self):
+        return self.email_verified_at is not None
 
 
 class Like(Base):
@@ -208,3 +213,24 @@ class RateLimit(Base):
     hits = Column(Integer, nullable=False)
     # Unix seconds; BigInteger so the column outlives 2038.
     expires_at = Column(BigInteger, nullable=False)
+
+
+class AccountToken(Base):
+    """A single-use emailed link. Only the SHA-256 of the token is stored."""
+
+    __tablename__ = "account_tokens"
+    __table_args__ = (
+        CheckConstraint("purpose IN ('verify', 'reset')", name="ck_account_tokens_purpose"),
+        UniqueConstraint("token_hash", name="uq_account_tokens_token_hash"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(
+        Integer, ForeignKey("users.id", name="fk_account_tokens_user_id_users", ondelete="CASCADE"),
+        nullable=False, index=True,
+    )
+    purpose = Column(String(8), nullable=False)
+    token_hash = Column(String(64), nullable=False)
+    expires_at = Column(TIMESTAMP(timezone=True), nullable=False)
+    used_at = Column(TIMESTAMP(timezone=True), nullable=True)
+    created_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now(), default=lambda: datetime.now(timezone.utc))
