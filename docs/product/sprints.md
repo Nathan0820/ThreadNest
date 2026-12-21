@@ -149,6 +149,8 @@ Carried over: hosted email (no SES this sprint, see the review), `GATEWAY_SECRET
 
 ## Sprint 8 · Private accounts
 
+[Sprint 8 review](../sprint-8-summary.md)
+
 **Demo** — Maya makes her account private. Jin already follows her, so he keeps seeing her posts. Omar taps Follow and it becomes Requested; Maya sees his request in Activity. Until she approves, Omar sees only her name, picture and counts: no posts, no likes or comments on them, no follower lists, and a direct link to her post is not found. Maya approves Omar and her posts appear in his feeds. She then removes Jin as a follower, and her posts disappear for him. When Maya goes public again, every pending request is approved.
 
 | Order | Work item | Completion test |
@@ -162,9 +164,11 @@ Carried over: hosted email (no SES this sprint, see the review), `GATEWAY_SECRET
 
 **Visibility decision.** P11 shows members who aren’t approved a private profile’s name and counts only, so its Followers and Following lists are hidden from them too. Likes and comments that someone left before an account went private stay in place, and that member can still remove them through their history, which no longer shows the post’s title. Accounts stay members-only either way (P1).
 
-**Backend exercise.** Compare ways to express “author is public or followed by the viewer” on 10,000 posts and 1,000 follows in PostgreSQL: an `EXISTS` subquery, a join on `follows`, and a `UNION` of public and followed authors. Check the query plans for the Home and Following feeds and whether the existing indexes are enough.
+**Verification.** The [browser suite](../../frontend/tests/threadnest.spec.ts) includes the three-account Sprint 8 demo. The demo also passed on the hosted preview on 21 December 2026 ([Sprint 8 review](../sprint-8-summary.md)). Run it with `npm run test:e2e -- -g "Sprint 8 demo"` from `frontend/`.
 
-Carried over: hosted email, `GATEWAY_SECRET` on the hosted app, and the hosting and budget decision, needed before Sprint 9.
+**Backend exercise.** The [private accounts notes](../../backend/docs/private-accounts.md) compare five forms of “author is public, the viewer or followed” on 10,000 posts and 1,000 follows. The shipped `IN` over public and followed authors takes 2.03 ms against 9.88 ms for the first version, and no index was added.
+
+Carried over: hosted email, `GATEWAY_SECRET` on the hosted app, the deployment alarm counting scanner 404s (see the review), and the hosting and budget decision, needed before Sprint 9.
 
 ## Roadmap after Sprint 8
 
