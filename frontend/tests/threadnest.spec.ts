@@ -2118,3 +2118,129 @@ test("Sprint 8 demo: a private account shows posts only to followers it approves
     await omar.close();
   }
 });
+
+async function photoFile(page: Page, color: string, name: string) {
+  // A real PNG drawn in the browser, so the test needs no fixture files.
+  const base64 = await page.evaluate(async (fill) => {
+    const canvas = new OffscreenCanvas(640, 480);
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = fill;
+    context.fillRect(0, 0, 640, 480);
+    const blob = await canvas.convertToBlob({ type: "image/png" });
+    let text = "";
+    for (const byte of new Uint8Array(await blob.arrayBuffer()))
+      text += String.fromCharCode(byte);
+    return btoa(text);
+  }, color);
+  return { name, mimeType: "image/png", buffer: Buffer.from(base64, "base64") };
+}
+
+test("Sprint 9 demo: photos reach only members who may read the post", async ({
+  page: jin,
+  browser,
+}) => {
+  const maya = await browser.newPage({ baseURL: origin });
+  const omar = await browser.newPage({ baseURL: origin });
+  try {
+    const jinUser = await register(jin, credentials("jin"));
+    await register(maya, credentials("maya"));
+    await register(omar, credentials("omar"));
+    await maya.goto("/people/" + jinUser.username);
+    await maya
+      .getByRole("button", { name: `Follow ${jinUser.username}`, exact: true })
+      .click();
+    await expect(
+      maya.getByRole("button", {
+        name: `Following ${jinUser.username}`,
+        exact: true,
+      }),
+    ).toBeVisible();
+
+    await jin.goto("/");
+    const composer = await openComposer(jin);
+    await composer.getByLabel("Title", { exact: true }).fill("Harbour walk");
+    await composer
+      .getByLabel("Your thought", { exact: true })
+      .fill("Two views from this morning.");
+    await composer.getByRole("radio", { name: /Members/ }).check();
+    const picker = composer.getByLabel("Choose photos");
+    await picker.setInputFiles([
+      await photoFile(jin, "#1f6f8b", "sea.png"),
+      await photoFile(jin, "#e9b44c", "sun.png"),
+    ]);
+    const tiles = composer.getByRole("list", { name: "Photos in this post" });
+    await expect(tiles.locator("li:not([data-uploading])")).toHaveCount(2);
+    await composer.getByRole("button", { name: "Remove photo 1" }).click();
+    await picker.setInputFiles([await photoFile(jin, "#9b2226", "boat.png")]);
+    await expect(tiles.locator("li:not([data-uploading])")).toHaveCount(2);
+    await expect(composer.getByText("2 / 4")).toBeVisible();
+    const created = jin.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/posts") &&
+        response.request().method() === "POST",
+    );
+    await composer.getByRole("button", { name: "Post", exact: true }).click();
+    const post = (await (await created).json()).data;
+    expect(post.photos).toHaveLength(2);
+
+    // Maya follows Jin: both photos load in Home.
+    await maya.goto("/");
+    const card = maya.locator("article", { hasText: "Harbour walk" });
+    const images = card.locator(".post-photos img");
+    await expect(images).toHaveCount(2);
+    await expect(images.first()).toHaveAttribute(
+      "alt",
+      "Photo 1 of 2 from “Harbour walk”",
+    );
+    await expect
+      .poll(() =>
+        images.evaluateAll((all) =>
+          all.every((image) => (image as HTMLImageElement).naturalWidth > 0),
+        ),
+      )
+      .toBe(true);
+    const src = await images.first().getAttribute("src");
+    expect((await maya.request.get(src!)).headers()["content-type"]).toBe(
+      "image/jpeg",
+    );
+
+    // Signed-out visitors get nothing.
+    const guest = await browser.newContext({ baseURL: origin });
+    expect((await guest.request.get(`/api/posts/${post.id}`)).status()).toBe(
+      401,
+    );
+    await guest.close();
+
+    // Private: Omar isn't approved, so no post and no photo links.
+    await jin.goto("/account");
+    await jin.getByRole("button", { name: "Followers you approve" }).click();
+    await expect(
+      jin.getByRole("button", { name: "Followers you approve" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await omar.goto(`/post/${post.id}`);
+    await expect(
+      omar.getByRole("heading", { name: "Nothing to read here." }),
+    ).toBeVisible();
+    await expect(omar.locator(".post-photos img")).toHaveCount(0);
+
+    // Drafts hide the photos from Maya; deleting removes the files.
+    const update = await jin.request.put(`/api/posts/${post.id}`, {
+      headers: { Origin: origin },
+      data: { title: post.title, content: post.content, published: false },
+    });
+    expect(update.status()).toBe(200);
+    expect((await update.json()).data.photos).toHaveLength(2);
+    await maya.goto(`/post/${post.id}`);
+    await expect(
+      maya.getByRole("heading", { name: "Nothing to read here." }),
+    ).toBeVisible();
+    const removed = await jin.request.delete(`/api/posts/${post.id}`, {
+      headers: { Origin: origin },
+    });
+    expect(removed.status()).toBe(204);
+    expect((await maya.request.get(src!)).status()).toBe(404);
+  } finally {
+    await maya.close();
+    await omar.close();
+  }
+});

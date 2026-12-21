@@ -413,6 +413,33 @@
   font-size: 15px;
   line-height: 1.8;
 }
+.post-photos {
+  display: grid;
+  gap: 4px;
+  margin-top: 14px;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--secondary);
+  grid-template-columns: 1fr 1fr;
+  aspect-ratio: 4 / 3;
+}
+.post-photos[data-count="1"] {
+  grid-template-columns: 1fr;
+  max-height: 520px;
+}
+.post-photos[data-count="3"] > :first-child {
+  grid-row: span 2;
+}
+.post-photos[data-count="2"] {
+  aspect-ratio: 2 / 1;
+}
+.post-photos img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+}
 .post-actions {
   display: flex;
   align-items: center;
@@ -948,6 +975,62 @@
   display: flex;
   flex-direction: column;
   gap: 19px;
+}
+.composer-photos {
+  gap: 9px;
+}
+.composer-photos-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 14px;
+  font-weight: 500;
+}
+.composer-photos ul {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.composer-photos li {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--secondary);
+}
+.composer-photos li img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.composer-photos li[data-uploading] img {
+  opacity: 0.55;
+}
+.composer-photos .photo-state {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted-foreground);
+}
+.composer-photos li button {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+}
+.composer-photos li button:disabled {
+  display: none;
+}
+.composer-photos [data-slot="button"] {
+  align-self: flex-start;
 }
 .character-count {
   align-self: flex-end;

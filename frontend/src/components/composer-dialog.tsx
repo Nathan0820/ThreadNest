@@ -1,10 +1,10 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSWRConfig } from "swr";
 import { refreshPosts } from "@/lib/feeds";
-import { UsersRound, Loader2, LockKeyhole } from "lucide-react";
+import { UsersRound, Loader2, LockKeyhole, ImagePlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { useApp } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -30,7 +30,16 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ClientError, clientRequest, errorMessage } from "@/lib/client-api";
 import { characters, postSchema } from "@/lib/validation";
+import { MAX_PHOTOS, photoSrc, preparePhoto, uploadPhoto } from "@/lib/photos";
 import type { Post } from "@/lib/types";
+
+// A photo in the composer: `id` is set once the upload has finished.
+type DraftPhoto = {
+  key: string;
+  id?: string;
+  preview: string;
+  local?: boolean;
+};
 
 const draftPrefix = "threadnest:composer:";
 // Unsent words live only in this browser; sign-out and account deletion clear them.
@@ -83,13 +92,68 @@ export function ComposerDialog({
       if (savedKey) localStorage.removeItem(savedKey);
     } catch {}
   }
+  const [photos, setPhotos] = useState<DraftPhoto[]>(() =>
+    (initialPost?.photos ?? []).map((photo) => ({
+      key: photo.id,
+      id: photo.id,
+      preview: photoSrc(photo.url),
+    })),
+  );
+  const previews = useRef(new Set<string>());
+  useEffect(() => {
+    const urls = previews.current;
+    return () => urls.forEach((url) => URL.revokeObjectURL(url));
+  }, []);
+  const picker = useRef<HTMLInputElement>(null);
+  const uploading = photos.some((photo) => !photo.id);
+  function dropPhoto(key: string) {
+    setPhotos((current) => {
+      const photo = current.find((item) => item.key === key);
+      if (photo?.local) {
+        URL.revokeObjectURL(photo.preview);
+        previews.current.delete(photo.preview);
+      }
+      return current.filter((item) => item.key !== key);
+    });
+  }
+  async function addPhotos(files: File[]) {
+    const room = MAX_PHOTOS - photos.length;
+    setError(files.length > room ? `Add up to ${MAX_PHOTOS} photos.` : null);
+    await Promise.all(
+      files.slice(0, Math.max(0, room)).map(async (file) => {
+        const key = crypto.randomUUID();
+        setPhotos((current) => [...current, { key, preview: "" }]);
+        try {
+          const blob = await preparePhoto(file);
+          const preview = URL.createObjectURL(blob);
+          previews.current.add(preview);
+          setPhotos((current) =>
+            current.map((item) =>
+              item.key === key ? { ...item, preview, local: true } : item,
+            ),
+          );
+          const { id } = await uploadPhoto(blob);
+          setPhotos((current) =>
+            current.map((item) => (item.key === key ? { ...item, id } : item)),
+          );
+        } catch (failure) {
+          dropPhoto(key);
+          setError(errorMessage(failure));
+          setExpired(failure instanceof ClientError && failure.status === 401);
+        }
+      }),
+    );
+  }
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
+  const photoIds = photos.map((photo) => photo.id ?? "");
   const changed =
     title !== (initialPost?.title || "") ||
-    content !== (initialPost?.content || "");
+    content !== (initialPost?.content || "") ||
+    photoIds.join() !==
+      (initialPost?.photos ?? []).map((photo) => photo.id).join();
   const empty = !title.trim() || !content.trim();
   const titleLength = characters(title.trim());
   const contentLength = characters(content.trim());
@@ -99,7 +163,12 @@ export function ComposerDialog({
     else onClose();
   }
   async function save() {
-    const parsed = postSchema.safeParse({ title, content, published });
+    const parsed = postSchema.safeParse({
+      title,
+      content,
+      published,
+      photo_ids: photoIds,
+    });
     if (!parsed.success) {
       setError(parsed.error.issues[0].message);
       return;
@@ -163,7 +232,7 @@ export function ComposerDialog({
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              if (!saving && !empty) void save();
+              if (!saving && !empty && !uploading) void save();
             }}
             className="composer-form"
           >
@@ -241,6 +310,63 @@ export function ComposerDialog({
                 {contentLength.toLocaleString()} / 2,000
               </span>
             </div>
+            <div className="field-group composer-photos">
+              <div className="composer-photos-head">
+                <span>Photos</span>
+                <span className="character-count">
+                  {photos.length} / {MAX_PHOTOS}
+                </span>
+              </div>
+              {photos.length > 0 && (
+                <ul aria-label="Photos in this post">
+                  {photos.map((photo, index) => (
+                    <li key={photo.key} data-uploading={!photo.id || undefined}>
+                      {photo.preview && (
+                        // eslint-disable-next-line @next/next/no-img-element -- local previews and signed links
+                        <img src={photo.preview} alt={`Photo ${index + 1}`} />
+                      )}
+                      {!photo.id && (
+                        <span className="photo-state" role="status">
+                          <Loader2 className="animate-spin" size={16} />
+                          <span className="sr-only">Uploading photo</span>
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => dropPhoto(photo.key)}
+                        disabled={saving || !photo.id}
+                        aria-label={`Remove photo ${index + 1}`}
+                      >
+                        <X size={14} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <input
+                ref={picker}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                hidden
+                aria-label="Choose photos"
+                onChange={(event) => {
+                  const files = Array.from(event.target.files ?? []);
+                  event.target.value = "";
+                  if (files.length) void addPhotos(files);
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => picker.current?.click()}
+                disabled={saving || photos.length >= MAX_PHOTOS}
+              >
+                <ImagePlus size={15} />
+                Add photos
+              </Button>
+            </div>
             {error && (
               <div role="alert" className="form-error">
                 {error}
@@ -274,7 +400,7 @@ export function ComposerDialog({
                 >
                   Cancel
                 </Button>
-                <Button type="submit" disabled={empty || saving}>
+                <Button type="submit" disabled={empty || saving || uploading}>
                   {saving && <Loader2 className="animate-spin" size={15} />}
                   {!published
                     ? "Save draft"

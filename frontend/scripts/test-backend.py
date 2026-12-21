@@ -61,6 +61,7 @@ with contextlib.nullcontext(shared) if shared else tempfile.TemporaryDirectory(p
         **os.environ,
         "DATABASE_URL": "sqlite:///" + str(Path(directory) / "test.sqlite"),
         "JWT_SECRET_KEY": secrets.token_hex(32),
+        "MEDIA_DIR": str(Path(directory) / "media"),
     }
     catcher = socketserver.ThreadingTCPServer(("127.0.0.1", 0), MailCatcher)
     catcher.daemon_threads = True

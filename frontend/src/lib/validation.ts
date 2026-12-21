@@ -46,6 +46,10 @@ export const postSchema = z
       .min(1, "Add a thought before posting.")
       .max(2000, "Keep your thought to 2,000 characters or fewer."),
     published: z.boolean(),
+    photo_ids: z
+      .array(z.string().regex(/^[0-9a-f]{32}$/))
+      .max(4, "Add up to 4 photos.")
+      .optional(),
   })
   .strict();
 const commentText = z
