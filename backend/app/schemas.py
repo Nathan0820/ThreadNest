@@ -149,6 +149,12 @@ class UserResponse(BaseModel):
     created_at: datetime
     is_operator: bool = False
     email_verified: bool = False
+    is_private: bool = False
+
+
+class PrivacyUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    private: bool
 
 
 class ProfileResponse(BaseModel):
@@ -160,6 +166,9 @@ class ProfileResponse(BaseModel):
     following_count: int
     followed_by_me: bool
     follows_me: bool
+    is_private: bool
+    # A follow request from the viewer is waiting for this member's approval.
+    requested_by_me: bool
 
 
 class Connection(BaseModel):
@@ -176,7 +185,7 @@ class ConnectionPage(BaseModel):
 
 class ActivityItem(BaseModel):
     id: int
-    kind: Literal["follow", "like", "comment"]
+    kind: Literal["follow", "follow_request", "like", "comment"]
     actor_username: str
     actor_picture_id: str | None = None
     # Whether you follow the actor, for Follow back on new followers.

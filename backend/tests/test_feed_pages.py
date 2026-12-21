@@ -279,6 +279,7 @@ class ProfileTests(FeedFixture):
         self.assertEqual(response.json(), {
             "username": "alice", "picture_id": None, "post_count": 45,
             "follower_count": 0, "following_count": 0, "followed_by_me": False, "follows_me": False,
+            "is_private": False, "requested_by_me": False,
         })
         self.assertNotIn("alice@example.com", response.text)
 
