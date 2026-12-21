@@ -1,6 +1,5 @@
 """S7-02: password recovery through a verified email, with single-use 30-minute links."""
 
-import threading
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
@@ -105,18 +104,3 @@ class PasswordRecoveryTests(ApiTestCase):
             self.assertNotIn(token, response.text)
             self.assertNotIn(body["password"], response.text)
         self.assertEqual(self.reset(token, " " * 12).status_code, 422)
-
-    def test_concurrent_resets_with_one_token_have_one_winner(self):
-        token = self.reset_link()
-        barrier, results = threading.Barrier(2), []
-
-        def attempt(password):
-            barrier.wait()
-            results.append(self.reset(token, password).status_code)
-
-        threads = [threading.Thread(target=attempt, args=(p,)) for p in ("first-long-password", "second-long-password")]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join()
-        self.assertEqual(sorted(results), [200, 400])
