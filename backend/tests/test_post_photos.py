@@ -67,6 +67,7 @@ class PostPhotoTests(ApiTestCase):
         other = self.photo()
         for path, params in (
             (parts.path, {**query, "signature": "0" * 64}),
+            (parts.path, {**query, "signature": "é"}),
             (parts.path, {**query, "expires": str(int(query["expires"]) + 60)}),
             (f"/media/{photo_key(other)}", query),
         ):

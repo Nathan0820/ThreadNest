@@ -123,6 +123,6 @@ def local_photo(
     """Serve a signed link from the local folder. Hosted photos come straight from S3 instead."""
     key, remaining = f"posts/{name}", expires - int(time.time())
     path = storage.root / key if isinstance(storage, LocalStorage) else None
-    if remaining <= 0 or not hmac.compare_digest(signature, local_signature(key, expires)) or path is None or not path.is_file():
+    if remaining <= 0 or not hmac.compare_digest(signature.encode(), local_signature(key, expires).encode()) or path is None or not path.is_file():
         raise HTTPException(404, "Photo not found")
     return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": f"private, max-age={remaining}"})
