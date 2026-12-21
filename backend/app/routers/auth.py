@@ -115,7 +115,7 @@ def request_password_reset(
 
 @router.post(
     "/password-reset",
-    status_code=status.HTTP_204_NO_CONTENT,
+    response_model=schemas.PasswordResetResponse,
     responses={400: {"description": "Link is invalid, used or expired"}},
 )
 def reset_password(body: schemas.PasswordReset, db: Session = Depends(get_db)):
@@ -139,3 +139,5 @@ def reset_password(body: schemas.PasswordReset, db: Session = Depends(get_db)):
     db.commit()
     # Failed sign-ins before the reset shouldn't keep the member out with their new password.
     clear(db, f"login:email:{email}")
+    # The token proved the mailbox, so its holder may learn the address and sign straight in.
+    return {"email": email}

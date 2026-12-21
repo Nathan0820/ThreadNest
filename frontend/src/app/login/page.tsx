@@ -10,6 +10,7 @@ export default async function LoginPage({
     next?: string;
     reason?: string;
     registered?: string;
+    reset?: string;
   }>;
 }) {
   const [params, session] = await Promise.all([searchParams, getSession()]);
@@ -20,6 +21,7 @@ export default async function LoginPage({
       next={params.next}
       expired={params.reason === "expired"}
       registered={params.registered === "1"}
+      reset={params.reset === "1"}
     />
   );
 }

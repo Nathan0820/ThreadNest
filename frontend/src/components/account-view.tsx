@@ -7,6 +7,7 @@ import { ErrorState } from "@/components/feed-view";
 import { ThemeChoices } from "./appearance";
 import { CalendarDays, Heart, ArrowUpRight, Mail, LogOut } from "lucide-react";
 import { useHydrated } from "@/lib/use-hydrated";
+import { VerifyBanner } from "@/components/account-access";
 import { useApp } from "@/components/app-shell";
 import { ProfilePicture } from "@/components/profile-picture";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,7 @@ export function AccountView() {
           <p>The person behind your posts.</p>
         </div>
       </header>
+      {!user.email_verified && <VerifyBanner />}
       <section className="account-content">
         <section>
           <div className="account-identity">

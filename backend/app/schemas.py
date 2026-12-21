@@ -212,6 +212,10 @@ class PasswordRecovery(BaseModel):
         return value.lower()
 
 
+class PasswordResetResponse(BaseModel):
+    email: EmailStr
+
+
 class PasswordReset(EmailVerification):
     password: SecretStr = Field(min_length=12, max_length=128)
 
