@@ -67,7 +67,11 @@ export function AuthForm({
       router.refresh();
     } catch (failure) {
       setError(errorMessage(failure));
-      setLimited(failure instanceof ClientError && failure.status === 429);
+      setLimited(
+        !registering &&
+          failure instanceof ClientError &&
+          failure.status === 429,
+      );
       setBusy(false);
     }
   }
