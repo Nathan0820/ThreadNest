@@ -58,6 +58,7 @@ export const commentEditSchema = z.object({ content: commentText }).strict();
 export const commentSchema = commentEditSchema
   .extend({ client_id: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) })
   .strict();
+export const privacySchema = z.object({ private: z.boolean() }).strict();
 export const commentsOpenSchema = z.object({ open: z.boolean() }).strict();
 export const hiddenSchema = z
   .object({

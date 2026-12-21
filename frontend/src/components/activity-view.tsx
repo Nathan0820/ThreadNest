@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import {
   Bell,
   CheckCheck,
+  Clock,
   Heart,
   House,
   LockKeyhole,
@@ -20,12 +21,18 @@ import { timeAgo } from "@/components/post-card";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/user-avatar";
 import { clientRequest, errorMessage } from "@/lib/client-api";
-import { activityKey, unreadKey } from "@/lib/feeds";
+import { activityKey, refreshPeople, unreadKey } from "@/lib/feeds";
 import type { ActivityItem, ActivityPage } from "@/lib/types";
 
-const icons = { follow: UserPlus, like: Heart, comment: MessageCircle };
+const icons = {
+  follow: UserPlus,
+  follow_request: Clock,
+  like: Heart,
+  comment: MessageCircle,
+};
 const verbs = {
   follow: "started following you",
+  follow_request: "asked to follow you",
   like: "liked",
   comment: "commented on",
 };
@@ -80,6 +87,28 @@ export function ActivityView() {
       { revalidate: false },
     );
   }
+  // Approving turns the entry into "started following you"; declining removes it.
+  const [answering, setAnswering] = useState<number | null>(null);
+  async function answer(entry: ActivityItem, approve: boolean) {
+    open(entry);
+    setAnswering(entry.id);
+    try {
+      await clientRequest(
+        `/api/account/follow-requests/${entry.actor_username}`,
+        { method: approve ? "PUT" : "DELETE" },
+      );
+      toast.success(
+        approve
+          ? `${entry.actor_username} can now see your posts.`
+          : `Declined ${entry.actor_username}’s request.`,
+      );
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setAnswering(null);
+      await Promise.all([mutate(), refresh(unreadKey), refreshPeople(refresh)]);
+    }
+  }
   async function markAll() {
     setMarking(true);
     try {
@@ -128,7 +157,13 @@ export function ActivityView() {
                   <h2 className="activity-section">{label}</h2>
                   <ul>
                     {items.map((entry) => (
-                      <Entry key={entry.id} entry={entry} open={open} />
+                      <Entry
+                        key={entry.id}
+                        entry={entry}
+                        open={open}
+                        answer={answer}
+                        answering={answering === entry.id}
+                      />
                     ))}
                   </ul>
                 </li>
@@ -152,8 +187,8 @@ export function ActivityView() {
           </span>
           <h2>Nothing here yet.</h2>
           <p>
-            When someone follows you, or likes or comments on your posts, you’ll
-            see it here.
+            When someone follows you, asks to follow you, or likes or comments
+            on your posts, you’ll see it here.
           </p>
           <Button asChild variant="outline">
             <Link href="/">
@@ -170,13 +205,17 @@ export function ActivityView() {
 function Entry({
   entry,
   open,
+  answer,
+  answering,
 }: {
   entry: ActivityItem;
   open: (entry: ActivityItem) => void;
+  answer: (entry: ActivityItem, approve: boolean) => void;
+  answering: boolean;
 }) {
   const Icon = icons[entry.kind];
   const href =
-    entry.kind === "follow"
+    entry.kind === "follow" || entry.kind === "follow_request"
       ? `/people/${entry.actor_username}`
       : `/post/${entry.post_id}`;
   return (
@@ -199,6 +238,22 @@ function Entry({
           <blockquote>{entry.comment_content}</blockquote>
         )}
       </div>
+      {entry.kind === "follow_request" && (
+        <div className="request-actions">
+          <Button disabled={answering} onClick={() => answer(entry, true)}>
+            Approve
+            <span className="sr-only"> {entry.actor_username}</span>
+          </Button>
+          <Button
+            variant="outline"
+            disabled={answering}
+            onClick={() => answer(entry, false)}
+          >
+            Decline
+            <span className="sr-only"> {entry.actor_username}</span>
+          </Button>
+        </div>
+      )}
       {entry.kind === "follow" && (
         <FollowButton
           username={entry.actor_username}

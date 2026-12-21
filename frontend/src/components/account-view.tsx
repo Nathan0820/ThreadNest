@@ -5,13 +5,23 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ErrorState } from "@/components/feed-view";
 import { ThemeChoices } from "./appearance";
-import { CalendarDays, Heart, ArrowUpRight, Mail, LogOut } from "lucide-react";
+import {
+  CalendarDays,
+  Heart,
+  ArrowUpRight,
+  LockKeyhole,
+  Mail,
+  LogOut,
+  UsersRound,
+} from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
 import { useHydrated } from "@/lib/use-hydrated";
 import { VerifyBanner } from "@/components/account-access";
 import { useApp } from "@/components/app-shell";
 import { ProfilePicture } from "@/components/profile-picture";
 import { Button } from "@/components/ui/button";
-import { ClientError } from "@/lib/client-api";
+import { ClientError, clientRequest, errorMessage } from "@/lib/client-api";
 
 export function AccountView() {
   const {
@@ -100,6 +110,7 @@ export function AccountView() {
               </div>
             </dl>
           </section>
+          <Privacy key={String(user.is_private)} initial={!!user.is_private} />
           <section>
             <h2>Appearance</h2>
             <p>This browser remembers your choice.</p>
@@ -134,5 +145,60 @@ export function AccountView() {
         </div>
       </section>
     </>
+  );
+}
+
+// Public or private (P11). Both stay members-only; private asks you to approve each new follower.
+function Privacy({ initial }: { initial: boolean }) {
+  const router = useRouter();
+  const [isPrivate, setPrivate] = useState(initial);
+  const [saving, setSaving] = useState(false);
+  async function choose(value: boolean) {
+    if (value === isPrivate) return;
+    setSaving(true);
+    try {
+      await clientRequest("/api/account/privacy", {
+        method: "PUT",
+        body: { private: value },
+      });
+      setPrivate(value);
+      toast.success(
+        value
+          ? "Your account is private. New followers need your approval."
+          : "Your account is public. Waiting requests were approved.",
+      );
+      router.refresh();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <section>
+      <h2>Who can see your posts</h2>
+      <p>
+        Only signed-in members, either way. People who already follow you keep
+        following you.
+      </p>
+      <div className="themes privacy">
+        {(
+          [
+            [false, "All members", UsersRound],
+            [true, "Followers you approve", LockKeyhole],
+          ] as const
+        ).map(([value, label, Icon]) => (
+          <button
+            key={label}
+            aria-pressed={isPrivate === value}
+            disabled={saving}
+            onClick={() => choose(value)}
+          >
+            <Icon size={19} />
+            {label}
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }

@@ -6,6 +6,7 @@ export type User = {
   created_at: string;
   is_operator?: boolean;
   email_verified?: boolean;
+  is_private?: boolean;
 };
 export type Post = {
   id: number;
@@ -57,6 +58,9 @@ export type Profile = {
   following_count: number;
   followed_by_me: boolean;
   follows_me: boolean;
+  is_private: boolean;
+  // Your follow request is waiting for their approval.
+  requested_by_me: boolean;
 };
 export type Connection = {
   username: string;
@@ -71,7 +75,7 @@ export type ConnectionPage = {
 // One entry in your private Activity. post_title and comment_content are set for likes and comments.
 export type ActivityItem = {
   id: number;
-  kind: "follow" | "like" | "comment";
+  kind: "follow" | "follow_request" | "like" | "comment";
   actor_username: string;
   actor_picture_id: string | null;
   followed_by_me: boolean;

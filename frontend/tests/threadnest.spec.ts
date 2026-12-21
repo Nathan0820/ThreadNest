@@ -2029,3 +2029,92 @@ test("Sprint 7 demo: verify an email, recover a lost password, and a reused link
   await jinContext.close();
   await recovery.close();
 });
+
+test("Sprint 8 demo: a private account shows posts only to followers it approves", async ({
+  page: maya,
+  browser,
+}) => {
+  const jin = await browser.newPage({ baseURL: origin });
+  const omar = await browser.newPage({ baseURL: origin });
+  try {
+    const mayaUser = await register(maya, credentials("maya"));
+    const jinUser = await register(jin, credentials("jin"));
+    const omarUser = await register(omar, credentials("omar"));
+    const postId = await createPost(maya, "Members only");
+    const profile = "/people/" + mayaUser.username;
+    const button = (page: Page, label: string, name = mayaUser.username) =>
+      page.getByRole("button", { name: `${label} ${name}`, exact: true });
+
+    await jin.goto(profile);
+    await button(jin, "Follow").click();
+    await expect(button(jin, "Following")).toBeVisible();
+
+    await maya.goto("/account");
+    await maya.getByRole("button", { name: "Followers you approve" }).click();
+    await expect(
+      maya.getByRole("button", { name: "Followers you approve" }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    // Omar sees the name and counts only, and a direct link finds nothing.
+    await omar.goto(profile);
+    await expect(
+      omar.getByRole("heading", { name: "This account is private." }),
+    ).toBeVisible();
+    await expect(omar.locator(".profile-counts")).toContainText("1 post");
+    await expect(omar.getByText("Members only")).toHaveCount(0);
+    await button(omar, "Follow").click();
+    await expect(button(omar, "Requested")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await omar.goto(`/post/${postId}`);
+    await expect(
+      omar.getByRole("heading", { name: "Nothing to read here." }),
+    ).toBeVisible();
+    await omar.goto(profile + "/followers");
+    await expect(
+      omar.getByRole("heading", { name: "This account is private." }),
+    ).toBeVisible();
+
+    // Jin already followed, so nothing changes for him.
+    await jin.goto(profile);
+    await expect(jin.getByText("Members only")).toBeVisible();
+
+    await maya.goto("/activity");
+    await expect(maya.locator(".activity-list")).toContainText(
+      `${omarUser.username} asked to follow you`,
+    );
+    await button(maya, "Approve", omarUser.username).click();
+    await expect(maya.locator(".activity-list")).toContainText(
+      `${omarUser.username} started following you`,
+    );
+    await omar.goto(profile);
+    await expect(omar.getByText("Members only")).toBeVisible();
+    await expect(button(omar, "Following")).toBeVisible();
+
+    await maya.goto(profile + "/followers");
+    await button(maya, "Remove", jinUser.username).click();
+    await expect(maya.locator(".people-list")).not.toContainText(
+      jinUser.username,
+    );
+    await jin.goto(profile);
+    await expect(
+      jin.getByRole("heading", { name: "This account is private." }),
+    ).toBeVisible();
+    await button(jin, "Follow").click();
+    await expect(button(jin, "Requested")).toBeVisible();
+
+    // Going public approves the waiting request.
+    await maya.goto("/account");
+    await maya.getByRole("button", { name: "All members" }).click();
+    await expect(
+      maya.getByRole("button", { name: "All members" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await jin.goto(profile);
+    await expect(jin.getByText("Members only")).toBeVisible();
+    await expect(button(jin, "Following")).toBeVisible();
+  } finally {
+    await jin.close();
+    await omar.close();
+  }
+});

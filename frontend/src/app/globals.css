@@ -2519,3 +2519,18 @@
     padding: 16px;
   }
 }
+/* Approve and Decline on a follow request in Activity. */
+.activity-entry > .request-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+@media (max-width: 640px) {
+  .activity-entry > .request-actions {
+    margin-left: 54px;
+  }
+}
+/* Who can see your posts: two choices instead of three themes. */
+.themes.privacy {
+  grid-template-columns: repeat(2, 1fr);
+}
