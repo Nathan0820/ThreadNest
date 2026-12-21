@@ -170,12 +170,31 @@ Carried over: hosted email (no SES this sprint, see the review), `GATEWAY_SECRET
 
 Carried over: hosted email, `GATEWAY_SECRET` on the hosted app, the deployment alarm counting scanner 404s (see the review), and the hosting and budget decision, needed before Sprint 9.
 
-## Roadmap after Sprint 8
+## Sprint 9 · Photos
+
+**Demo** — Jin picks two photos for a post, one taken on a phone with its location in the file. The composer shows both, he removes one and adds another, and publishes. Maya sees the photos in Home and on the post, and the copy she downloads carries no location or camera data. A guest gets nothing, and a photo link copied more than five minutes ago no longer opens. Jin makes his account private: Omar, who isn’t approved, gets no photo links at all. Jin moves the post to drafts and the photos disappear for Maya; he deletes it and the files are removed from storage.
+
+| Order | Work item | Completion test |
+| --- | --- | --- |
+| S9-01 | Add photo storage and uploads. Migration `0012` adds `post_photos` (random `id`, `owner_id` and nullable `post_id` that cascade, `position`, `width`, `height`, `created_at`). A small storage module has an S3 backend (boto3, also used with MinIO in Compose) and a local-folder backend for tests. `POST /photos` takes one image (JPEG, PNG or WebP, 10 MB at most, 6,000 px per side at most), applies the EXIF orientation, re-encodes it as a JPEG of at most 2,048 px on the long side with no metadata, stores it under a random key and returns the photo without a post. Unattached photos older than a day are deleted the next time their owner uploads. | Only re-encoded JPEGs reach storage, with no EXIF, GPS or ICC text. Wrong types, oversized files, image bombs and truncated files get 413, 415 or 422 and store nothing. A failed upload to storage leaves no row. |
+| S9-02 | Attach and serve photos. Creating or editing a post takes `photo_ids` (up to 4, owned by the author and not attached elsewhere, kept in the given order). Post responses carry `photos` with `width`, `height` and a signed link that lasts 5 minutes, issued only when the viewer may read the post under the Sprint 8 rule. Drafts, hidden and unreadable posts issue no links. Deleting a post or an account deletes its files after the transaction commits; a failure is logged and the next sweep retries. | Two-account checks: a follower, a member who isn’t approved, a guest, a draft, an operator-hidden post and an expired link. Feeds stay one grouped query per page for photos. Deleting a post or an account leaves no object in storage. |
+| S9-03 | Add photos to the UI. The composer gets an Add photos button (up to 4), resizes each image in the browser before upload, and shows previews with Remove and an upload state. Post cards and the post page show a 1–4 photo grid that keeps its shape while loading, with alt text from the post title. A gateway route forwards uploads with `readBytes` and its own size cap. Adapt design screens 05 and 07; there is no screen for photos yet. | The e2e demo passes with three accounts. A failed upload shows a clear message and leaves the draft intact. Signing out and in as another member shows no previous member’s photos. |
+| S9-04 | Add the AWS pieces and the budget, as templates and scripts. A private S3 bucket (all public access blocked, encryption, TLS only, no listing for the app) and an API task role that can only read, write and delete objects under `posts/` in that bucket. The release script accepts only that role instead of none, and a guard rule checks both. An AWS Budgets alert at the agreed monthly amount. Applying them to the real account waits for approval at sprint close. | cfn-lint and the guard rules pass. Release tests reject any other task role and any wider policy. The runbook lists the new monthly costs. |
+
+**Storage decision.** Photos live in a private S3 bucket and reach the browser through short-lived signed links, not through the API. Videos in Sprint 10 will use the same path, and the API never streams large files. This needs an API task role, which the release has refused until now; the new role can touch only `posts/` in one bucket. MinIO stands in for S3 in Compose, and a local folder in unit and browser tests.
+
+**Photo decision.** Up to 4 photos per post. Unpublishing or hiding a post stops new links for its photos, and republishing brings them back. Deleting the post or the account deletes the files. A signed link already handed out keeps working until it expires, at most 5 minutes later.
+
+**Hosting decision.** Stay on the current AWS setup and add S3. Record a monthly budget with an AWS Budgets alert, with the amount chosen at sprint close. Alerts arrive late and stop nothing, so the runbook keeps the shutdown steps.
+
+**Backend exercise.** Measure re-encoding: time and peak memory for a 12-megapixel photo, and how many concurrent uploads fit in the API task’s memory, to set the upload limits. Compare serving through signed links with streaming through the API for a page of 20 posts with photos: response time, API CPU and bytes through the task.
+
+Carried over: hosted email (the new task role could later cover SES too), `GATEWAY_SECRET` on the hosted app, and the deployment alarm counting scanner 404s.
+
+## Roadmap after Sprint 9
 
 | Sprint | User outcome and scope | Backend lesson | Exit demo |
 | --- | --- | --- | --- |
-| — · Hosting decision | Choose where the app runs after the AWS free tier, including object storage for media. | Compare cost, cold starts and data migration. | The demo stays online within the agreed budget. |
-| 9 · Photos, P12 | Attach photos to posts. | Validate and re-encode uploads, store them in object storage and serve members-only signed links. | Jin posts a photo. Maya sees it; a guest and an expired link don’t. Deleting the post removes the file. |
 | 10 · Videos, P12 | Attach short videos (MP4, about 60 seconds and 50 MB) played in the browser. | Large uploads, size and type checks without transcoding, and storage and bandwidth cost. | Jin posts a short clip that plays for Maya. An oversized or non-MP4 file is rejected with a clear message. |
 | 11 · Pilot and review | Run the seven-day pilot in the PRD and fix the largest observed obstacle. | Produce reproducible aggregate queries, review errors and measure hosting usage. | Present outcomes against all five pilot targets, observed friction and a decision on the next feature. |
 
