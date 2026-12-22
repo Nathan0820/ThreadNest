@@ -1,15 +1,13 @@
 # One server
 
 The plan is in [Sprint 10](../../docs/product/sprints.md#sprint-10--one-server-then-videos).
-The demo runs here, and releases come from `sprint/10`. The steps for the move from the
-old setup are in [Moving to one server](move.md).
+The demo runs here, and releases come from `sprint/10`.
 
 | Template | Holds |
 | --- | --- |
 | [server.yaml](server.yaml) | The server, its data disk and address, the backup bucket, PostgreSQL, Caddy, the nightly backup, and the task definitions for the API, migrations and bootstrap |
 | [server-api.yaml](server-api.yaml) | The API service, created after the database has its logins and tables |
 | [monitoring.yaml](monitoring.yaml) | The alarms |
-| [move.yaml](move.yaml) | Temporary jobs that copy the old database |
 
 [deploy_aws.py](../../scripts/deploy_aws.py) applies them. Stack stages only preview the
 changes unless you add `--apply`.
@@ -57,8 +55,7 @@ migration on the server, then updates `threadnest-demo-server-api`.
   is touched.
 - If the new version doesn't become healthy, ECS puts the old one back and the release
   fails. Migrations are never undone, so they must work with the previous version too.
-- The deploy role needs the new permissions first: run `scripts/configure_cd.py` once
-  the stacks exist. After that, the old setup can't be released any more.
+- In a new account, run `scripts/configure_cd.py` once the stacks exist.
 - That role can run any container it registers on the server, which amounts to full
   access to the server. Only the release branch can use the role, so protect that branch.
 

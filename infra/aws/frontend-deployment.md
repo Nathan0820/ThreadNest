@@ -174,7 +174,7 @@ Amplify retains deployment snapshots. An explicit web rollback does not roll bac
 the API or database. Follow Amplify's environment rollback procedure and verify
 that the previous frontend remains compatible with the running backend. IAM and
 app cleanup are separate from routine release and require deliberate operator
-action; the existing [AWS cleanup guide](README.md#rollback-and-cleanup) covers the
+action; the existing [AWS cleanup guide](README.md#removing-everything) covers the
 backend resources.
 
 References: [Next.js support](https://docs.aws.amazon.com/amplify/latest/userguide/ssr-supported-features.html),

@@ -13,12 +13,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 REGION = "ap-southeast-1"
 PREFIX = "threadnest-demo-"
-COPIES = ROOT / ".memory" / "move"
 MACHINE_IMAGE = (
     "/aws/service/ecs/optimized-ami/amazon-linux-2023/arm64/recommended/image_id"
 )
-# One line per table: row count and checksum. Keep in step with move.yaml. ID counters are left out,
-# because they aren't part of a snapshot and move on while members write.
+# One line per table: row count and checksum, to compare two databases.
 FINGERPRINT = (
     "SELECT 'rows', relname, (xpath('/row/f/text()', query_to_xml(format("
     "'SELECT count(*) || '':'' || md5(coalesce(string_agg(t::text, '','' ORDER BY t::text COLLATE \"C\"), '''')) AS f FROM public.%I t'"
@@ -52,10 +50,6 @@ docker exec -i -e PGTZ=UTC "$db" psql -qAtX -F ' ' -v ON_ERROR_STOP=1 -U threadn
 {FINGERPRINT}
 SQL
 """
-
-
-def rows(text):
-    return sorted(line for line in text.splitlines() if line.startswith("rows "))
 
 
 class Setup:
@@ -118,30 +112,11 @@ class Setup:
             )
         print("Preview only. Run again with --apply to make these changes.")
 
-    def job(self, task, fargate=False, environment=None):
+    def job(self, task):
         """Run one task to the end; every container must succeed."""
-        foundation = self.outputs("foundation")
-        cluster = foundation["ClusterArn"]
+        cluster = self.outputs("foundation")["ClusterArn"]
         command = ["ecs", "run-task", "--cluster", cluster, "--task-definition", task]
-        command += ["--started-by", "threadnest-setup"]
-        if fargate:
-            network = {
-                "subnets": foundation["PublicSubnets"].split(","),
-                "securityGroups": [foundation["TaskSecurityGroup"]],
-                "assignPublicIp": "ENABLED",
-            }
-            command += ["--launch-type", "FARGATE", "--network-configuration"]
-            command.append(json.dumps({"awsvpcConfiguration": network}))
-        else:
-            command += ["--launch-type", "EC2"]
-        if environment:
-            overrides = [{"name": k, "value": v} for k, v in environment.items()]
-            command += ["--overrides"]
-            command.append(
-                json.dumps(
-                    {"containerOverrides": [{"name": "Dump", "environment": overrides}]}
-                )
-            )
+        command += ["--started-by", "threadnest-setup", "--launch-type", "EC2"]
         response = self.aws(*command)
         if response.get("failures") or not response.get("tasks"):
             raise RuntimeError("Task could not start: " + str(response.get("failures")))
@@ -156,7 +131,7 @@ class Setup:
                     raise RuntimeError(
                         "Task failed; read its log: " + current.get("stoppedReason", "")
                     )
-                return arn.rsplit("/", 1)[1]
+                return
             self.sleep(5)
         raise TimeoutError("Task still running after 7 minutes: " + arn)
 
@@ -205,36 +180,11 @@ class Setup:
         )["imageDetails"][0]["imageDigest"]
         print("Published: " + repository + "@" + digest, flush=True)
 
-    def copy(self, freeze):
-        """Dump the old RDS database to the backup bucket and keep its fingerprint here."""
-        task = self.outputs("move")["CopyTaskArn"]
-        choice = {"FREEZE": "yes" if freeze else "no"}
-        run = self.job(task, fargate=True, environment=choice)
-        group = self.outputs("foundation")["LogGroupName"]
-        for _ in range(12):
-            events = self.aws(
-                *["logs", "filter-log-events", "--log-group-name", group],
-                *["--log-stream-names", f"move/Dump/{run}", f"move/Upload/{run}"],
-            )["events"]
-            text = "\n".join(event["message"] for event in events)
-            copied = re.search(r"^copied (move-\w+\.dump)$", text, re.MULTILINE)
-            if copied and rows(text):
-                COPIES.mkdir(parents=True, exist_ok=True)
-                saved = COPIES / (copied[1] + ".rows")
-                saved.write_text("\n".join(rows(text)) + "\n")
-                print("Copied: " + copied[1], flush=True)
-                return
-            self.sleep(5)
-        raise TimeoutError("The copy finished, but its log is incomplete")
-
     def restore(self, dump):
         """Replace the server's database with a dump. The old one stays under another name."""
         if not re.fullmatch(r"[\w-]+\.dump", dump):
             raise ValueError("Give the file name of a dump in the backup bucket")
         server = self.outputs("server")
-        saved = COPIES / (dump + ".rows")
-        if dump.startswith("move-") and not saved.is_file():
-            raise ValueError("This copy's fingerprint is missing; make a new copy")
         if self.exists("server-api"):
             self.scale(0)
         link = self.aws(
@@ -246,15 +196,7 @@ class Setup:
         self.shell(download_script(link, old_name))
         print("The previous database is kept as " + old_name, flush=True)
         self.job(server["BootstrapTaskArn"])
-        restored = rows(self.shell(restore_script()))
-        print("\n".join(restored), flush=True)
-        if saved.is_file():
-            different = set(restored) ^ set(rows(saved.read_text()))
-            if different:
-                raise RuntimeError(
-                    "The restored data differs from the copy; the API stays off: "
-                    + ", ".join(sorted(different))
-                )
+        print(self.shell(restore_script()), flush=True)
         self.job(server["MigrationTaskArn"])
         if self.exists("server-api"):
             self.scale(1)
@@ -274,6 +216,7 @@ class Setup:
 def main():
     stages = {
         "status": "print the server's outputs",
+        "foundation": "foundation.json: network, secrets, images, logs, photos",
         "image": "publish --image and print its address",
         "server": "server.yaml; needs --image-uri the first time",
         "bootstrap": "create the database logins",
@@ -284,10 +227,6 @@ def main():
         "monitoring": "monitoring.yaml",
         "backup": "take a backup now",
         "restore": "replace the server's database with --dump",
-        "move": "move.yaml, the temporary copy jobs",
-        "copy": "copy the old database while the site keeps running",
-        "final-copy": "make the old site read-only, then copy",
-        "reopen": "allow writes on the old site again",
     }
     parser = argparse.ArgumentParser(
         description=__doc__,
@@ -307,7 +246,9 @@ def main():
         raise ValueError("AWS account mismatch; nothing was changed")
 
     stage = args.stage
-    if stage == "image":
+    if stage == "foundation":
+        setup.deploy("foundation", "foundation.json", {}, args.apply)
+    elif stage == "image":
         setup.publish(args.image)
     elif stage == "server":
         parameters = {"ImageUri": args.image_uri} if args.image_uri else {}
@@ -331,18 +272,11 @@ def main():
             "ServerAddress": server["Endpoint"].removeprefix("https://"),
         }
         setup.deploy("monitoring", "monitoring.yaml", parameters, args.apply)
-    elif stage == "move":
-        bucket = {"BackupBucketName": setup.outputs("server")["BackupBucketName"]}
-        setup.deploy("move", "move.yaml", bucket, args.apply)
     elif stage in ("bootstrap", "migrate", "backup"):
         output = {"bootstrap": "Bootstrap", "migrate": "Migration", "backup": "Backup"}
         setup.job(setup.outputs("server")[output[stage] + "TaskArn"])
-    elif stage in ("copy", "final-copy"):
-        setup.copy(freeze=stage == "final-copy")
     elif stage in ("stop", "start"):
         setup.scale(1 if stage == "start" else 0)
-    elif stage == "reopen":
-        setup.job(setup.outputs("move")["ReopenTaskArn"], fargate=True)
     elif stage == "restore":
         if not args.dump:
             parser.error("--dump is required")

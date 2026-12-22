@@ -215,8 +215,8 @@ revisions and ECR images are retained for explicit review and cleanup.
 The backend stage releases the API on the [single server](one-server.md); the frontend stage publishes
 Next.js to Tokyo Amplify `preview` after it succeeds. Initial infrastructure and
 hosting setup remain administrative operations. The pipeline does not provision
-Redis, rotate secrets, or promise production availability. Continue tracking the image findings and operational limitations in
-the [AWS guide](README.md). GitHub artifact retention is one day; ECR images and
+Redis, rotate secrets, or promise production availability. The setup itself is described in the
+[AWS guide](README.md). GitHub artifact retention is one day; ECR images and
 registered task-definition revisions have their own lifecycle.
 
 References: [GitHub OIDC with AWS](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws),
