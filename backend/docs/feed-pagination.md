@@ -42,9 +42,10 @@ member's complete counts, whichever `published` filter is used (S2-03).
   member feed.
 - **Stability:** a post created after page 1 doesn't shift later pages,
   because later pages start strictly after the cursor's position. It appears on
-  page 1 after a refresh. Publishing a draft keeps its original `created_at`, so
-  it takes its original place in the feed, not the top. Whether publishing
-  should move a post to the top is a product decision for S2-04.
+  page 1 after a refresh. Publishing a draft for the first time sets its
+  `created_at` to that moment, so it enters at the top. `ever_published`
+  (migration `0013`) remembers this: moving a post to drafts and publishing it
+  again keeps its date, so nobody can bump an old post.
 
 ## Rollout
 
@@ -97,7 +98,7 @@ interaction rows as the source of truth. The tradeoff is that database work
 grows with interactions on the selected posts even though the query count stays
 fixed. Revisit counters if measured read latency warrants the extra writes.
 
-`FeedQueryTests` verifies five statements for a populated page. PostgreSQL tests
+`FeedQueryTests` verifies six statements for a populated page (Sprint 9 added one for photos). PostgreSQL tests
 race two likes and two retries of the same comment, checking for one row in
 each case. Migration tests upgrade existing posts and check for empty interaction
 tables and open comments.
@@ -256,7 +257,7 @@ number of queries.
 
 Measured on the fixture with SQLite in tests. `FeedQueryTests` now checks
 that a page takes 5 statements (the grouped like and comment counts were added
-in Sprint 3) and sends 20 posts, however many likes or comments they have.
+in Sprint 3; Sprint 9's grouped photo query makes it 6) and sends 20 posts, however many likes or comments they have.
 Comments use the same cursor, oldest first (`page_of(..., newest_first=False)`).
 
 | Measure | Before pagination |

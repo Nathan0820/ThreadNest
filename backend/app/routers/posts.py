@@ -1,9 +1,10 @@
 import base64
 import binascii
+import logging
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response, status
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import and_, case, delete, func, or_, select
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -12,8 +13,10 @@ from .. import models, schemas
 from ..database import get_db
 from ..dependencies import get_current_user
 from ..rate_limits import limit_writes
+from ..storage import StorageError, get_storage, photo_key
 
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/posts", tags=["Posts"])
 
 
@@ -56,7 +59,7 @@ def require_author(post: models.Post, user: models.User) -> None:
 
 def with_counts(db: Session, posts: list[models.Post], user: models.User) -> list[models.Post]:
     """Set like and comment counts on every post with one grouped query each, not one per post."""
-    likes, comments = {}, {}
+    likes, comments, photos = {}, {}, {}
     if posts:
         ids = [post.id for post in posts]
         mine = func.max(case((models.Like.user_id == user.id, 1), else_=0))
@@ -71,10 +74,57 @@ def with_counts(db: Session, posts: list[models.Post], user: models.User) -> lis
             .filter(models.Comment.post_id.in_(ids))
             .group_by(models.Comment.post_id)
         )
+        # Callers pass only posts this viewer may read, so each gets fresh short-lived links.
+        storage = get_storage()
+        for photo in db.scalars(select(models.PostPhoto).where(models.PostPhoto.post_id.in_(ids))
+                                .order_by(models.PostPhoto.position)):
+            photos.setdefault(photo.post_id, []).append({
+                "id": photo.id, "width": photo.width, "height": photo.height, "url": storage.url(photo_key(photo.id)),
+            })
     for post in posts:
         post.like_count, post.liked_by_me = likes.get(post.id, (0, False))
         post.comment_count = comments.get(post.id, 0)
+        post.photos = photos.get(post.id, [])
     return posts
+
+
+def set_photos(db: Session, post: models.Post, photo_ids: list[str] | None) -> list[str]:
+    """Attach the author's photos to the post in order; return the ids it no longer uses."""
+    if photo_ids is None:
+        return []
+    claimed = db.scalars(select(models.PostPhoto).where(
+        models.PostPhoto.id.in_(photo_ids),
+        models.PostPhoto.owner_id == post.author_id,
+        or_(models.PostPhoto.post_id.is_(None), models.PostPhoto.post_id == post.id),
+    ).with_for_update()).all()
+    if len(claimed) != len(photo_ids):
+        raise HTTPException(status_code=422, detail="Photo not found. Upload it again.")
+    by_id = {photo.id: photo for photo in claimed}
+    dropped = db.scalars(select(models.PostPhoto).where(
+        models.PostPhoto.post_id == post.id, models.PostPhoto.id.not_in(photo_ids)
+    ).with_for_update()).all()
+    for photo in dropped:
+        photo.post_id, photo.position = None, 0
+    for position, photo_id in enumerate(photo_ids):
+        by_id[photo_id].post_id, by_id[photo_id].position = post.id, position
+    return [photo.id for photo in dropped]
+
+
+def discard_photos(db: Session, photo_ids: list[str]) -> None:
+    """After a commit: delete files no post uses. A failure leaves the row for the owner's next sweep."""
+    if not photo_ids:
+        return
+    storage, gone = get_storage(), []
+    for photo_id in photo_ids:
+        try:
+            storage.delete(photo_key(photo_id))
+            gone.append(photo_id)
+        except StorageError as exc:
+            logger.warning("Could not delete a removed photo: %s", exc)
+    if gone:
+        db.execute(delete(models.PostPhoto).where(
+            models.PostPhoto.id.in_(gone), models.PostPhoto.post_id.is_(None)))
+        db.commit()
 
 
 def insert_once(db: Session, model, **values) -> bool:
@@ -229,11 +279,13 @@ def create_post(
     db: Session = Depends(get_db),
     user=Depends(limit_writes),
 ):
-    new_post = models.Post(**post.model_dump(), author_id=user.id)
+    new_post = models.Post(**post.model_dump(exclude={"photo_ids"}), author_id=user.id, ever_published=post.published)
     db.add(new_post)
+    db.flush()
+    set_photos(db, new_post, post.photo_ids or [])
     db.commit()
     db.refresh(new_post)
-    return {"data": new_post}
+    return {"data": with_counts(db, [new_post], user)[0]}
 
 
 @router.get("/{post_id}", response_model=schemas.PostEnvelope)
@@ -254,9 +306,16 @@ def update_post(
 ):
     existing = visible_post(post_id, db, user, lock=True)
     require_author(existing, user)
-    for field, value in post.model_dump().items():
+    seen_before = existing.ever_published or existing.published
+    if post.published and not seen_before:
+        # A draft joins the feeds as new. Publishing it again later can't move it back to the top.
+        existing.created_at = datetime.now(timezone.utc)
+    existing.ever_published = seen_before or post.published
+    for field, value in post.model_dump(exclude={"photo_ids"}).items():
         setattr(existing, field, value)
+    dropped = set_photos(db, existing, post.photo_ids)
     db.commit()
+    discard_photos(db, dropped)
     db.refresh(existing)
     return {"data": with_counts(db, [existing], user)[0]}
 
@@ -269,8 +328,10 @@ def delete_post(
 ):
     post = visible_post(post_id, db, user, lock=True)
     require_author(post, user)
+    dropped = set_photos(db, post, [])  # detach first, so a failed file delete leaves a row to retry
     db.delete(post)
     db.commit()
+    discard_photos(db, dropped)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

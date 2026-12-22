@@ -1,6 +1,7 @@
 """Release safety tests: external AWS/Docker boundaries are replaced, no live resources."""
 
 import importlib.util
+import json
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -90,13 +91,78 @@ class ReleaseSafetyTests(unittest.TestCase):
         self.assertNotIn("revision", result)
         self.assertNotIn("taskDefinitionArn", result)
         self.assertEqual(baseline["containerDefinitions"][0]["image"], "old-image")
-        with self.assertRaises(ValueError):
-            cd.release_definition(
-                {**baseline, "taskRoleArn": "unexpected-role"},
-                "new",
-                "family",
-                self.revision,
-            )
+        # (role on the baseline, role this task kind may have)
+        for actual, expected in [
+            ("photo-role", None),
+            ("other-role", "photo-role"),
+            (None, "photo-role"),
+        ]:
+            with self.subTest(actual=actual), self.assertRaises(ValueError):
+                cd.release_definition(
+                    {**baseline, "taskRoleArn": actual},
+                    "new",
+                    "family",
+                    self.revision,
+                    expected,
+                )
+        allowed = cd.release_definition(
+            {**baseline, "taskRoleArn": "photo-role"},
+            "new",
+            "family",
+            self.revision,
+            "photo-role",
+        )
+        self.assertEqual(allowed["taskRoleArn"], "photo-role")
+
+    def test_only_the_exact_photo_policy_passes_the_role_check(self):
+        foundation = {"MediaBucketArn": "arn:aws:s3:::media"}
+        tasks = {"ApiTaskRoleArn": "arn:aws:iam::712723095486:role/photo-role"}
+        iam = self.release.iam
+
+        def role(document, inline=("PostPhotos",), attached=()):
+            iam.list_role_policies.return_value = {"PolicyNames": list(inline)}
+            iam.list_attached_role_policies.return_value = {
+                "AttachedPolicies": list(attached)
+            }
+            iam.get_role_policy.return_value = {"PolicyDocument": document}
+
+        policy = cd.photo_policy("arn:aws:s3:::media")
+        role(policy)
+        self.release.check_task_role(foundation, tasks)
+        iam.get_role_policy.assert_called_with(
+            RoleName="photo-role", PolicyName="PostPhotos"
+        )
+
+        def changed(**fields):
+            return {**policy, "Statement": [{**policy["Statement"][0], **fields}]}
+
+        for name, arguments in {
+            "whole bucket": (changed(Resource="arn:aws:s3:::media/*"),),
+            "other bucket": (cd.photo_policy("arn:aws:s3:::other"),),
+            "listing": (changed(Action=["s3:GetObject", "s3:ListBucket"]),),
+            "wildcard": (changed(Action="s3:*"),),
+            "second statement": (
+                {**policy, "Statement": policy["Statement"] * 2},
+            ),
+            "second inline policy": (policy, ["PostPhotos", "More"]),
+            "managed policy": (policy, ["PostPhotos"], [{"PolicyName": "Admin"}]),
+        }.items():
+            with self.subTest(name), self.assertRaises(ValueError):
+                role(*arguments)
+                self.release.check_task_role(foundation, tasks)
+        role(policy)
+        for missing in [({}, tasks), (foundation, {})]:
+            with self.assertRaisesRegex(ValueError, "Create the photo bucket"):
+                self.release.check_task_role(*missing)
+
+    def test_template_role_matches_the_policy_the_release_expects(self):
+        template = json.loads((ROOT / "infra" / "aws" / "tasks.json").read_text())
+        (inline,) = template["Resources"]["ApiTaskRole"]["Properties"]["Policies"]
+        self.assertEqual(inline["PolicyName"], "PostPhotos")
+        document = inline["PolicyDocument"]
+        resource = document["Statement"][0]["Resource"]["Fn::Sub"][0]
+        document["Statement"][0]["Resource"] = resource.replace("${BucketArn}", "arn")
+        self.assertEqual(document, cd.photo_policy("arn"))
 
     def test_account_mismatch_blocks_all_stack_reads_and_mutations(self):
         self.release.sts.get_caller_identity.return_value = {"Account": "wrong"}
@@ -119,7 +185,11 @@ class ReleaseSafetyTests(unittest.TestCase):
             self.release.deploy(
                 (
                     self.foundation,
-                    {"ApiTaskArn": "base-api", "MigrationTaskArn": "base-migration"},
+                    {
+                        "ApiTaskArn": "base-api",
+                        "ApiTaskRoleArn": "photo-role",
+                        "MigrationTaskArn": "base-migration",
+                    },
                     self.service,
                 ),
                 "image",
@@ -127,6 +197,9 @@ class ReleaseSafetyTests(unittest.TestCase):
             )
         self.release.update_service.assert_not_called()
         self.release.ecs.stop_task.assert_not_called()
+        api, migration = self.release.register.call_args_list
+        self.assertEqual(api.args[-1], "photo-role")
+        self.assertNotIn("photo-role", migration.args)
 
     def test_timeout_stops_only_the_started_migration_and_blocks_service(self):
         self.release.ecs.run_task.return_value = {

@@ -24,10 +24,12 @@ backend/
 │   ├── schemas.py       # Request and response validation
 │   ├── security.py      # Password hashing and JWT helpers
 │   ├── dependencies.py  # Authenticated-user dependency
+│   ├── storage.py       # Photo storage: S3, or a local folder
 │   └── routers/
 │       ├── auth.py      # Login
 │       ├── users.py     # Registration and current-user lookup
 │       ├── posts.py     # Member/personal feeds and author-protected writes
+│       ├── photos.py    # Photo uploads, re-encoded before storage
 │       └── health.py    # Process and database health checks
 ├── tests/               # Authentication, post authorization, and migration tests
 ├── migrations/          # Alembic schema history
@@ -268,6 +270,44 @@ read-then-write counter and per-process memory.
 Migration `0003` adds an optional picture ID and thumbnail to each user. Run
 `alembic upgrade head` before starting the updated API. Existing users keep
 their initial until they upload a picture. Downgrading removes saved pictures.
+
+### Post photos
+
+Migration `0012` adds `post_photos`. `POST /photos` takes one image as the raw
+request body with `Content-Type` `image/jpeg`, `image/png` or `image/webp`, at
+most 10 MB and 6,000 px per side (PNG and WebP also at most 8 megapixels), and answers `201` with `{"id", "width",
+"height"}`. The API turns it upright from its EXIF orientation, flattens any
+transparency onto white, shrinks it to 2,048 px on the long side and re-encodes
+it as a JPEG with no EXIF, GPS, comment or ICC data. Only that JPEG is stored,
+under `posts/<id>.jpg`. A wrong type gets `415`, a larger body `413`, and a file
+that isn't a readable image of that type or is over the pixel limits `422`; none
+of them store anything. A body that takes over 30 seconds gets `408`. If
+storage fails the answer is `503` and no row is saved. Each account may upload
+30 photos an hour, failed uploads included. A new photo belongs to no post; the uploader's photos that no
+post claims within a day are deleted on their next upload. Photos are re-encoded
+one at a time and at most four uploads, one per member, are held in memory; the
+[upload notes](docs/photo-uploads.md) explain why.
+
+Photos go to S3 when `MEDIA_BUCKET` is set (hosted, see the
+[AWS guide](../infra/aws/README.md#add-photo-storage-to-the-existing-demo)) and to
+the folder in `MEDIA_DIR` otherwise: `backend/media/` natively and the
+`media_data` volume in Compose. Downgrading drops the rows; remove the files by
+hand.
+
+`POST /posts` and `PUT /posts/{id}` take `photo_ids`: up to 4 of your own
+uploaded photos that no other post uses, in display order. A missing,
+foreign, already used or repeated ID gets `422`. On an edit, leaving
+`photo_ids` out keeps the current photos and a list replaces them; photos it
+drops are deleted. Every post response carries `photos` (`id`, `width`,
+`height`, `url`). Responses only ever include posts the viewer may read, so a
+draft, a hidden post or a private account's post never reaches anyone else's
+links. Each `url` works for 5 minutes and needs no sign-in, so treat it like
+the photo itself: S3 presigned links when hosted, and
+`/media/posts/<id>.jpg?expires=…&signature=…` (an HMAC with the JWT key) from
+the local folder. Deleting a post deletes its files after the commit; if that
+fails, the photo stays as an unclaimed row and the owner's next upload sweeps
+it. Deleting an account deletes all of its files the same way, but a failure
+there is only logged, because the rows are already gone.
 
 ### Likes
 

@@ -3,7 +3,7 @@
 ## Merge controls
 
 The [integration branch ruleset](https://github.com/Nathan0820/ThreadNest/rules/29960558)
-protects `main` and `sprint/1` to `sprint/8`. Changes go through a pull request. The four
+protects `main` and `sprint/1` to `sprint/9`. Changes go through a pull request. The four
 required checks are the backend, Docker, AWS infrastructure and frontend jobs
 listed in the [CI guide](../../backend/docs/ci.md). GitHub Actions must report
 each result. Force pushes and branch deletion are blocked. No second reviewer
@@ -11,7 +11,7 @@ is required. The rules allow a passing PR to merge without updating its base.
 
 Keep check names aligned with the ruleset. At setup, `main` did not yet contain
 the workflow. Its first integration PR needs to include the workflow so the
-required checks can run. Deployment jobs run after a merge to `sprint/8` and
+required checks can run. Deployment jobs run after a merge to `sprint/9` and
 are intentionally excluded from the required checks.
 
 ## Grant operator rights
@@ -52,6 +52,14 @@ aws --profile threadnest --region ap-southeast-1 cloudwatch describe-alarms \
   --alarm-name-prefix threadnest-demo-monitoring \
   --query 'MetricAlarms[].[AlarmName,StateValue,StateReason]'
 ```
+
+## Budget alert
+
+The demo account has a USD 25 monthly budget, created outside these templates. It
+emails at USD 5, 15 and 25, and when the forecast passes 25. [budget.yaml](budget.yaml)
+is for an account without one and is not deployed. Alerts can
+arrive hours late and stop nothing. To stop the spending, follow
+[Rollback and cleanup](README.md#rollback-and-cleanup): the service stack goes first.
 
 ## Cost review on 19 December 2026
 

@@ -117,7 +117,7 @@
         "com.aws.cloudformation.Context": {
           "why": "Fargate agent receives only this task kind's startup secrets",
           "must": [
-            "Application containers have no AWS API task role.",
+            "Startup only. The API's own AWS access is ApiTaskRole; database jobs have no task role.",
             "ECR authentication token requires wildcard resource; image pulls are repository scoped."
           ]
         }
@@ -220,7 +220,7 @@
         "com.aws.cloudformation.Context": {
           "why": "Fargate agent receives only this task kind's startup secrets",
           "must": [
-            "Application containers have no AWS API task role.",
+            "Startup only. The API's own AWS access is ApiTaskRole; database jobs have no task role.",
             "ECR authentication token requires wildcard resource; image pulls are repository scoped."
           ]
         }
@@ -333,8 +333,86 @@
         "com.aws.cloudformation.Context": {
           "why": "Fargate agent receives only this task kind's startup secrets",
           "must": [
-            "Application containers have no AWS API task role.",
+            "Startup only. The API's own AWS access is ApiTaskRole; database jobs have no task role.",
             "ECR authentication token requires wildcard resource; image pulls are repository scoped."
+          ]
+        }
+      }
+    },
+    "ApiTaskRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole",
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                },
+                "ArnLike": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:*"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "PostPhotos",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:GetObject",
+                    "s3:PutObject",
+                    "s3:DeleteObject"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": [
+                      "${BucketArn}/posts/*",
+                      {
+                        "BucketArn": {
+                          "Fn::ImportValue": {
+                            "Fn::Sub": "${FoundationStack}-MediaBucketArn"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "Threadnest"
+          },
+          {
+            "Key": "Environment",
+            "Value": "demo"
+          }
+        ]
+      },
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "the API stores, signs links for and deletes post photos",
+          "must": [
+            "Only the API task uses this role.",
+            "scripts/release_aws.py refuses a release if this policy differs from its own copy; change both together."
           ]
         }
       }
@@ -355,6 +433,12 @@
         "ExecutionRoleArn": {
           "Fn::GetAtt": [
             "ApiExecutionRole",
+            "Arn"
+          ]
+        },
+        "TaskRoleArn": {
+          "Fn::GetAtt": [
+            "ApiTaskRole",
             "Arn"
           ]
         },
@@ -393,6 +477,20 @@
               {
                 "Name": "DB_USER",
                 "Value": "threadnest_app"
+              },
+              {
+                "Name": "MEDIA_BUCKET",
+                "Value": {
+                  "Fn::ImportValue": {
+                    "Fn::Sub": "${FoundationStack}-MediaBucketName"
+                  }
+                }
+              },
+              {
+                "Name": "AWS_DEFAULT_REGION",
+                "Value": {
+                  "Ref": "AWS::Region"
+                }
               }
             ],
             "Secrets": [
@@ -740,6 +838,14 @@
     "BootstrapTaskArn": {
       "Value": {
         "Ref": "BootstrapTask"
+      }
+    },
+    "ApiTaskRoleArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "ApiTaskRole",
+          "Arn"
+        ]
       }
     }
   },

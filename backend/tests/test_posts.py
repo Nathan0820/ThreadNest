@@ -106,6 +106,39 @@ class PostOwnershipTests(ApiTestCase):
         # A rejected edit leaves the original post as it was.
         self.assertEqual(self.client.get(path, headers=self.headers[0]).json()["data"], post)
 
+    def test_first_publish_dates_a_draft_and_republishing_keeps_that_date(self):
+        draft = self.create(title="Draft", published=False)
+        older = self.create(title="Older")
+        path = f"/posts/{draft['id']}"
+
+        def save(**changes):
+            response = self.client.put(path, json={**self.payload, "title": "Draft", **changes}, headers=self.headers[0])
+            self.assertEqual(response.status_code, 200, response.text)
+            return response.json()["data"]["created_at"]
+
+        def home():
+            return [post["id"] for post in self.client.get("/posts", headers=self.headers[1]).json()["items"]]
+
+        self.assertEqual(save(published=False), draft["created_at"])
+        published_at = save()
+        self.assertGreater(published_at, older["created_at"])
+        self.assertEqual(home(), [draft["id"], older["id"]])
+        newer = self.create(title="Newer")
+        self.assertEqual(save(content="Edited"), published_at)
+        self.assertEqual(save(published=False), published_at)
+        self.assertEqual(save(), published_at)
+        self.assertEqual(home(), [newer["id"], draft["id"], older["id"]])
+
+    def test_a_post_published_before_the_flag_existed_keeps_its_date(self):
+        # The previous API version, still running during a rollout, doesn't set ever_published.
+        post = self.create()
+        with self.session_factory() as session:
+            session.query(models.Post).update({"ever_published": False})
+            session.commit()
+        for published in (False, True):
+            changed = self.client.put(f"/posts/{post['id']}", json={**self.payload, "published": published}, headers=self.headers[0])
+            self.assertEqual(changed.json()["data"]["created_at"], post["created_at"])
+
     def test_other_user_cannot_change_post(self):
         post = self.create()
         path = f"/posts/{post['id']}"

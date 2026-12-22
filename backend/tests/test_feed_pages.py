@@ -233,7 +233,7 @@ class OwnerPageTests(FeedFixture):
 class FeedQueryTests(FeedFixture):
     """A feed read sends one page in five statements, however many posts, likes or comments exist."""
 
-    def test_first_page_sends_20_posts_in_five_statements(self):
+    def test_first_page_sends_20_posts_in_six_statements(self):
         from sqlalchemy import event
 
         with self.session_factory() as session:
@@ -261,9 +261,9 @@ class FeedQueryTests(FeedFixture):
         self.assertEqual(len(items), 20)
         self.assertTrue(all(item["like_count"] == 2 and item["liked_by_me"] for item in items))
         self.assertTrue(all(item["comment_count"] == 2 for item in items))
-        # Auth's user lookup, one posts query, one batched author load, grouped like and comment counts.
+        # Auth's user lookup, one posts query, one batched author load, grouped like and comment counts, photos.
         self.assertEqual(len(posts), 1)
-        self.assertEqual(len(statements), 5)
+        self.assertEqual(len(statements), 6)
 
 
 if __name__ == "__main__":

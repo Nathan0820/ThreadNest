@@ -17,7 +17,7 @@ from botocore.config import Config
 
 REGION = "ap-southeast-1"
 REPOSITORY = "Nathan0820/ThreadNest"
-BRANCH = "refs/heads/sprint/8"
+BRANCH = "refs/heads/sprint/9"
 
 
 def verify_context(revision, environment=None):
@@ -31,11 +31,25 @@ def verify_context(revision, environment=None):
         or environment.get("GITHUB_SHA") != revision
     ):
         raise ValueError(
-            "Only the matching sprint/8 push may release from GitHub Actions"
+            "Only the matching sprint/9 push may release from GitHub Actions"
         )
 
 
-def release_definition(definition, image_uri, family, revision):
+def photo_policy(bucket_arn):
+    """The only AWS access the API may have; keep in step with ApiTaskRole in tasks.json."""
+    return {
+        "Version": "2012-10-17",
+        "Statement": [
+            {
+                "Effect": "Allow",
+                "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+                "Resource": bucket_arn + "/posts/*",
+            }
+        ],
+    }
+
+
+def release_definition(definition, image_uri, family, revision, task_role=None):
     """Clone baseline configuration without copying server-generated ECS attributes."""
     allowed = {
         "taskRoleArn",
@@ -58,8 +72,10 @@ def release_definition(definition, image_uri, family, revision):
     result = {
         key: deepcopy(value) for key, value in definition.items() if key in allowed
     }
-    if definition.get("taskRoleArn"):
-        raise ValueError("Baseline tasks must not acquire an AWS application task role")
+    if definition.get("taskRoleArn") != task_role:
+        raise ValueError(
+            "Only the API may have a task role, and only the one from the tasks stack"
+        )
     containers = result.get("containerDefinitions", [])
     if len(containers) != 1 or not containers[0].get("readonlyRootFilesystem"):
         raise ValueError("Expected one read-only application container")
@@ -85,6 +101,7 @@ class Release:
         self.cf = session.client("cloudformation", region_name=REGION, config=options)
         self.ecs = session.client("ecs", region_name=REGION, config=options)
         self.ecr = session.client("ecr", region_name=REGION, config=options)
+        self.iam = session.client("iam", region_name=REGION, config=options)
 
     def stack(self, name):
         return self.cf.describe_stacks(StackName=self.prefix + "-" + name)["Stacks"][0]
@@ -112,7 +129,27 @@ class Release:
             raise ValueError(
                 "ECR repository does not belong to the expected account and region"
             )
+        self.check_task_role(foundation, tasks)
         return foundation, tasks, service
+
+    def check_task_role(self, foundation, tasks):
+        role, bucket = tasks.get("ApiTaskRoleArn"), foundation.get("MediaBucketArn")
+        if not role or not bucket:
+            raise ValueError(
+                "Create the photo bucket and API task role first; see infra/aws/README.md"
+            )
+        name = role.rsplit("/", 1)[1]
+        attached = self.iam.list_attached_role_policies(RoleName=name)
+        inline = self.iam.list_role_policies(RoleName=name)["PolicyNames"]
+        if (
+            attached["AttachedPolicies"]
+            or inline != ["PostPhotos"]
+            or self.iam.get_role_policy(RoleName=name, PolicyName="PostPhotos")[
+                "PolicyDocument"
+            ]
+            != photo_policy(bucket)
+        ):
+            raise ValueError("The API task role allows more than post photos")
 
     def publish(self, local_image, repository, revision):
         image = json.loads(
@@ -154,12 +191,12 @@ class Release:
             raise ValueError("ECR did not return a valid immutable digest")
         return repository + "@" + digest
 
-    def register(self, baseline_arn, image_uri, kind, revision):
+    def register(self, baseline_arn, image_uri, kind, revision, task_role=None):
         definition = self.ecs.describe_task_definition(taskDefinition=baseline_arn)[
             "taskDefinition"
         ]
         payload = release_definition(
-            definition, image_uri, self.prefix + "-cd-" + kind, revision
+            definition, image_uri, self.prefix + "-cd-" + kind, revision, task_role
         )
         return self.ecs.register_task_definition(**payload)["taskDefinition"][
             "taskDefinitionArn"
@@ -280,7 +317,9 @@ class Release:
 
     def deploy(self, prepared, image_uri, revision):
         foundation, tasks, service = prepared
-        api = self.register(tasks["ApiTaskArn"], image_uri, "api", revision)
+        api = self.register(
+            tasks["ApiTaskArn"], image_uri, "api", revision, tasks["ApiTaskRoleArn"]
+        )
         migration = self.register(
             tasks["MigrationTaskArn"], image_uri, "migrate", revision
         )

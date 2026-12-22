@@ -35,6 +35,8 @@ htmlcov/
 .codex/
 .agents/
 .superpowers/
+.claude/worktrees/
+.obsidian/
 
 # Frontend dependencies and generated files
 node_modules/
@@ -53,3 +55,5 @@ coverage/
 
 # Public AWS RDS trust anchors, required by the deployment image.
 !backend/certs/rds-ap-southeast-1-bundle.pem
+# Local photo storage (backend/app/storage.py LocalStorage)
+backend/media/

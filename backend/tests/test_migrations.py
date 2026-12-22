@@ -126,13 +126,24 @@ class MigrationTests(unittest.TestCase):
             self.assertNotIn("activities", inspect(connection).get_table_names())
             self.assertEqual(connection.execute(text("SELECT count(*) FROM likes")).scalar_one(), 3)
 
+    def test_first_publication_migration_marks_published_posts_and_downgrades(self):
+        with self.engine.begin() as connection:
+            command.upgrade(migration_config(connection), "0012")
+            connection.execute(text("INSERT INTO posts (id, title, content, published) VALUES (20, 'out', 'kept', true), (21, 'draft', 'kept', false)"))
+            command.upgrade(migration_config(connection), "head")
+            rows = connection.execute(text("SELECT id, ever_published FROM posts ORDER BY id")).all()
+            self.assertEqual([(row.id, bool(row.ever_published)) for row in rows], [(20, True), (21, False)])
+            command.downgrade(migration_config(connection), "0012")
+            self.assertNotIn("ever_published", {c["name"] for c in inspect(connection).get_columns("posts")})
+            self.assertEqual(connection.execute(text("SELECT count(*) FROM posts")).scalar_one(), 2)
+
     def test_adopts_matching_legacy_database_and_preserves_rows(self):
         with self.engine.begin() as connection:
             command.upgrade(migration_config(connection), "0001")
             connection.execute(text("INSERT INTO posts (id, title, content) VALUES (20, 'legacy', 'unchanged')"))
             connection.exec_driver_sql("DROP TABLE alembic_version")
             adopt_database(connection)
-            self.assertEqual(connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one(), "0011")
+            self.assertEqual(connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one(), "0013")
             self.assertEqual(connection.execute(text("SELECT content FROM posts WHERE id = 20")).scalar_one(), "unchanged")
             with self.assertRaisesRegex(RuntimeError, "already uses Alembic"):
                 adopt_database(connection)

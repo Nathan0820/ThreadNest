@@ -442,7 +442,8 @@ export function AppShell({
                   <div className="writing-counts">
                     <Link href="/mine">
                       <strong>{writing?.published_total ?? "—"}</strong>Shared
-                      with members
+                      with{" "}
+                      {session.user?.is_private ? "your followers" : "members"}
                     </Link>
                     <Link href="/drafts">
                       <strong>{writing?.draft_total ?? "—"}</strong>Private
@@ -532,9 +533,10 @@ export function AppShell({
             </DialogDescription>
           </DialogHeader>
           <p className="text-sm leading-7 text-muted-foreground">
-            Only signed-in members can read published posts. Drafts are private
-            to their author. You’re always in control of editing or deleting
-            your own posts.
+            Only signed-in members can read published posts, or only followers
+            you approve if your account is private. Drafts are private to their
+            author. You’re always in control of editing or deleting your own
+            posts.
           </p>
         </DialogContent>
       </Dialog>

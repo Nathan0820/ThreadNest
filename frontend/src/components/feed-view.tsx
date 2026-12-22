@@ -345,7 +345,9 @@ export function FeedView({ scope }: { scope: FeedScope }) {
             ) : (
               <>
                 <UsersRound size={14} />
-                Only signed-in members can read these posts.
+                {user?.is_private
+                  ? "Only followers you approve can read these posts."
+                  : "Only signed-in members can read these posts."}
               </>
             )}
           </p>
@@ -439,6 +441,10 @@ export function PostDetail({ id }: { id: string }) {
     clientRequest,
     { shouldRetryOnError: false },
   );
+  const post = data?.data;
+  const mine = !!user && post?.author_id === user.id;
+  // Your own setting is fresher than the one cached with the post.
+  const isPrivate = mine ? user.is_private : post?.author_is_private;
   return (
     <>
       <header className="detail-header">
@@ -460,7 +466,12 @@ export function PostDetail({ id }: { id: string }) {
               <strong>
                 {data.data.published ? (
                   <>
-                    <UsersRound size={15} /> Signed-in members
+                    <UsersRound size={15} />{" "}
+                    {!isPrivate
+                      ? "Signed-in members"
+                      : mine
+                        ? "Followers you approve"
+                        : "Followers the author approves"}
                   </>
                 ) : (
                   <>
@@ -469,14 +480,12 @@ export function PostDetail({ id }: { id: string }) {
                 )}
               </strong>
               <p>Who can change it</p>
-              <strong>
-                {user?.id === data.data.author_id
-                  ? "Only you"
-                  : "Only the author"}
-              </strong>
+              <strong>{mine ? "Only you" : "Only the author"}</strong>
               <p>
                 {data.data.published
-                  ? "Sharing the link still requires sign-in."
+                  ? isPrivate
+                    ? "Sharing the link won’t let anyone else in."
+                    : "Sharing the link still requires sign-in."
                   : "Sharing the link won’t give anyone access."}
               </p>
             </section>

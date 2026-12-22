@@ -17,6 +17,22 @@ class PostCreate(PostBase):
 
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
     content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+    # Photos from POST /photos, in display order. On an edit, leaving it out keeps the current ones.
+    photo_ids: list[Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]] | None = Field(default=None, max_length=4)
+
+    @field_validator("photo_ids")
+    @classmethod
+    def distinct_photos(cls, value):
+        if value is not None and len(set(value)) != len(value):
+            raise ValueError("Each photo can appear once")
+        return value
+
+
+class PostPhoto(BaseModel):
+    id: str
+    width: int
+    height: int
+    url: str
 
 
 class PostResponse(PostBase):
@@ -26,12 +42,14 @@ class PostResponse(PostBase):
     author_id: int | None
     author_username: str | None = None
     author_picture_id: str | None = None
+    author_is_private: bool = False
     created_at: datetime
     like_count: int = 0
     liked_by_me: bool = False
     comment_count: int = 0
     comments_open: bool = True
     hidden: bool = False
+    photos: list[PostPhoto] = []
 
 
 class HiddenSetting(BaseModel):
@@ -277,3 +295,11 @@ class MyComment(LikedPost):
 class MyCommentPage(BaseModel):
     items: list[MyComment]
     next_cursor: str | None
+
+
+class PhotoResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    width: int
+    height: int

@@ -1,4 +1,5 @@
 import os
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -9,6 +10,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.database import get_db
 from app.main import app
+from app.storage import get_storage
 from alembic import command
 from tests.support import migration_config
 
@@ -23,7 +25,11 @@ class ApiTestCase(unittest.TestCase):
         )
         self.addCleanup(self.engine.dispose)
         self.session_factory = sessionmaker(bind=self.engine)
-        self.enterContext(patch.dict(os.environ, {"JWT_SECRET_KEY": TEST_SIGNING_KEY}))
+        self.media_root = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, {"JWT_SECRET_KEY": TEST_SIGNING_KEY, "MEDIA_DIR": self.media_root}))
+        os.environ.pop("MEDIA_BUCKET", None)
+        get_storage.cache_clear()
+        self.addCleanup(get_storage.cache_clear)
         event.listen(self.engine, "connect", lambda connection, _: connection.execute("PRAGMA foreign_keys=ON"))
         with self.engine.begin() as connection:
             command.upgrade(migration_config(connection), "head")

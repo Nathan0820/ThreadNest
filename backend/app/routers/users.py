@@ -11,7 +11,7 @@ from ..database import get_db
 from ..dependencies import get_current_user
 from ..rate_limits import SIGNUP_PER_ADDRESS, VERIFY_EMAILS_PER_ACCOUNT, client_address, hit, limit_writes
 from ..security import hash_password, verify_password
-from .posts import insert_once, notify, page_of, page_params, with_counts
+from .posts import discard_photos, insert_once, notify, page_of, page_params, with_counts
 
 
 router = APIRouter(prefix="/users", tags=["Access Control"])
@@ -64,15 +64,18 @@ def delete_account(
     # A changed hash means the account was replaced while the password was checked.
     if user is None or user.password_hash != password_hash:
         raise HTTPException(status_code=401, detail="Account no longer exists")
+    photo_ids = [row.id for row in db.query(models.PostPhoto.id).filter_by(owner_id=user.id)]
     db.query(models.Post).filter_by(author_id=user.id).delete(synchronize_session=False)
     # Counters aren't foreign keys: drop this account's, so a reused ID or email starts fresh.
     keys = [
-        f"write:user:{user.id}", f"verify:user:{user.id}",
+        f"write:user:{user.id}", f"verify:user:{user.id}", f"photo:user:{user.id}",
         f"login:email:{user.email}", f"recovery:email:{user.email}",
     ]
     db.query(models.RateLimit).filter(models.RateLimit.key.in_(keys)).delete(synchronize_session=False)
     db.delete(user)
     db.commit()
+    # The rows went with the account, so a file that fails to delete is only logged.
+    discard_photos(db, photo_ids)
 
 
 Username = Path(pattern=r"^[A-Za-z0-9_]{3,30}$")

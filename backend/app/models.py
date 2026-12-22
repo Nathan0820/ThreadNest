@@ -20,9 +20,15 @@ class Post(Base):
     def author_picture_id(self):
         return self.author.picture_id if self.author is not None else None
 
+    @property
+    def author_is_private(self):
+        return self.author is not None and self.author.is_private
+
     title = Column(String, nullable=False)
     content = Column(String, nullable=False)
     published = Column(Boolean, server_default="TRUE", nullable=False)
+    # Stays true once members could read the post, so publishing it again keeps its first date.
+    ever_published = Column(Boolean, server_default=false(), nullable=False)
     comments_open = Column(Boolean, server_default=true(), nullable=False)
     # Set by an operator; a hidden post is treated like a draft for everyone but its author.
     hidden_at = Column(TIMESTAMP(timezone=True), nullable=True)
@@ -256,4 +262,25 @@ class AccountToken(Base):
     token_hash = Column(String(64), nullable=False)
     expires_at = Column(TIMESTAMP(timezone=True), nullable=False)
     used_at = Column(TIMESTAMP(timezone=True), nullable=True)
+    created_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now(), default=lambda: datetime.now(timezone.utc))
+
+
+class PostPhoto(Base):
+    """A re-encoded JPEG in media storage under photo_key(id). post_id stays empty until a post claims it."""
+
+    __tablename__ = "post_photos"
+    __table_args__ = (CheckConstraint("position BETWEEN 0 AND 3", name="ck_post_photos_position"),)
+
+    id = Column(String(32), primary_key=True)
+    owner_id = Column(
+        Integer, ForeignKey("users.id", name="fk_post_photos_owner_id_users", ondelete="CASCADE"),
+        nullable=False, index=True,
+    )
+    post_id = Column(
+        Integer, ForeignKey("posts.id", name="fk_post_photos_post_id_posts", ondelete="CASCADE"),
+        nullable=True, index=True,
+    )
+    position = Column(Integer, nullable=False, server_default="0")
+    width = Column(Integer, nullable=False)
+    height = Column(Integer, nullable=False)
     created_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now(), default=lambda: datetime.now(timezone.utc))
