@@ -117,7 +117,7 @@ All of them email through the monitoring stack's topic.
 | --- | --- | --- |
 | Availability | The site's health check fails for 3 of 5 minutes | Amplify, the API and the database |
 | ServerDown | AWS's own server checks fail for 5 minutes | The server in the EC2 console; reboot it |
-| CertificateExpiring | Under 36 hours left, or it can't be read for 15 minutes | `WebTask` logs, and that port 80 is open |
+| CertificateExpiring | Under 36 hours left, or it stays unreadable (this takes longer than 15 minutes to show) | `WebTask` logs, and that port 80 is open |
 | BackupMissing | No backup uploaded for 26 hours | `BackupTask` logs, and the schedule |
 | DiskFilling | A disk was over 70% full at the last nightly backup | `BackupTask` logs say which disk |
 
