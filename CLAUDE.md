@@ -81,7 +81,7 @@ environment (Docker, native Postgres, AWS) has its own database.
 ## CI/CD and infrastructure
 
 - `.github/workflows/ci.yml` runs four checks on PRs into `main`/`sprint/**` and pushes to them.
-- **Pushes to the current release branch (`sprint/8`) also deploy to AWS.** It moves to the next
+- **Pushes to the current release branch (`sprint/9`) also deploy to AWS.** It moves to the next
   `sprint/N` only when a sprint closes.
 - Don't run commands that change real AWS resources unless the user explicitly asks. Runbooks are
   in `infra/aws/*.md`.

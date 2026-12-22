@@ -29,11 +29,11 @@ def validate_revision(revision):
         raise ValueError("A full Git commit SHA is required")
     if os.environ.get("GITHUB_ACTIONS") == "true" and (
         os.environ.get("GITHUB_EVENT_NAME") != "push"
-        or os.environ.get("GITHUB_REF") != "refs/heads/sprint/8"
+        or os.environ.get("GITHUB_REF") != "refs/heads/sprint/9"
         or os.environ.get("GITHUB_REPOSITORY") != "Nathan0820/ThreadNest"
         or os.environ.get("GITHUB_SHA") != revision
     ):
-        raise ValueError("Only the matching sprint/8 push may deploy the frontend")
+        raise ValueError("Only the matching sprint/9 push may deploy the frontend")
 
 
 def frontend_only(config):
@@ -224,7 +224,7 @@ class FrontendRelease:
                     "SourceType": "PREBUILT_ARTIFACT",
                 }
             },
-            Description="Tested sprint/8 revision " + revision,
+            Description="Tested sprint/9 revision " + revision,
             Tags={"Project": "Threadnest", "Revision": revision},
         )
         deployment_id = result["DeploymentId"]

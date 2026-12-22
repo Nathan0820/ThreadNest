@@ -170,7 +170,7 @@ def main():
         "branch_policies"
     ]
     if any(
-        rule["name"] != "sprint/8" or rule.get("type", "branch") != "branch"
+        rule["name"] != "sprint/9" or rule.get("type", "branch") != "branch"
         for rule in rules
     ):
         raise ValueError(
@@ -180,7 +180,7 @@ def main():
         github(
             "environments/" + ENVIRONMENT + "/deployment-branch-policies",
             "POST",
-            {"name": "sprint/8", "type": "branch"},
+            {"name": "sprint/9", "type": "branch"},
         )
     provider = (
         "arn:aws:iam::"
@@ -220,7 +220,7 @@ def main():
             RoleName=ROLE,
             AssumeRolePolicyDocument=json.dumps(policies["trust"]),
             MaxSessionDuration=3600,
-            Description="GitHub OIDC release access for the Threadnest sprint/8 demo",
+            Description="GitHub OIDC release access for the Threadnest sprint/9 demo",
             Tags=[
                 {"Key": "Project", "Value": "Threadnest"},
                 {"Key": "ManagedBy", "Value": "ThreadnestCD"},
@@ -245,7 +245,7 @@ def main():
             {"name": name, "value": value},
         )
     print(
-        "OIDC role, sprint/8-only environment, and non-secret deployment variables configured. No app release performed."
+        "OIDC role, sprint/9-only environment, and non-secret deployment variables configured. No app release performed."
     )
 
 
