@@ -1,11 +1,15 @@
-# Threadnest AWS demo
+# Threadnest AWS demo (old setup)
+
+> This page describes the setup that the [single server](one-server.md) replaced. It was
+> created with the version of `scripts/deploy_aws.py` on the old release branch, and the
+> current script can't change its stacks.
 
 This deploys the modular monolith to Singapore (`ap-southeast-1`) using ECS
 Express Mode on Fargate and private RDS PostgreSQL. AWS supplies an HTTPS hostname;
 a domain is optional. Frontend hosting and deployment use
 [Amplify Gen 3 in Tokyo](frontend-deployment.md); Redis is not provisioned.
 
-## Current demo
+## The old demo
 
 API docs: https://th-9fd1d55b3927448886414debda46cddf.ecs.ap-southeast-1.on.aws/docs
 
@@ -110,10 +114,6 @@ CloudFormation's account-aware pre-deployment validation runs separately during
 deployment, followed by live application checks.
 
 ## Deploy
-
-This page describes the setup that the [single server](one-server.md) replaced. It was
-created with the version of `scripts/deploy_aws.py` on the old release branch, and the
-current script can't change its stacks.
 
 Use a temporary AWS CLI login and verify the account. No long-lived keys or AWS
 credentials belong in the repository.

@@ -62,10 +62,15 @@ aws --profile threadnest --region ap-southeast-1 cloudwatch describe-alarms \
 The demo account has a USD 25 monthly budget, created outside these templates. It
 emails at USD 5, 15 and 25, and when the forecast passes 25. [budget.yaml](budget.yaml)
 is for an account without one and is not deployed. Alerts can
-arrive hours late and stop nothing. To stop the spending, follow
-[Rollback and cleanup](README.md#rollback-and-cleanup): the service stack goes first.
+arrive hours late and stop nothing. To stop the spending, stop
+the server in the EC2 console: `deploy_aws.py --stage stop` stops only the API. The disks
+and the address still cost a little. While the old setup exists, also follow its
+[Rollback and cleanup](README.md#rollback-and-cleanup).
 
 ## Cost review on 19 December 2026
+
+This covers the old setup. The server's estimate is in
+[Sprint 10](../../docs/product/sprints.md#sprint-10--one-server-then-videos).
 
 Cost Explorer returned `DataUnavailableException` for both the monthly and
 recent daily queries. Actual spend, credits and month-over-month changes

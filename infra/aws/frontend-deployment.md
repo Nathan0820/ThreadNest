@@ -65,7 +65,7 @@ These are server-side Amplify environment variables, not committed values:
 
 | Variable | Value/source |
 | --- | --- |
-| `API_BASE_URL` | Existing service stack's HTTPS endpoint in Singapore |
+| `API_BASE_URL` | The server stack's `Endpoint` output |
 | `APP_ORIGIN` | Actual stable Amplify environment URL |
 | `NODE_ENV` | `production` |
 | `RELEASE_REVISION` | Exact tested Git commit |
