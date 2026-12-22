@@ -17,7 +17,7 @@ RULES = {
     "server-api.yaml": "server.guard",
 }
 paths = [INFRA / name for name in RULES]
-subprocess.run([str(Path(sys.executable).with_name("cfn-lint")), "-t", *map(str, paths), str(INFRA / "monitoring.yaml"), str(INFRA / "budget.yaml"), "-r", "ap-southeast-1"], check=True)
+subprocess.run([str(Path(sys.executable).with_name("cfn-lint")), "-t", *map(str, paths), str(INFRA / "monitoring.yaml"), str(INFRA / "move.yaml"), str(INFRA / "budget.yaml"), "-r", "ap-southeast-1"], check=True)
 failed = False
 for path in paths:
     result = guardpycfn.validate_with_guard(path.read_text(), (INFRA / RULES[path.name]).read_text(), True)

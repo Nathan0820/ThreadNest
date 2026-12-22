@@ -3,13 +3,17 @@
 The plan is in [Sprint 10](../../docs/product/sprints.md#sprint-10--one-server-then-videos).
 **These templates are not applied yet.** The demo still runs on the foundation, tasks
 and service stacks, and releases still come from `sprint/9` with that branch's scripts.
-The move is S10-03.
+The steps for the move are in [Moving to one server](move.md).
 
 | Template | Holds |
 | --- | --- |
 | [server.yaml](server.yaml) | The server, its data disk and address, the backup bucket, PostgreSQL, Caddy, the nightly backup, and the task definitions for the API, migrations and bootstrap |
 | [server-api.yaml](server-api.yaml) | The API service, created after the database has its logins and tables |
 | [monitoring.yaml](monitoring.yaml) | The alarms |
+| [move.yaml](move.yaml) | Temporary jobs that copy the old database |
+
+[deploy_aws.py](../../scripts/deploy_aws.py) applies them. Stack stages only preview the
+changes unless you add `--apply`.
 
 Stack names: `threadnest-demo-server`, `threadnest-demo-server-api` and the existing
 `threadnest-demo-monitoring`.
@@ -69,13 +73,7 @@ A backup needs 256 MB, and so does a migration. The server has room for one of t
 a time, so a release at 03:00 can fail to start its migration. Rerun the failed job.
 
 To take a backup by hand, before risky work for example:
-
-```sh
-aws ecs run-task --cluster CLUSTER_ARN --launch-type EC2 --task-definition BACKUP_TASK_ARN
-```
-
-`BACKUP_TASK_ARN` is the server stack's `BackupTaskArn` output. `CLUSTER_ARN` is the
-foundation stack's `ClusterArn` output.
+`python3 scripts/deploy_aws.py --account-id ACCOUNT --stage backup`.
 
 ## Restore a backup
 
@@ -85,37 +83,25 @@ the dump is lost, so take a fresh backup first if the database still works.
 
 Don't merge or release anything until the restore is finished.
 
-1. Update the server stack's `ImageUri` to the image the API runs now, through a change
-   set. The bootstrap and migration tasks in steps 6 and 8 use it, and the image
-   registry keeps only the last ten images. Then set the API service's desired count
-   to 0, so nothing writes.
-2. On your own computer, download the chosen dump and make a link to it that expires in
-   10 minutes: `aws s3 presign s3://BUCKET/FILE --expires-in 600`. The server itself
-   can't read the bucket.
-3. Open a Session Manager session on the server and find the database container with
-   `sudo docker ps`. Call it `DB` below. Download the dump:
-   `curl -fo /tmp/restore.dump 'LINK'`.
-4. Check that `/tmp/restore.dump` has the expected size.
-5. Keep the damaged database under another name, and create an empty one:
+1. Give the server stack the image the API runs now. The restore's own jobs use it, and
+   the image registry keeps only the last ten:
+   `python3 scripts/deploy_aws.py --account-id ACCOUNT --stage server --image-uri IMAGE`,
+   then again with `--apply`.
+2. Pick a file in the backup bucket and restore it:
+   `python3 scripts/deploy_aws.py --account-id ACCOUNT --stage restore --dump FILE`.
+3. Sign in and check a few posts. Once you're sure, drop the previous database.
 
-   ```sh
-   sudo docker exec DB psql -U threadnestadmin -d postgres \
-     -c 'ALTER DATABASE threadnest RENAME TO threadnest_old' -c 'CREATE DATABASE threadnest'
-   ```
+The restore stops the API, renames the current database to `threadnest_until_…`, creates
+an empty one, runs bootstrap, loads the dump all or nothing, runs the migrations and
+starts the API again. If a step fails, the API stays off and the previous database is
+still there under its new name. Fix the cause and run the command again.
 
-6. Run the `BootstrapTaskArn` task the same way as the manual backup. Wait for exit
-   code 0.
-7. Restore, all or nothing:
+To drop the previous database, open a Session Manager session and find the database
+container with `sudo docker ps`:
 
-   ```sh
-   sudo docker exec -i DB pg_restore --exit-on-error --single-transaction \
-     -U threadnestadmin -d threadnest < /tmp/restore.dump
-   ```
-
-8. Run the `MigrationTaskArn` task and wait for exit code 0. The dump can be older than
-   the API's latest migration.
-9. Compare a few row counts, set the desired count back to 1, and sign in. Then delete
-   `/tmp/restore.dump`, and drop `threadnest_old` once you're sure.
+```sh
+sudo docker exec CONTAINER psql -U threadnestadmin -d postgres -c 'DROP DATABASE threadnest_until_…'
+```
 
 Photos aren't in the dump. A photo deleted after the dump stays deleted.
 
