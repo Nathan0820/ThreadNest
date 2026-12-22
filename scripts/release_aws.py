@@ -36,7 +36,7 @@ def verify_context(revision, environment=None):
 
 
 def photo_policy(bucket_arn):
-    """The only AWS access the API may have; keep in step with ApiTaskRole in tasks.json."""
+    """The only AWS access the API may have; keep in step with ApiTaskRole in server.yaml."""
     return {
         "Version": "2012-10-17",
         "Statement": [
@@ -74,7 +74,7 @@ def release_definition(definition, image_uri, family, revision, task_role=None):
     }
     if definition.get("taskRoleArn") != task_role:
         raise ValueError(
-            "Only the API may have a task role, and only the one from the tasks stack"
+            "Only the API may have a task role, and only the one from the server stack"
         )
     containers = result.get("containerDefinitions", [])
     if len(containers) != 1 or not containers[0].get("readonlyRootFilesystem"):
@@ -114,8 +114,8 @@ class Release:
         if self.sts.get_caller_identity()["Account"] != self.account:
             raise ValueError("AWS account mismatch; no release changes made")
         foundation = self.outputs(self.stack("foundation"))
-        tasks = self.outputs(self.stack("tasks"))
-        service = self.stack("service")
+        server = self.outputs(self.stack("server"))
+        service = self.stack("server-api")
         if service["StackStatus"] not in {
             "CREATE_COMPLETE",
             "UPDATE_COMPLETE",
@@ -129,14 +129,16 @@ class Release:
             raise ValueError(
                 "ECR repository does not belong to the expected account and region"
             )
-        self.check_task_role(foundation, tasks)
-        return foundation, tasks, service
+        if not re.fullmatch(r"https://\d{1,3}(\.\d{1,3}){3}", server["Endpoint"]):
+            raise ValueError("Unexpected server address")
+        self.check_task_role(foundation, server)
+        return foundation, server, service
 
-    def check_task_role(self, foundation, tasks):
-        role, bucket = tasks.get("ApiTaskRoleArn"), foundation.get("MediaBucketArn")
+    def check_task_role(self, foundation, server):
+        role, bucket = server.get("ApiTaskRoleArn"), foundation.get("MediaBucketArn")
         if not role or not bucket:
             raise ValueError(
-                "Create the photo bucket and API task role first; see infra/aws/README.md"
+                "Create the photo bucket and API task role first; see infra/aws/one-server.md"
             )
         name = role.rsplit("/", 1)[1]
         attached = self.iam.list_attached_role_policies(RoleName=name)
@@ -157,8 +159,8 @@ class Release:
                 ["docker", "image", "inspect", local_image], text=True
             )
         )[0]
-        if (image["Os"], image["Architecture"]) != ("linux", "amd64"):
-            raise ValueError("Only the CI-tested Linux amd64 image can be released")
+        if (image["Os"], image["Architecture"]) != ("linux", "arm64"):
+            raise ValueError("Only the CI-tested Linux arm64 image can be released")
         if (
             image.get("Config", {})
             .get("Labels", {})
@@ -206,16 +208,8 @@ class Release:
         response = self.ecs.run_task(
             cluster=foundation["ClusterArn"],
             taskDefinition=task_arn,
-            launchType="FARGATE",
-            platformVersion="LATEST",
+            launchType="EC2",
             startedBy="threadnest-cd",
-            networkConfiguration={
-                "awsvpcConfiguration": {
-                    "subnets": foundation["PublicSubnets"].split(","),
-                    "securityGroups": [foundation["TaskSecurityGroup"]],
-                    "assignPublicIp": "ENABLED",
-                }
-            },
         )
         if response.get("failures") or len(response.get("tasks", [])) != 1:
             raise RuntimeError("Migration task could not start; service update blocked")
@@ -254,7 +248,6 @@ class Release:
         self.cf.update_stack(
             StackName=service["StackName"],
             UsePreviousTemplate=True,
-            Capabilities=["CAPABILITY_IAM"],
             Parameters=[
                 {
                     "ParameterKey": item["ParameterKey"],
@@ -271,21 +264,19 @@ class Release:
             StackName=service["StackName"],
             WaiterConfig={"Delay": 10, "MaxAttempts": 180},
         )
-        updated = self.stack("service")
+        updated = self.stack("server-api")
         parameters = {
             item["ParameterKey"]: item["ParameterValue"]
             for item in updated["Parameters"]
         }
         if parameters.get("ApiTaskArn") != api_arn:
             raise RuntimeError("Service stack is not using the expected release task")
-        outputs = self.outputs(updated)
-        service_arn = outputs["ServiceArn"]
+        service_arn = self.outputs(updated)["ServiceArn"]
         cluster_arn = service_arn.rsplit("/", 1)[0].replace(":service/", ":cluster/")
         self.wait_for_rollout(cluster_arn, service_arn, api_arn)
-        return outputs["Endpoint"]
 
     def wait_for_rollout(self, cluster_arn, service_arn, api_arn):
-        # Express can finish the stack update before DescribeServices catches up.
+        # The stack update can finish before DescribeServices catches up.
         for attempt in range(13):
             if attempt:
                 self.sleep(10)
@@ -316,12 +307,12 @@ class Release:
         )
 
     def deploy(self, prepared, image_uri, revision):
-        foundation, tasks, service = prepared
+        foundation, server, service = prepared
         api = self.register(
-            tasks["ApiTaskArn"], image_uri, "api", revision, tasks["ApiTaskRoleArn"]
+            server["ApiTaskArn"], image_uri, "api", revision, server["ApiTaskRoleArn"]
         )
         migration = self.register(
-            tasks["MigrationTaskArn"], image_uri, "migrate", revision
+            server["MigrationTaskArn"], image_uri, "migrate", revision
         )
         previous = next(
             item["ParameterValue"]
@@ -335,11 +326,8 @@ class Release:
                     f"## Backend release\n\n- Commit: `{revision}`\n- Image: `{image_uri}`\n- Previous API task (rollback): `{previous}`\n- New API task: `{api}`\n- Migration task: `{migration}`\n"
                 )
         self.migrate(foundation, migration)
-        endpoint = self.update_service(service, api)
-        if not re.fullmatch(
-            r"https://[a-z0-9-]+\.ecs\.ap-southeast-1\.on\.aws", endpoint
-        ):
-            raise ValueError("Unexpected AWS health-check endpoint")
+        self.update_service(service, api)
+        endpoint = server["Endpoint"]
         with urlopen(endpoint + "/health/ready", timeout=15) as response:
             if response.status != 200 or json.load(response) != {"status": "ok"}:
                 raise RuntimeError("Release readiness check failed")
@@ -385,7 +373,7 @@ def main():
     prepared = release.prepare()
     if args.check_only:
         print(
-            "Identity and existing foundation/task/service stack checks passed; no release changes made."
+            "Identity and existing foundation/server/server-api stack checks passed; no release changes made."
         )
         return
     uri = release.publish(args.image, prepared[0]["RepositoryUri"], args.revision)

@@ -3,6 +3,7 @@ let disks = Resources.*[ Type == "AWS::EC2::Volume" ]
 let groups = Resources.*[ Type == "AWS::EC2::SecurityGroup" ]
 let buckets = Resources.*[ Type == "AWS::S3::Bucket" ]
 let tasks = Resources.*[ Type == "AWS::ECS::TaskDefinition" ]
+let statements = Resources.*[ Type == "AWS::IAM::Role" Properties.Policies exists ].Properties.Policies[*].PolicyDocument.Statement[*]
 let services = Resources.*[ Type == "AWS::ECS::Service" ]
 
 rule server_without_ssh_or_shared_credentials when %servers !empty {
@@ -55,14 +56,24 @@ rule bounded_read_only_containers when %tasks !empty {
 
 rule each_role_only_does_its_job when %tasks !empty {
     Resources.ApiTask.Properties.TaskRoleArn."Fn::GetAtt" == "ApiTaskRole.Arn"
-    Resources.*[ Type == "AWS::ECS::TaskDefinition" Properties.TaskRoleArn exists ].Properties.ContainerDefinitions[*].Command[3] == "app.main:app"
+    Resources.BackupTask.Properties.TaskRoleArn."Fn::GetAtt" == "BackupTaskRole.Arn"
+    Resources.*[ Type == "AWS::ECS::TaskDefinition" Properties.TaskRoleArn exists ].Properties.TaskRoleArn."Fn::GetAtt" IN ["ApiTaskRole.Arn", "BackupTaskRole.Arn"]
+    Resources.*[ Type == "AWS::ECS::TaskDefinition" Properties.TaskRoleArn."Fn::GetAtt" == "ApiTaskRole.Arn" ].Properties.ContainerDefinitions[*].Command[3] == "app.main:app"
+    Resources.*[ Type == "AWS::ECS::TaskDefinition" Properties.TaskRoleArn."Fn::GetAtt" == "BackupTaskRole.Arn" ].Properties.ContainerDefinitions[*].Name IN ["Dump", "Upload"]
+    Resources.BackupTaskRole.Properties.Policies[*].PolicyDocument.Statement[*] {
+        Action[*] == "s3:PutObject"
+        Resource."Fn::Sub" == "${BackupBucket.Arn}/*"
+    }
     Resources.ApiTaskRole.Properties.Policies[*].PolicyDocument.Statement[*] {
         Action[*] IN ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
         Resource."Fn::Sub"[0] == "${BucketArn}/posts/*"
     }
     Resources.ServerRole.Properties.Policies !exists
     Resources.ServerRole.Properties.ManagedPolicyArns[*]."Fn::Sub" IN ["arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonEC2ContainerServiceforEC2Role", "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"]
-    Resources.*[ Type == "AWS::IAM::Role" Properties.Policies exists ].Properties.Policies[*].PolicyDocument.Statement[*].Action[*] IN ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "secretsmanager:GetSecretValue", "ecr:GetAuthorizationToken", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability"]
+    %statements.Action[*] IN ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "secretsmanager:GetSecretValue", "ecr:GetAuthorizationToken", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability", "ecs:RunTask", "iam:PassRole"]
+    %statements[ some Action[*] == "ecs:RunTask" ].Resource.Ref == "BackupTask"
+    %statements[ some Action[*] == "iam:PassRole" ].Resource[*]."Fn::GetAtt" IN ["MigrationExecutionRole.Arn", "BackupTaskRole.Arn"]
+    %statements[ Resource == "*" ].Action[*] == "ecr:GetAuthorizationToken"
     Resources.*[ Type == "AWS::IAM::ManagedPolicy" ] empty
     Resources.*[ Type == "AWS::IAM::Policy" ] empty
 }

@@ -1,5 +1,9 @@
 # Continuous deployment
 
+> This describes the live setup, released from `sprint/9`. On `sprint/10` the scripts
+> already target the single server: see [One server](one-server.md#releases). This page
+> is updated when the site moves (S10-03).
+
 Threadnest releases the existing AWS demo backend after a successful push to
 `sprint/9`, including a feature PR merge. A frontend deployment job follows a
 successful backend release. See the

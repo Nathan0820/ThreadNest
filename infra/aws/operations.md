@@ -24,6 +24,9 @@ service. The app database role already has `UPDATE` on `users`.
 
 ## Monitoring
 
+> This describes the live stack. `monitoring.yaml` on this branch is the version for the
+> [single server](one-server.md#alarms), so don't apply it before the move (S10-03).
+
 The separate `threadnest-demo-monitoring` stack in Singapore uses
 [monitoring.yaml](monitoring.yaml). EventBridge invokes a Lambda every minute.
 It requests the preview's public `/api/health` endpoint, which calls FastAPI

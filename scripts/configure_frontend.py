@@ -128,7 +128,7 @@ def main():
         )
     backend = session.client(
         "cloudformation", region_name="ap-southeast-1"
-    ).describe_stacks(StackName="threadnest-demo-service")["Stacks"][0]
+    ).describe_stacks(StackName="threadnest-demo-server")["Stacks"][0]
     endpoint = next(
         item["OutputValue"]
         for item in backend["Outputs"]

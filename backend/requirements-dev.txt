@@ -1,4 +1,5 @@
 -r requirements.txt
 httpx==0.29.0
+PyYAML==6.0.5
 
 -r ../scripts/requirements-deployment.txt
