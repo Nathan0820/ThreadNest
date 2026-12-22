@@ -11,6 +11,7 @@ Code: `backend/app/routers/photos.py`, `backend/app/storage.py`, `frontend/src/l
 3. The photo waits without a post. Creating or editing a post claims it through `photo_ids` (4 at most, yours only, in order).
 4. `with_counts()` returns a signed link that lasts 5 minutes.
 
+- Uploads must fit the API's 512 MB: one encoder thread, four uploads in memory, one per member, and 8 MP at most for PNG and WebP. Read `backend/docs/photo-uploads.md` before raising any of them.
 - On an edit, leaving out `photo_ids` keeps the photos; a list replaces them.
 - Files are deleted **after** the commit. If that fails, the unclaimed row stays and the owner's next upload retries it.
 - Photos nobody claims within a day are swept on the owner's next upload.

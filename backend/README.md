@@ -275,15 +275,18 @@ their initial until they upload a picture. Downgrading removes saved pictures.
 
 Migration `0012` adds `post_photos`. `POST /photos` takes one image as the raw
 request body with `Content-Type` `image/jpeg`, `image/png` or `image/webp`, at
-most 10 MB and 6,000 px per side, and answers `201` with `{"id", "width",
+most 10 MB and 6,000 px per side (PNG and WebP also at most 8 megapixels), and answers `201` with `{"id", "width",
 "height"}`. The API turns it upright from its EXIF orientation, flattens any
 transparency onto white, shrinks it to 2,048 px on the long side and re-encodes
 it as a JPEG with no EXIF, GPS, comment or ICC data. Only that JPEG is stored,
 under `posts/<id>.jpg`. A wrong type gets `415`, a larger body `413`, and a file
-that isn't a readable image of that type `422`; none of them store anything. If
+that isn't a readable image of that type or is over the pixel limits `422`; none
+of them store anything. A body that takes over 30 seconds gets `408`. If
 storage fails the answer is `503` and no row is saved. Each account may upload
-30 photos an hour. A new photo belongs to no post; the uploader's photos that no
-post claims within a day are deleted on their next upload.
+30 photos an hour, failed uploads included. A new photo belongs to no post; the uploader's photos that no
+post claims within a day are deleted on their next upload. Photos are re-encoded
+one at a time and at most four uploads, one per member, are held in memory; the
+[upload notes](docs/photo-uploads.md) explain why.
 
 Photos go to S3 when `MEDIA_BUCKET` is set (hosted, see the
 [AWS guide](../infra/aws/README.md#add-photo-storage-to-the-existing-demo)) and to
