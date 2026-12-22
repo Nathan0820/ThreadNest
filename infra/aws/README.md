@@ -111,54 +111,16 @@ deployment, followed by live application checks.
 
 ## Deploy
 
-Use a temporary AWS CLI login profile and verify the intended account. No long-lived
-keys or AWS credentials belong in the repository. The CLI helper requires an
-explicit expected account ID and refuses an identity mismatch. Foundation
-creation also requires an active Free Plan; the helper never upgrades the account.
+The setup described here was created with the `sprint/9` version of
+`scripts/deploy_aws.py`. On `sprint/10` that script sets up the
+[single server](one-server.md) instead and can't change the live stacks.
 
-```powershell
-aws sts get-caller-identity --profile threadnest
-python3 scripts/deploy_aws.py --account-id YOUR_ACCOUNT_ID --stage all
-```
+Use a temporary AWS CLI login and verify the account. No long-lived keys or AWS
+credentials belong in the repository.
 
-`all` assumes the named local Linux image has already passed the checks above.
-It creates/updates the foundation, publishes that image, resolves its digest,
-creates task definitions, bootstraps a new database, migrates, then deploys the
-HTTPS service. It stops on any job failure. The same digest runs migrations and
-serves API traffic. The first database creation can take several minutes. The helper checks ECS,
-load-balancer and autoscaling service-linked roles before provisioning, and waits
-briefly when it creates them. These account-level roles remain shared prerequisites
-and are not deleted with the app.
-
-For learning and diagnosis, stages are also available separately:
-
-1. `--stage foundation` creates the base resources, including billable RDS.
-2. `--stage image` pushes `--image` and prints its immutable ECR digest URI.
-3. `--stage tasks --image-uri ECR_URI_AT_SHA256` defines jobs and the API.
-4. `--stage bootstrap` initializes database logins; use only for first setup or explicit role repair.
-5. `--stage migrate` applies schema migrations and grants.
-6. `--stage service` creates/updates public traffic using the prepared API task.
-7. `--stage status` reports the AWS-provided endpoint and service ARN.
-
-The default stage is `status`, a read-only check. Parameters `--profile`, `--prefix`
-and `--postgres-version` are available. The region is intentionally restricted
-to Singapore because networking, CA trust and cost assumptions were checked there.
-The PostgreSQL minor version must be available for `db.t4g.micro` in that region.
-
-For an existing service, `all` skips master bootstrap and runs migrations using the
-migrator account. If first setup was interrupted, run bootstrap/migrate explicitly
-before the service stage. A service-stage command is an explicit operator action;
-use `all` to enforce the normal migration-before-service order automatically.
-
-The API starts with an empty AWS database. Local accounts and data are not uploaded.
-Open the endpoint's `/docs`, register a new test account, log in, and authorize with
-the token alone. Check two users cannot edit each other's posts or see private drafts.
-
-Initial infrastructure deployment remains manual. For routine releases, the
-[continuous deployment workflow](continuous-deployment.md) promotes the tested
-image after successful `sprint/9` push checks, using a branch-restricted GitHub
-environment and OIDC. It becomes active when merged into that branch. PRs never
-receive deployment credentials; no permanent AWS keys are stored in GitHub.
+For routine releases, the [continuous deployment workflow](continuous-deployment.md)
+promotes the tested image after successful `sprint/9` push checks, using a
+branch-restricted GitHub environment and OIDC. PRs never receive deployment credentials.
 
 ## Add photo storage to the existing demo
 
