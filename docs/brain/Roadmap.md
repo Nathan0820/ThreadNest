@@ -16,7 +16,7 @@ Source of truth: `docs/product/sprints.md` for plans, `docs/product/PRD.md` for 
 | 7 | Email verification, password recovery | [[Auth and sessions]] |
 | 8 | Private accounts | [[Follows and private accounts]] |
 | 9 | Photos in posts | [[Photos]] |
-| **10** | **Short videos, next** | Measure API memory first. |
+| **10** | **One server, then short videos** | Move planned as S10-01 to S10-03. [[Deploys and AWS]] |
 | 11 | Pilot and review | |
 
 **Carried over:** hosted email, `GATEWAY_SECRET` on the hosted app, and the deployment alarm that counts scanner 404s. See [[Gotchas]].

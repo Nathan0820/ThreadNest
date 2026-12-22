@@ -195,11 +195,52 @@ Carried over: hosted email, `GATEWAY_SECRET` on the hosted app, the deployment a
 
 Carried over: tight API memory and the hosting cost, both to check before Sprint 10, hosted email, `GATEWAY_SECRET` on the hosted app, and the deployment alarm counting scanner 404s.
 
+## Sprint 10 · One server, then videos
+
+**Demo** — The site moves to one small server while its web address, accounts, posts and photos stay the same. Maya signs in with her old password and finds her posts and photos. A release with a broken health check rolls itself back. Last night’s backup restores into an empty database with the same row counts. The video demo is added when those items are planned.
+
+| Order | Work item | Completion test |
+| --- | --- | --- |
+| S10-01 | Describe the server. A new template adds one `t4g.small` (2 GB, ARM) to the existing ECS cluster, with a fixed address, a separate encrypted data disk that outlives the server, and a private backup bucket. Only ports 80 and 443 are open. There is no SSH; access is through Session Manager. Three ECS services run on it: the API, PostgreSQL 18 and Caddy for HTTPS. CI builds and tests the image on an ARM runner. | cfn-lint and Guard pass. New guard rules reject an open database port, SSH, an unencrypted disk, and any role wider than its job. The stack is built locally at the planned memory limits, and the upload test from Sprint 9 still passes in it. |
+| S10-02 | Release to it and look after it. `release_aws.py` runs migrations and updates the API on the server, keeping its checks on the image, the commit and the photo role. ECS rolls back a version that doesn’t become healthy. A nightly job writes a database dump to the backup bucket and keeps 14 days. Alarms cover a failed or missing backup, a full disk and an unhealthy server. | Release tests cover a failed migration, an unhealthy version and a wrong image type. A dump restores into an empty PostgreSQL with matching row counts and roles. |
+| S10-03 | Move. Rehearse with a copy of the data while the old setup keeps serving. Then stop writes, copy the database, compare row counts, point the website at the new address and run the hosted check. Remove the old load balancer, API and database only after seven good days. | The rehearsal records how long the copy takes. After the move, an existing account signs in, an old photo opens, and a new post and photo work. The first full week’s cost is compared with the estimate. |
+
+Video items start at S10-04 and are planned once the move is live, because the new memory limits decide how videos are checked.
+
+**Hosting decision.** One server replaces the load balancer, Fargate and RDS, which make up most of the bill. It stays on ECS, so the task roles, secrets, image registry, logs and most of the release script are kept. Photos stay in S3 and the website stays on Amplify. Lightsail is cheaper, but it would need a permanent AWS key to reach the photos. Leaving AWS is cheaper still, but keeps the API at 512 MB and is the largest move.
+
+| Monthly cost, Singapore, 22 December 2026 | USD |
+| --- | ---: |
+| `t4g.small` at 0.0212/hour | 15.48 |
+| Disks: 30 GB system and 10 GB data at 0.096/GB | 3.84 |
+| One public IPv4 address at 0.005/hour | 3.65 |
+| Four secrets at 0.40 | 1.60 |
+| **Estimated total** | **about 25** |
+
+This leaves out taxes, Amplify, logs, image storage, backup storage and traffic. The setup it replaces is estimated at USD 65–80.
+
+**HTTPS decision.** Only the website’s server calls the API, so the API needs no name of its own. Caddy gets a free Let’s Encrypt certificate for the fixed IP address. These last about six days, so renewal must work unattended: S10-02 adds an alarm before one expires. If the rehearsal shows this isn’t dependable, use a domain name instead.
+
+**What gets worse.**
+
+- One machine holds everything. If it fails, the site is down until it is replaced, and up to a day of writes can be lost if its data disk fails too.
+- The API stops for a short time during each release, because one server can’t run two copies on the same port.
+- System and PostgreSQL updates become our job. The runbook gets a monthly step.
+- Containers on one server are less separated than on Fargate. They can’t use the server’s own role, and the database accepts connections only from inside the server.
+
+**Going back.** Until the website points at the new address, nothing has changed for members. After that, going back loses anything written since the move, so the hosted check runs before writes reopen. The old database is kept stopped for the seven days (AWS restarts a stopped database after seven), then deleted with a final snapshot.
+
+**Timing.** The move goes live as soon as S10-03 is ready instead of waiting for the sprint to close, because each day on the old setup costs more. Releases switch to `sprint/10` at that point, before any video work is merged.
+
+**Backend exercise.** Measure the API, PostgreSQL and Caddy together in 2 GB: memory at rest, during 12 large uploads with sign-ins, and during a backup. Use the result to set each container’s limit.
+
+Carried over: hosted email, `GATEWAY_SECRET` on the hosted app, and the deployment alarm counting scanner 404s, which goes away with the load balancer.
+
 ## Roadmap after Sprint 9
 
 | Sprint | User outcome and scope | Backend lesson | Exit demo |
 | --- | --- | --- | --- |
-| 10 · Videos, P12 | Attach short videos (MP4, about 60 seconds and 50 MB) played in the browser. | Large uploads, size and type checks without transcoding, and storage and bandwidth cost. | Jin posts a short clip that plays for Maya. An oversized or non-MP4 file is rejected with a clear message. |
+| 10 · One server, then videos, P12 | Move hosting to one server (planned above), then attach short videos (MP4, about 60 seconds and 50 MB) played in the browser. | Large uploads, size and type checks without transcoding, and storage and bandwidth cost. | Jin posts a short clip that plays for Maya. An oversized or non-MP4 file is rejected with a clear message. |
 | 11 · Pilot and review | Run the seven-day pilot in the PRD and fix the largest observed obstacle. | Produce reproducible aggregate queries, review errors and measure hosting usage. | Present outcomes against all five pilot targets, observed friction and a decision on the next feature. |
 
 These are proposed outcomes. If a sprint is too large, split work at a demonstrable user flow. Keep tester recruitment behind the privacy, support, recovery and budget checks. Public and private accounts both stay members-only: guests can’t read anything (P1).
