@@ -279,6 +279,8 @@ def main():
         "bootstrap": "create the database logins",
         "migrate": "apply migrations and grants",
         "service": "server-api.yaml",
+        "stop": "turn the server's API off",
+        "start": "turn it on again",
         "monitoring": "monitoring.yaml",
         "backup": "take a backup now",
         "restore": "replace the server's database with --dump",
@@ -337,6 +339,8 @@ def main():
         setup.job(setup.outputs("server")[output[stage] + "TaskArn"])
     elif stage in ("copy", "final-copy"):
         setup.copy(freeze=stage == "final-copy")
+    elif stage in ("stop", "start"):
+        setup.scale(1 if stage == "start" else 0)
     elif stage == "reopen":
         setup.job(setup.outputs("move")["ReopenTaskArn"], fargate=True)
     elif stage == "restore":

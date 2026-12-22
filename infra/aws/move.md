@@ -31,11 +31,23 @@ database storage alarm.
 9. `deploy monitoring`, with `--apply` after its preview.
 10. `deploy backup`, then `deploy restore` with that backup's name. BackupMissing and
     CertificateExpiring must turn OK.
-11. Point `server-api` at a task definition that can't start. ECS must go back to the
-    working one by itself.
-12. Reboot the server. The site must come back with its data, and ServerDown must email.
-13. Set the API's desired count to 0 until the move, so a second copy of members' data
-    isn't online.
+11. Release a copy of the API that always fails its health check. The update must fail,
+    and ECS must go back to the working version by itself:
+
+    ```sh
+    aws ecs describe-task-definition --task-definition API_TASK_ARN --query taskDefinition |
+      jq '{containerDefinitions, executionRoleArn, taskRoleArn, networkMode, runtimePlatform,
+           requiresCompatibilities, family: "threadnest-demo-rollback-test"}
+          | .containerDefinitions[0].healthCheck.command = ["CMD", "false"]' > /tmp/broken.json
+    aws ecs register-task-definition --cli-input-json file:///tmp/broken.json
+    aws cloudformation deploy --stack-name threadnest-demo-server-api \
+      --template-file infra/aws/server-api.yaml --parameter-overrides ApiTaskArn=BROKEN_TASK_ARN
+    ```
+
+12. Stop the server in EC2 for ten minutes, then start it. ServerDown must email, and the
+    API must come back with its data. A plain reboot is too short to set off the alarm.
+13. `deploy stop` until the move, so a second copy of members' data isn't online. Then
+    [drop](one-server.md#restore-a-backup) every `threadnest_until_…` database.
 
 Test accounts only: the rehearsal shares the photo bucket with the live site, so deleting
 a real post or account there would delete the live photos.
@@ -48,7 +60,8 @@ Members can read but not write or sign in from step 3 until step 7, about half a
    ([steps](continuous-deployment.md#moving-releases-to-a-new-sprint-branch)) and wait
    until its checks pass. Don't merge it yet.
 2. Change the GitHub environment rule to `sprint/10`, and run `configure_cd.py --apply`
-   from that branch. From here `sprint/9` can't release.
+   **from the pull request's branch**. The version on `sprint/10` still expects
+   `sprint/9` and refuses. Check that it finished without an error. From here `sprint/9` can't release.
 3. `deploy final-copy`. The old site becomes read-only, then its database is copied.
 4. `deploy restore --dump NAME`. It starts the API when the data matches.
 5. Check the new API directly: sign in with a test account, open an old photo, write a
@@ -60,9 +73,10 @@ Members can read but not write or sign in from step 3 until step 7, about half a
 
 ## Going back
 
-- **Before step 6:** `deploy reopen`. The old site accepts writes again. Undo step 2 to
+- **Before step 6:** `deploy stop`, then `deploy reopen`. The old site accepts writes again. Undo step 2 to
   release from `sprint/9`.
-- **After step 6:** anything written since the move is lost. Start the old database, run
+- **After step 6:** anything written since the move is lost. Posts and accounts deleted
+  since then come back, without their photos, so delete them again by hand. Start the old database, run
   `deploy reopen`, undo step 2 with the `sprint/9` version of `configure_cd.py`, and rerun
   the last `sprint/9` release.
 
@@ -72,4 +86,5 @@ AWS starts a stopped database again after seven days, and it then costs money.
 
 A separate pull request removes the old setup: the service stack (load balancer and
 Fargate), the move stack, the tasks stack, and the database from the foundation, with a
-final snapshot. Compare the first full week's cost with the estimate then.
+final snapshot. Drop the remaining `threadnest_until_…` databases on the server too: they
+hold members' data. Compare the first full week's cost with the estimate then.

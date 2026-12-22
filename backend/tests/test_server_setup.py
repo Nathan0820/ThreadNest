@@ -60,7 +60,7 @@ class RestoreTests(unittest.TestCase):
         for name in [DUMP, "x.dump'; reboot; '", "../x.dump"]:
             with self.subTest(name), self.assertRaises(ValueError):
                 self.setup.restore(name)
-        self.steps.assert_not_called()
+        self.assertEqual(self.steps.mock_calls, [])
 
     def test_a_previewed_stack_does_not_count_as_existing(self):
         setup = deploy.Setup("profile")
