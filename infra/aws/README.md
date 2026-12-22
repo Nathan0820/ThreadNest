@@ -37,8 +37,8 @@ release configuration and public traffic:
 
 | Template | Responsibility |
 | --- | --- |
-| `foundation.json` | Dedicated VPC, two public and two private subnets, internet gateway, task/database security groups, private encrypted PostgreSQL, generated secrets, ECR, ECS cluster and seven-day task logs |
-| `tasks.json` | API, migration and bootstrap definitions using the same immutable image digest; separate execution roles scope each task's injected secrets |
+| `foundation.json` | Dedicated VPC, two public and two private subnets, internet gateway, task/database security groups, private encrypted PostgreSQL, generated secrets, a private S3 bucket for post photos, ECR, ECS cluster and seven-day task logs |
+| `tasks.json` | API, migration and bootstrap definitions using the same immutable image digest; separate execution roles scope each task's injected secrets, and one task role lets the API reach post photos |
 | `service.json` | Express infrastructure role and HTTPS service, created only after database jobs succeed |
 
 The database subnet group spans two AZs, while the database is **Single-AZ**.
@@ -66,8 +66,14 @@ creates `threadnest_migrator` as the schema owner and `threadnest_app` as a data
 login. The migration task runs Alembic as the migrator and grants the API access
 to application model tables and their sequences. The API cannot create schema
 objects or modify `alembic_version`. Neither normal API tasks nor migration tasks
-receive the master secret. Containers do not receive an AWS task role; Fargate's
-execution roles pull images, read the appropriate secrets and send logs.
+receive the master secret. Fargate's execution roles pull images, read the
+appropriate secrets and send logs.
+
+Only the API has an AWS task role, `ApiTaskRole`. It can read, write and delete
+objects under `posts/` in the photo bucket, and nothing else: it cannot list the
+bucket. Migration and bootstrap tasks have no task role. The Guard rules check
+this in the template, and every release checks the live role and refuses any other
+role, policy or attached managed policy.
 
 Credentials are generated in Secrets Manager and injected into tasks. PostgreSQL
 passwords use `PGPASSWORD`, so connection URLs contain no password. Both database
@@ -98,8 +104,8 @@ It removes only the resources it creates. The regular Compose smoke check remain
 in CI as well. CI also validates CloudFormation without needing AWS credentials.
 
 The local linter checks resource schemas. CloudFormation Guard checks the project's
-private/encrypted database, retention, read-only task, ingress and scaling
-constraints. These checks do not prove runtime AWS permissions or network behavior;
+private/encrypted database, private/encrypted photo bucket, API task role,
+retention, read-only task, ingress and scaling constraints. These checks do not prove runtime AWS permissions or network behavior;
 CloudFormation's account-aware pre-deployment validation runs separately during
 deployment, followed by live application checks.
 
@@ -154,6 +160,40 @@ image after successful `sprint/8` push checks, using a branch-restricted GitHub
 environment and OIDC. It becomes active when merged into that branch. PRs never
 receive deployment credentials; no permanent AWS keys are stored in GitHub.
 
+## Add photo storage to the existing demo
+
+These steps change the real account, so run them only with approval, at sprint
+close and before the first release that needs them. That release stops with
+"Create the photo bucket and API task role first" if they were skipped.
+
+1. Create the bucket. Use the CLI, not `--stage foundation`, which insists on an
+   active Free Plan. Review the change set before executing it: it must only
+   **add** `MediaBucket` and `MediaBucketPolicy`. Stop if it touches the database.
+
+   ```powershell
+   aws cloudformation deploy --profile threadnest --region ap-southeast-1 --stack-name threadnest-demo-foundation --template-file infra/aws/foundation.json --capabilities CAPABILITY_IAM --no-execute-changeset
+   ```
+
+   The command prints how to view the change set. Execute that same one with
+   `aws cloudformation execute-change-set`.
+2. Do the same for `threadnest-demo-tasks` with `infra/aws/tasks.json`. It must
+   add `ApiTaskRole`, replace `ApiTask`, and update nothing in the other tasks.
+   The running service is unaffected, because releases use their own task family.
+3. Let the release identity pass and inspect the new role: run
+   `scripts/configure_cd.py` without `--apply`, review the policy, then run it
+   with `--apply` ([details](continuous-deployment.md#configure-or-repair-access)).
+4. Run `scripts/release_aws.py --check-only`, which now also checks the role.
+5. Create the budget alert with the agreed amount. The address stays out of Git.
+
+   ```powershell
+   aws cloudformation deploy --profile threadnest --region ap-southeast-1 --stack-name threadnest-demo-budget --template-file infra/aws/budget.yaml --parameter-overrides MonthlyUsd=AMOUNT AlertEmail=ADDRESS
+   ```
+
+   It covers the whole account and emails at 80% and 100% of actual cost and at
+   100% of forecast cost, before credits.
+6. After the release, upload a photo to a post and check it loads for another
+   member, then delete the post and check the object is gone from the bucket.
+
 ## Costs and lifecycle
 
 Budget for approximately USD65–80 per continuously running month at low traffic,
@@ -162,6 +202,20 @@ The main costs are RDS, Fargate, ALB, public IPv4, secrets, logs and ECR. A one-
 lab is roughly USD15–20. Keep a USD25 first-lab usage target and check actual credit
 consumption. AWS Budgets alerts are delayed notifications and do not stop resources.
 Budget cost types exclude credits/refunds so credit-covered usage stays visible.
+
+Photos add a small amount. Singapore S3 Standard prices, read from the AWS Price
+List on 2026-12-22:
+
+| New monthly cost | Rate in USD | Example: 2,000 photos of 0.5 MB, each opened 50 times |
+| --- | --- | ---: |
+| Photo storage | 0.025 per GB-month | 0.03 |
+| Uploads | 0.005 per 1,000 | 0.01 |
+| Photo views | 0.004 per 10,000 | 0.04 |
+| Download traffic | 0.12 per GB after the account’s free 100 GB | 0.00 (50 GB), or 6.00 if the free part is used up |
+| Task role and budget alert | none | 0.00 |
+
+Traffic is the part that grows. S3 serves photos directly, so the API's rate
+limits don't cap how often a signed link is opened in its 5 minutes.
 
 Check the Billing console for the **actual** Free Plan expiration and credit
 balance. Credits do not make these resources permanently free. Export useful data
@@ -209,11 +263,12 @@ Cleanup is deliberately manual because it deletes data:
 3. Delete the tasks stack after no task still uses its definitions or roles.
 4. Back up the database, decide which data to retain, and explicitly disable RDS
    deletion protection only when database removal is authorized.
-5. Delete the foundation. RDS uses a final snapshot, so its stored data is not
+5. Delete the foundation. The photo bucket is retained with its files: empty and
+   delete it by hand once nobody needs them. RDS uses a final snapshot, so its stored data is not
    silently destroyed. Application/migration/JWT secrets and ECR are retained after a successful
    deployment; failed initial creations clean them up automatically.
 6. Inventory and explicitly remove any unneeded retained snapshots, automated
-   backups, secrets, image repositories and log groups; retained resources may
+   backups, secrets, photo buckets, image repositories and log groups; retained resources may
    still cost credits. Do not delete shared account service-linked roles or
    another project's resources.
 

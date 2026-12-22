@@ -100,7 +100,10 @@ follow these steps.
 3. Merge the PR and watch the first release from the new branch.
 
 The permissions policy is scoped to the existing ECR repository, service stack,
-cluster, CD task families, and three existing execution/infrastructure role ARNs.
+cluster, CD task families, the three existing execution/infrastructure role ARNs
+and the API task role. It can pass that task role and read its policies, but not
+change them: before publishing, each release checks that the role allows only post
+photos.
 Frontend permissions are restricted to the Tokyo app's `preview` environment.
 It cannot read Secrets Manager values, run the bootstrap task, change IAM policies,
 or update the foundation/task stacks. `DescribeTaskDefinition` and ECR registry
@@ -145,7 +148,7 @@ provider, creates/updates this setup's tagged role, attaches the validated polic
 and sets the two environment variables. Other deployment branch rules or an
 existing role not owned by this setup cause the helper to stop rather than adopt
 unexpected access. Keep this administrative setup outside the release workflow.
-Re-run after deliberately replacing AWS stacks or execution roles because their
+Re-run after deliberately replacing AWS stacks, execution roles or the API task role because their
 concrete ARNs change.
 
 IAM Access Analyzer validation returned no findings for the permissions policy.

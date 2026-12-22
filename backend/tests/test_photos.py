@@ -1,7 +1,9 @@
+import os
 import unittest
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from pathlib import Path
+from unittest.mock import patch
 
 from botocore.stub import Stubber
 import boto3
@@ -140,3 +142,12 @@ class S3StorageTests(unittest.TestCase):
             with self.assertRaises(StorageError):
                 storage.put("posts/a.jpg", b"jpg")
             stub.assert_no_pending_responses()
+
+    def test_links_are_sigv4_on_the_regional_host(self):
+        env = {"AWS_DEFAULT_REGION": "ap-southeast-1", "AWS_ACCESS_KEY_ID": "x", "AWS_SECRET_ACCESS_KEY": "x"}
+        with patch.dict(os.environ, env):
+            os.environ.pop("AWS_PROFILE", None)
+            url = S3Storage("media-bucket").url("posts/a.jpg")
+        self.assertTrue(url.startswith("https://media-bucket.s3.ap-southeast-1.amazonaws.com/posts/a.jpg?"), url)
+        self.assertIn("X-Amz-Algorithm=AWS4-HMAC-SHA256", url)
+        self.assertIn("X-Amz-Expires=300", url)
