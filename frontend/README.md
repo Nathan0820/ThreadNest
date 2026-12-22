@@ -175,7 +175,7 @@ Moving a post to drafts hides its likes and comments. Republishing restores only
 `/api/account/history/[kind]` and `/api/account/history/[kind]/[id]`, where
 `kind` is `likes` or `comments`.
 
-Pushes to `sprint/8` release the backend
+Pushes to `sprint/9` release the backend
 before the Amplify preview in Tokyo. See the
 [hosting and deployment guide](../infra/aws/frontend-deployment.md).
 
