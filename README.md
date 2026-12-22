@@ -16,7 +16,10 @@ The backend enforces ownership and visibility across feeds, shared links and pri
 - **Appearance:** the app follows the device’s light or dark setting until you
   flip the Dark mode switch in the desktop sidebar or the sun or moon button in
   the mobile header. Each browser then remembers that choice.
-- **Members-only feed:** sign in to read published posts from all accounts and open individual posts.
+- **Members-only feed:** sign in to read published posts and open individual posts.
+  A private account’s posts reach only the followers it approves.
+- **Photos:** add up to four JPG, PNG or WebP photos to a post. Camera and location
+  data are removed.
 - **Post management:** create, edit, delete, and publish your own posts.
 - **Interactions:** like or unlike published posts, add comments, and edit or delete
   your own comments. Post authors can close and reopen comments.
@@ -31,7 +34,7 @@ The backend enforces ownership and visibility across feeds, shared links and pri
 
 Feeds load 20 posts at a time with **Load more**. Members can follow each
 other, and Home's Following tab shows only the people you follow. Search,
-profile bios and post attachments are still outside the current release.
+profile bios and videos are still outside the current release.
 
 ## Architecture
 

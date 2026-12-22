@@ -172,6 +172,8 @@ Carried over: hosted email, `GATEWAY_SECRET` on the hosted app, the deployment a
 
 ## Sprint 9 · Photos
 
+[Sprint 9 review](../sprint-9-summary.md)
+
 **Demo** — Jin picks two photos for a post, one taken on a phone with its location in the file. The composer shows both, he removes one and adds another, and publishes. Maya sees the photos in Home and on the post, and the copy she downloads carries no location or camera data. A guest gets nothing, and a photo link copied more than five minutes ago no longer opens. Jin makes his account private: Omar, who isn’t approved, gets no photo links at all. Jin moves the post to drafts and the photos disappear for Maya; he deletes it and the files are removed from storage.
 
 | Order | Work item | Completion test |
@@ -187,9 +189,11 @@ Carried over: hosted email, `GATEWAY_SECRET` on the hosted app, the deployment a
 
 **Hosting decision.** Stay on the current AWS setup and add S3. Record a monthly budget with an AWS Budgets alert, with the amount chosen at sprint close. Alerts arrive late and stop nothing, so the runbook keeps the shutdown steps.
 
-**Backend exercise.** Measure re-encoding: time and peak memory for a 12-megapixel photo, and how many concurrent uploads fit in the API task’s memory, to set the upload limits. Compare serving through signed links with streaming through the API for a page of 20 posts with photos: response time, API CPU and bytes through the task.
+**Verification.** The [browser suite](../../frontend/tests/threadnest.spec.ts) includes the three-account Sprint 9 demo. A two-account check of uploads, links, privacy and deletion passed on the hosted site on 22 December 2026 ([Sprint 9 review](../sprint-9-summary.md)).
 
-Carried over: hosted email (the new task role could later cover SES too), `GATEWAY_SECRET` on the hosted app, and the deployment alarm counting scanner 404s.
+**Backend exercise.** The [photo upload notes](../../backend/docs/photo-uploads.md) measure uploads at the hosted 512 MB. One encoder thread and an 8-megapixel limit for PNG and WebP keep the API alive where the first version was killed. Signed links use 12 ms of API CPU per page against 140 ms for streaming.
+
+Carried over: tight API memory and the hosting cost, both to check before Sprint 10, hosted email, `GATEWAY_SECRET` on the hosted app, and the deployment alarm counting scanner 404s.
 
 ## Roadmap after Sprint 9
 
