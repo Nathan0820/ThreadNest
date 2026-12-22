@@ -25,6 +25,8 @@ Migrations are never downgraded automatically. Prefer a forward fix.
 - The bucket and role are live since 22 December 2026. The account's USD 25 budget alert was made outside the templates, so `infra/aws/budget.yaml` is not deployed.
 - The deployment alarm counts 4xx. A scanner's burst of 404s once rolled back a healthy release; rerunning the failed jobs fixed it.
 - Running it costs roughly USD 60 to 80 a month before credits. Sprint 10 replaces most of it with one server; the templates exist but aren't applied. See `infra/aws/one-server.md`.
+- On `sprint/10`, the release scripts, deploy role and `monitoring.yaml` already target that server, so they don't work with the live setup. Live releases still use the `sprint/9` versions. `photo_policy()` there must match `ApiTaskRole` in `infra/aws/server.yaml`.
+- The server's database is dumped nightly to S3 and kept 14 days. CI restores a dump on every PR. The log lines `disk …` and `backup uploaded …` feed the alarms, so don't reword them.
 
 > [!warning] Don't change real AWS resources or GitHub settings without asking.
 

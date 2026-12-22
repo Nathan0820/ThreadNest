@@ -160,17 +160,13 @@ class FrontendRelease:
             .get("DeploymentTriggerEvents")
         ):
             raise ValueError("Native Git deploys must not bypass the CI gate")
-        stack = self.cf.describe_stacks(StackName="threadnest-demo-service")["Stacks"][
-            0
-        ]
+        stack = self.cf.describe_stacks(StackName="threadnest-demo-server")["Stacks"][0]
         backend = next(
             item["OutputValue"]
             for item in stack["Outputs"]
             if item["OutputKey"] == "Endpoint"
         )
-        if not re.fullmatch(
-            r"https://[a-z0-9-]+\.ecs\.ap-southeast-1\.on\.aws", backend
-        ):
+        if not re.fullmatch(r"https://\d{1,3}(\.\d{1,3}){3}", backend):
             raise ValueError("Unexpected backend endpoint")
         origin = self.origin()
         variables = {

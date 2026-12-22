@@ -7,7 +7,7 @@
       "Action": "cloudformation:DescribeStacks",
       "Resource": [
         "${FoundationStackArn}",
-        "${TasksStackArn}",
+        "${ServerStackArn}",
         "${ServiceStackArn}"
       ]
     },
@@ -60,10 +60,6 @@
       "Condition": {
         "StringEquals": {
           "aws:RequestTag/Project": "Threadnest"
-        },
-        "NumericEquals": {
-          "ecs:task-cpu": "256",
-          "ecs:task-memory": "512"
         }
       }
     },
@@ -102,12 +98,12 @@
       }
     },
     {
-      "Sid": "UpdateExpressService",
+      "Sid": "UpdateApiService",
       "Effect": "Allow",
       "Action": [
-        "ecs:DescribeExpressGatewayService",
-        "ecs:UpdateExpressGatewayService",
         "ecs:DescribeServices",
+        "ecs:UpdateService",
+        "ecs:ListServiceDeployments",
         "ecs:ListTagsForResource",
         "ecs:TagResource",
         "ecs:UntagResource"
@@ -138,23 +134,6 @@
         "iam:ListRolePolicies"
       ],
       "Resource": "${ApiTaskRoleArn}"
-    },
-    {
-      "Sid": "PassExpressInfrastructureRole",
-      "Effect": "Allow",
-      "Action": "iam:PassRole",
-      "Resource": "${InfrastructureRoleArn}",
-      "Condition": {
-        "StringEquals": {
-          "iam:PassedToService": "ecs.amazonaws.com"
-        }
-      }
-    },
-    {
-      "Sid": "ReadExpressRole",
-      "Effect": "Allow",
-      "Action": "iam:GetRole",
-      "Resource": "${InfrastructureRoleArn}"
     },
     {
       "Sid": "VerifyAccount",
@@ -201,18 +180,13 @@
       "Resource": "*"
     },
     {
-      "Sid": "ReadExpressRollout",
+      "Sid": "FollowAndStopRollout",
       "Effect": "Allow",
       "Action": [
-        "ecs:ListServiceDeployments",
         "ecs:DescribeServiceDeployments",
-        "ecs:DescribeServiceRevisions"
+        "ecs:StopServiceDeployment"
       ],
-      "Resource": [
-        "${ServiceArn}",
-        "${ServiceDeploymentArn}",
-        "${ServiceRevisionArn}"
-      ]
+      "Resource": "${ServiceDeploymentArn}"
     }
   ]
 }
