@@ -75,7 +75,8 @@ rule each_role_only_does_its_job when %tasks !empty {
     %statements[ some Action[*] == "iam:PassRole" ].Resource[*]."Fn::GetAtt" IN ["MigrationExecutionRole.Arn", "BackupTaskRole.Arn"]
     %statements[ Resource == "*" ].Action[*] == "ecr:GetAuthorizationToken"
     # A task with a startup role writes its logs with that role, not with the server's.
-    Resources.*[ Type == "AWS::IAM::Role" Properties.Policies[*].PolicyName == "TaskStartup" ] {
+    Resources.*[ Type == "AWS::ECS::TaskDefinition" Properties.ExecutionRoleArn exists ].Properties.ExecutionRoleArn."Fn::GetAtt" == /^[A-Za-z]+ExecutionRole\.Arn$/
+    Resources[ keys == /ExecutionRole$/ ] {
         Properties.Policies[*].PolicyDocument.Statement[ some Action[*] == "logs:CreateLogStream" ] !empty
         Properties.Policies[*].PolicyDocument.Statement[ some Action[*] == "logs:PutLogEvents" ] !empty
     }
