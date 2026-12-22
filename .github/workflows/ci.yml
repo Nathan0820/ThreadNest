@@ -68,7 +68,7 @@ jobs:
 
   docker-smoke:
     name: Docker build and Compose integration
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm # the server from server.yaml is ARM
     timeout-minutes: 20
     steps:
       - name: Check out code

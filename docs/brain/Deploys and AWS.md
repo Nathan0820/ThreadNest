@@ -24,7 +24,7 @@ Migrations are never downgraded automatically. Prefer a forward fix.
 - The API's only AWS access is `ApiTaskRole` in `infra/aws/tasks.json`: get, put and delete under `posts/` in the photo bucket. Its policy must match `photo_policy()` in `scripts/release_aws.py`, or the release refuses to run. Database jobs have no task role. See [[Photos]].
 - The bucket and role are live since 22 December 2026. The account's USD 25 budget alert was made outside the templates, so `infra/aws/budget.yaml` is not deployed.
 - The deployment alarm counts 4xx. A scanner's burst of 404s once rolled back a healthy release; rerunning the failed jobs fixed it.
-- Running it costs roughly USD 60 to 80 a month before credits.
+- Running it costs roughly USD 60 to 80 a month before credits. Sprint 10 replaces most of it with one server; the templates exist but aren't applied. See `infra/aws/one-server.md`.
 
 > [!warning] Don't change real AWS resources or GitHub settings without asking.
 
