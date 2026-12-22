@@ -35,6 +35,8 @@ htmlcov/
 .codex/
 .agents/
 .superpowers/
+.claude/worktrees/
+.obsidian/
 
 # Frontend dependencies and generated files
 node_modules/
