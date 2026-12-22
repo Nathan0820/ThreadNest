@@ -66,7 +66,13 @@ export function timeAgo(value: string) {
   if (seconds < 3600) return Math.floor(seconds / 60) + "m";
   if (seconds < 86400) return Math.floor(seconds / 3600) + "h";
   if (seconds < 604800) return Math.floor(seconds / 86400) + "d";
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    // Without the year, last year's post reads like one from this year.
+    year:
+      date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+  });
 }
 // One shared clock, so every "5m" on screen moves forward together.
 const listeners = new Set<() => void>();
@@ -265,7 +271,7 @@ export function PostCard({
     setDeleting(true);
     try {
       await clientRequest(`/api/posts/${post.id}`, { method: "DELETE" });
-      await refreshPosts(mutate);
+      await refreshPosts(mutate, post.id);
       setConfirmDelete(false);
       toast.success("Post deleted.");
       if (detail) router.replace("/mine");

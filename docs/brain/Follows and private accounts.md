@@ -16,7 +16,7 @@ A `follows` row **always means approved**. Pending requests live in `follow_requ
 | Go public | Every pending request becomes a follow |
 | Remove a follower | They lose access at once |
 
-- `follow()` locks the owner's row, so a request can't cross with a switch to public.
+- `follow()` locks the owner's row, so a request can't cross with a switch to public. The lock is `FOR NO KEY UPDATE` (`key_share=True`): with a plain `FOR UPDATE`, two members following each other at once deadlocked and one got a 500.
 - A private profile shows name, picture and counts. Its posts and both lists are a 403 for anyone not approved.
 - "Public" still means members only. Guests read nothing.
 - `readable_by()` uses a single `IN`. The first version, with two `EXISTS`, was about five times slower (9.88 ms against 2.03 ms). Measure before rewriting it: `backend/docs/private-accounts.md`.

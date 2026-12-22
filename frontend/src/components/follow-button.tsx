@@ -24,9 +24,14 @@ export function FollowButton({
   const { mutate } = useSWRConfig();
   const [pending, setPending] = useState(false);
   // Lists don't carry request state, so keep the last answer until the props themselves change.
+  // Then drop it for good: a declined request brings back the props from before the click.
+  const [latest, setLatest] = useState<Profile | null>(null);
   const basis = `${following}|${requested}`;
-  const [answer, setAnswer] = useState<{ basis: string; profile: Profile }>();
-  const latest = answer?.basis === basis ? answer.profile : null;
+  const [seen, setSeen] = useState(basis);
+  if (seen !== basis) {
+    setSeen(basis);
+    setLatest(null);
+  }
   const isFollowing = latest ? latest.followed_by_me : following;
   const isRequested = latest ? latest.requested_by_me : requested;
   async function toggle() {
@@ -36,7 +41,7 @@ export function FollowButton({
         `/api/people/${username}/follow`,
         { method: isFollowing || isRequested ? "DELETE" : "PUT" },
       );
-      setAnswer({ basis, profile });
+      setLatest(profile);
       if (profile.requested_by_me)
         toast.success(
           `Request sent. You’ll see ${username}’s posts once they approve it.`,

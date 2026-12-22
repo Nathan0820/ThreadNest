@@ -239,3 +239,19 @@ class PostOwnershipTests(ApiTestCase):
             self.assertEqual(response.status_code, 200)
             self.assertNotIn("alice@example.com", response.text)
             self.assertNotIn("password_hash", response.text)
+
+    def test_text_the_database_cannot_store_is_a_422(self):
+        post = self.create()
+        # Raw JSON: a client may escape a NUL character or half of a surrogate pair.
+        for text in (r"a\u0000b", r"a\ud800b"):
+            for path, body in (
+                ("/posts", f'{{"title": "{text}", "content": "x"}}'),
+                ("/posts", f'{{"title": "x", "content": "{text}"}}'),
+                (f"/posts/{post['id']}/comments", f'{{"content": "{text}", "client_id": "nul-comment"}}'),
+                ("/posts", f'{{"title": "x", "content": "x", "{text}": 1}}'),
+            ):
+                with self.subTest(path=path, body=body):
+                    response = self.client.post(
+                        path, content=body, headers={**self.headers[0], "Content-Type": "application/json"})
+                    self.assertEqual(response.status_code, 422, response.text)
+                    self.assertNotIn("input", response.json()["detail"][0])

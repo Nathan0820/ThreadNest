@@ -204,7 +204,7 @@ Existing accounts start unverified. Verification never blocks sign-in.
   sign-in count. The new hash changes the token’s `account` binding, so every
   earlier session gets 401.
 
-Both routes are in the 422 handler’s scrub set, so errors never echo the token
+The 422 handler never echoes input, so errors never echo the token
 or password.
 
 The [Sprint 7 notes](docs/account-access.md) race 50 requests on one link in

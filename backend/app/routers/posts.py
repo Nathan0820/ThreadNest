@@ -161,8 +161,11 @@ def decode_cursor(cursor: str) -> tuple[datetime, int]:
     try:
         raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)).decode()
         stamp, post_id = raw.split("|")
-        position = datetime.fromisoformat(stamp), int(post_id)
-    except (binascii.Error, UnicodeDecodeError, ValueError):
+        created_at = datetime.fromisoformat(stamp)
+        if created_at.tzinfo is not None:
+            created_at = created_at.astimezone(timezone.utc)
+        position = created_at, int(post_id)
+    except (binascii.Error, UnicodeDecodeError, ValueError, OverflowError):
         position = None
     if position is None or not 1 <= position[1] <= 2147483647:
         raise HTTPException(status_code=422, detail="Invalid cursor")

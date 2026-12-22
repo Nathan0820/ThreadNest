@@ -5,19 +5,16 @@ import {
   json,
   readBody,
   requiredToken,
+  withPage,
 } from "@/lib/server/api";
 import { postSchema } from "@/lib/validation";
 export async function GET(request: Request) {
   try {
-    const incoming = new URL(request.url).searchParams;
-    // Forward only the page parameters; FastAPI validates them.
-    const query = new URLSearchParams();
-    for (const name of ["limit", "cursor"]) {
-      const value = incoming.get(name);
-      if (value !== null) query.set(name, value);
-    }
-    const path = query.size ? "/posts?" + query : "/posts";
-    return json(await backend(path, { token: await requiredToken() }));
+    return json(
+      await backend(withPage(request, "/posts"), {
+        token: await requiredToken(),
+      }),
+    );
   } catch (error) {
     return errorResponse(error, true);
   }

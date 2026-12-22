@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSWRConfig } from "swr";
 import { Clock, KeyRound, Loader2, Mail } from "lucide-react";
 import { Brand } from "@/components/brand";
@@ -286,10 +286,7 @@ export function VerifyEmail({ signedIn }: { signedIn: boolean }) {
   const state = token === null ? "failed" : result;
   const [error, setError] = useState<string | null>(null);
   const sent = useRef(false);
-  useEffect(() => {
-    // A ref, not state: a dev-mode double effect must not spend the single-use link twice.
-    if (!token || sent.current) return;
-    sent.current = true;
+  const verify = useCallback(() => {
     clientRequest("/api/auth/verify-email", {
       method: "POST",
       body: { token },
@@ -304,21 +301,47 @@ export function VerifyEmail({ signedIn }: { signedIn: boolean }) {
         setResult("failed");
       });
   }, [token, router]);
+  useEffect(() => {
+    // A ref, not state: a dev-mode double effect must not spend the single-use link twice.
+    if (!token || sent.current) return;
+    sent.current = true;
+    verify();
+  }, [token, verify]);
   if (state === "failed" && !error) return <ExpiredLink signedIn={signedIn} />;
   return (
     <Shell
       title={
-        state === "done" ? "Your email is verified." : "Verifying your email…"
+        state === "done"
+          ? "Your email is verified."
+          : error
+            ? "That didn’t go through."
+            : "Verifying your email…"
       }
       lead={
         state === "done"
           ? "If you ever forget your password, we can send you a link to get back in."
-          : "This takes a moment."
+          : error
+            ? "Your link should still work. Give it another go."
+            : "This takes a moment."
       }
     >
       {error && (
-        <div className="form-error" role="alert">
-          {error}
+        <div className="auth-form">
+          <div className="form-error" role="alert">
+            {error}
+          </div>
+          <Button
+            type="button"
+            className="auth-submit"
+            size="lg"
+            onClick={() => {
+              setError(null);
+              setResult("working");
+              verify();
+            }}
+          >
+            Try again
+          </Button>
         </div>
       )}
       {state === "done" && (

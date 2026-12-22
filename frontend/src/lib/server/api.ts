@@ -55,6 +55,8 @@ function retryMessage(response: Response) {
 }
 export function errorResponse(error: unknown, clearSession = false) {
   const known = error instanceof ApiError;
+  // The visitor gets a general message, so the cause must reach the server log.
+  if (!known) console.error(error);
   const response = json(
     {
       message: known
@@ -177,7 +179,10 @@ export async function backendResponse(
             ? JSON.stringify(options.body)
             : undefined,
     });
-  } catch {
+  } catch (error) {
+    // The kind of failure only: a path can name a member or hold a signed link.
+    const { name, cause } = error as Error & { cause?: { code?: string } };
+    console.error("API request failed:", name, cause?.code ?? "");
     throw new ApiError(
       503,
       "We can’t reach Threadnest right now. Please try again in a moment.",

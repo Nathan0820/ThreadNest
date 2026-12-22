@@ -16,6 +16,7 @@ Code: `backend/app/routers/photos.py`, `backend/app/storage.py`, `frontend/src/l
 - Files are deleted **after** the commit. If that fails, the unclaimed row stays and the owner's next upload retries it.
 - Photos nobody claims within a day are swept on the owner's next upload.
 - A link already handed out works until it expires, even if the post is hidden.
+- Every refetch signs new links. `photo-grid.tsx` keeps the one that loaded until it fails, so photos aren't downloaded again.
 
 | Environment | Storage |
 | --- | --- |

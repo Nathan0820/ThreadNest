@@ -5,6 +5,7 @@ import { useSWRConfig } from "swr";
 import useSWRInfinite from "swr/infinite";
 import { CircleAlert, EyeOff, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
+import { FeedFooter } from "@/components/feed-view";
 import { timeAgo } from "@/components/post-card";
 import { Button } from "@/components/ui/button";
 import { clientRequest, errorMessage } from "@/lib/client-api";
@@ -81,7 +82,6 @@ function HistoryList({ kind, title }: { kind: Kind; title: string }) {
       { shouldRetryOnError: false },
     );
   const items = data?.flatMap((page) => page.items) ?? [];
-  const loadingMore = !!data && size > data.length && !error;
   return (
     <section className="history" aria-labelledby={`history-${kind}`}>
       <h2 id={`history-${kind}`}>{title}</h2>
@@ -115,17 +115,14 @@ function HistoryList({ kind, title }: { kind: Kind; title: string }) {
           {kind === "likes" ? "No likes yet." : "No comments yet."}
         </p>
       )}
-      {data?.at(-1)?.next_cursor && (
-        <div className="feed-more">
-          <Button
-            variant="outline"
-            onClick={() => setSize(size + 1)}
-            disabled={loadingMore}
-          >
-            {loadingMore && <Loader2 className="animate-spin" size={15} />}
-            {loadingMore ? "Loading…" : "Load more"}
-          </Button>
-        </div>
+      {data && (
+        <FeedFooter
+          error={error}
+          retry={() => mutate()}
+          hasMore={!!data.at(-1)?.next_cursor}
+          loadingMore={size > data.length && !error}
+          more={() => setSize(size + 1)}
+        />
       )}
     </section>
   );
