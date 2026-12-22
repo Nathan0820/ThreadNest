@@ -14,7 +14,7 @@ Also delivered: an audit of the app fixed a deadlock when two members follow eac
 
 Changes from the plan:
 
-- **Videos moved to Sprint 11.** The move closes as its own piece of work, and videos aren’t planned in detail yet.
+- **Videos moved to Sprint 11.** The move closes as its own piece of work, and videos hadn’t been planned in detail.
 - **The move didn’t wait for the first scheduled backup or certificate renewal.** The app has no users yet, so both are checked on the live server instead.
 
 ## Rehearsal
@@ -64,4 +64,4 @@ Carried over:
 - **Hosted email**, which needs a verified sending identity.
 - **`GATEWAY_SECRET` on the hosted app**, for the per-address limits.
 
-Next is Sprint 11: short videos.
+Next is [Sprint 11: short videos](product/sprints.md#sprint-11--short-videos).
