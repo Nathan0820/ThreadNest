@@ -19,7 +19,8 @@ permissions or network behavior in AWS.
 
 ## Database identities and secrets
 
-Only the one-time bootstrap task gets the administrator password. It creates
+Only the database container and the one-time bootstrap task get the administrator
+password. Bootstrap creates
 `threadnest_migrator`, which owns the tables, and `threadnest_app`, which can only read
 and write data. Migrations run as the migrator. The API can't create tables or change
 `alembic_version`.
