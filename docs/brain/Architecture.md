@@ -25,7 +25,7 @@ flowchart LR
 
 | File | Job |
 | --- | --- |
-| `backend/app/main.py` | Routers, and the 422 handler that strips echoed input on credential routes |
+| `backend/app/main.py` | Routers, and the 422 handler that strips echoed input |
 | `backend/app/dependencies.py` | `get_current_user`, `get_optional_user` |
 | `backend/app/security.py`, `backend/app/account_tokens.py` | [[Auth and sessions]] |
 | `backend/app/rate_limits.py` | [[Moderation and rate limits]] |

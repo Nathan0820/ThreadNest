@@ -47,8 +47,9 @@ environment (Docker, native Postgres, AWS) has its own database.
 - Pass `with_counts()` only posts the viewer may read: it issues signed photo links.
 - Responses expose `author_username`/`author_picture_id`, never the email.
 - Write routes depend on `limit_writes` instead of `get_current_user`.
-- Add any new route that takes a password or token to the 422 handler's path set in `main.py`, so
-  the input is never echoed.
+- Validation errors never echo the input (the 422 handler in `main.py`). Keep it that way: it can
+  hold a password or token.
+- Give new text fields `pattern=NO_NUL` (`schemas.py`): PostgreSQL can't store NUL characters.
 - Account deletion must also clear any new rate-limit key and stored file (`delete_account`).
 - Never store or serve the original bytes of an uploaded image; both picture routes re-encode.
 - `is_operator` is set only by `backend/scripts/set_operator.py`, never through the API.

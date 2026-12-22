@@ -103,6 +103,10 @@ export function ProfilePicture({ user }: { user: User }) {
         method: remove ? "DELETE" : "PUT",
         headers: { "X-Profile-User": String(user.id) },
         body: remove ? undefined : change?.blob,
+      }).catch(() => {
+        throw new Error(
+          "You appear to be offline. Check your connection and try again.",
+        );
       });
       if (response.status === 409)
         throw new Error("Your account changed. Reload before continuing.");

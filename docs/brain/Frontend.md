@@ -14,6 +14,7 @@ Next.js App Router, React, Tailwind, shadcn/ui, SWR and zod. **Read `frontend/AG
 
 - A filtered `mutate()` skips `useSWRInfinite` lists. Use the helpers: `refreshPosts`, `refreshPeople`, `updateCachedPost`.
 - `clearCache` runs on sign-in and sign-out, so no account sees another's posts. **Add any new list key to it.**
+- `safeReturnPath` in `frontend/src/lib/validation.ts` lists the pages sign-in may return to. **Add any new page that redirects to `/login?next=`.**
 
 ## Design
 - Signed-in screens and sign-in pages follow "The Reading Desk": `docs/design/README.md` and `docs/design/screens/`. It wins over the app sections of `DESIGN.md`.

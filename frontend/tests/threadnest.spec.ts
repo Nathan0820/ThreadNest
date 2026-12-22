@@ -1898,6 +1898,10 @@ test("Sprint 6 demo: an operator hides and un-hides a post, members can’t, and
     await expect(maya.getByText("Cheap followers")).toHaveCount(0);
     await jin.goto(`/post/${postId}`);
     await expect(jin.getByText("Hidden by an operator")).toBeVisible();
+    await expect(jin.getByText("Only you and operators")).toBeVisible();
+    await expect(
+      jin.getByText("No one can comment while this post is hidden."),
+    ).toBeVisible();
 
     // Un-hide, and both decisions are in the log, newest first.
     await omar.reload();
@@ -2293,4 +2297,163 @@ test("Sprint 9 demo: photos reach only members who may read the post", async ({
     await maya.close();
     await omar.close();
   }
+});
+
+test("signing in returns to the profile, list or history page that asked for it", async ({
+  page,
+}) => {
+  const user = await register(page, credentials("back"));
+  for (const path of [
+    `/people/${user.username}`,
+    `/people/${user.username}/followers`,
+    "/history",
+  ]) {
+    await page.context().clearCookies();
+    await page.goto(path);
+    await expect(page).toHaveURL(`${origin}/login?next=${path}`);
+    await page.getByLabel("Email", { exact: true }).fill(user.email);
+    await page.getByLabel("Password", { exact: true }).fill(user.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(origin + path);
+  }
+  // A session that ends while the page is open keeps your place too.
+  await page.route("**/api/activity", (route) =>
+    route.fulfill({ status: 401, json: { message: "Session expired." } }),
+  );
+  await page.goto("/activity");
+  await expect(
+    page.getByRole("link", { name: "Sign in again" }),
+  ).toHaveAttribute("href", "/login?reason=expired&next=/activity");
+});
+
+test("a declined follow request stops showing as Requested", async ({
+  page: maya,
+  browser,
+}) => {
+  const jin = await browser.newPage({ baseURL: origin });
+  try {
+    const mayaUser = await register(maya, credentials("maya"));
+    const jinUser = await register(jin, credentials("jin"));
+    const setting = await maya.request.put("/api/account/privacy", {
+      headers: { Origin: origin },
+      data: { private: true },
+    });
+    expect(setting.status()).toBe(200);
+    await jin.goto("/people/" + mayaUser.username);
+    const button = (label: string) =>
+      jin.getByRole("button", {
+        name: `${label} ${mayaUser.username}`,
+        exact: true,
+      });
+    await button("Follow").click();
+    await expect(button("Requested")).toBeVisible();
+    const declined = await maya.request.delete(
+      `/api/account/follow-requests/${jinUser.username}`,
+      { headers: { Origin: origin } },
+    );
+    expect(declined.status()).toBe(200);
+    // Coming back to the tab reloads the profile; SWR allows that once every 5 seconds.
+    await expect(async () => {
+      await jin.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await expect(button("Follow")).toBeVisible({ timeout: 500 });
+    }).toPass({ timeout: 15_000 });
+  } finally {
+    await jin.close();
+  }
+});
+
+test("photos aren’t downloaded again on refresh, and deleting an open post shows no error", async ({
+  page,
+}) => {
+  await register(page, credentials("photos"));
+  const composer = await openComposer(page);
+  await composer.getByLabel("Title", { exact: true }).fill("One photo");
+  await composer.getByLabel("Your thought", { exact: true }).fill("Once.");
+  await composer.getByRole("radio", { name: /Members/ }).check();
+  await composer
+    .getByLabel("Choose photos")
+    .setInputFiles([await photoFile(page, "#1f6f8b", "sea.png")]);
+  await composer.getByRole("button", { name: "Post", exact: true }).click();
+  await expect(composer).not.toBeVisible();
+  let downloads = 0;
+  page.on("request", (request) => {
+    if (request.url().includes("/api/media/posts/")) downloads += 1;
+  });
+  await page.goto("/mine");
+  const image = page.locator(".post-photos img");
+  await expect
+    .poll(() =>
+      image.evaluate((element) => (element as HTMLImageElement).naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  const before = downloads;
+  // Links carry their expiry in whole seconds, so a later refetch signs a different one.
+  await page.waitForTimeout(1100);
+  const refetched = page.waitForResponse((response) =>
+    response.url().includes("/api/posts/mine?published=true"),
+  );
+  await page.getByRole("button", { name: "Refresh posts" }).click();
+  await refetched;
+  await expect(
+    page.getByRole("button", { name: "Refresh posts" }),
+  ).toBeEnabled();
+  expect(downloads).toBe(before);
+
+  await page.getByRole("link", { name: "One photo", exact: true }).click();
+  await expect(page).toHaveURL(/\/post\/\d+$/);
+  await page.evaluate(() => {
+    new MutationObserver(() => {
+      if (document.querySelector(".error-state"))
+        document.documentElement.dataset.sawError = "yes";
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await page.getByRole("button", { name: "Options for One photo" }).click();
+  await page.getByRole("menuitem", { name: "Delete post" }).click();
+  await page.getByRole("button", { name: "Delete post" }).click();
+  await expect(page).toHaveURL(origin + "/mine");
+  await expect(page.locator("html")).not.toHaveAttribute("data-saw-error");
+});
+
+test("a failed verification or page of comments can be tried again", async ({
+  page,
+}) => {
+  await register(page, credentials("retry"));
+  const postId = await createPost(page, "Long thread");
+  for (let index = 0; index < 21; index++)
+    expect(
+      (
+        await page.request.post(`/api/posts/${postId}/comments`, {
+          headers: { Origin: origin },
+          data: { content: `Note ${index}`, client_id: `retry-note-${index}` },
+        })
+      ).status(),
+    ).toBe(201);
+  let failing = true;
+  await page.route("**/comments?cursor=*", (route) =>
+    failing
+      ? route.fulfill({ status: 503, json: { message: "Not right now." } })
+      : route.continue(),
+  );
+  await page.goto(`/post/${postId}`);
+  const comments = page.locator("#comments");
+  await comments.getByRole("button", { name: "Load more comments" }).click();
+  await expect(comments.getByRole("alert")).toContainText("Not right now.");
+  failing = false;
+  await comments.getByRole("button", { name: "Try again" }).click();
+  await expect(comments.getByText("Note 20", { exact: true })).toBeVisible();
+
+  let attempts = 0;
+  await page.route("**/api/auth/verify-email", (route) =>
+    ++attempts === 1
+      ? route.fulfill({ status: 503, json: { message: "Not right now." } })
+      : route.fulfill({ json: { verified: true } }),
+  );
+  await page.goto(`/verify-email#token=${"a".repeat(43)}`);
+  await expect(
+    page.getByRole("heading", { name: "That didn’t go through." }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Your email is verified." }),
+  ).toBeVisible();
 });

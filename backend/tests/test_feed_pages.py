@@ -4,6 +4,7 @@ MemberFeedPageTests cover S2-02 (/posts) and OwnerPageTests cover S2-03
 (/posts/mine). Both are built, so no expectedFailure marks remain.
 """
 
+import base64
 from datetime import datetime, timedelta, timezone
 import unittest
 
@@ -78,7 +79,9 @@ class FeedFixture(ApiTestCase):
                 self.assertEqual(self.page(path, limit=limit).status_code, 422)
 
     def check_cursors_rejected(self, path):
-        for cursor in ("", "garbage", "eyJ0IjoxfQ", "a" * 500):
+        # A well-formed cursor whose date falls outside the calendar once it is converted to UTC.
+        too_late = base64.urlsafe_b64encode(b"9999-12-31T23:59:59-23:59|1").decode().rstrip("=")
+        for cursor in ("", "garbage", "eyJ0IjoxfQ", "a" * 500, too_late):
             with self.subTest(cursor=cursor):
                 self.assertEqual(self.page(path, cursor=cursor).status_code, 422)
 

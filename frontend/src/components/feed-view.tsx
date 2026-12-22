@@ -1,7 +1,7 @@
 "use client";
 import { apiDate } from "@/lib/api-date";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useState } from "react";
 import useSWR from "swr";
 import useSWRInfinite from "swr/infinite";
@@ -11,6 +11,7 @@ import {
   ArrowUp,
   ArrowRight,
   CircleAlert,
+  EyeOff,
   FilePenLine,
   UsersRound,
   Loader2,
@@ -82,6 +83,7 @@ export function ErrorState({
   error: unknown;
   retry: () => void;
 }) {
+  const pathname = usePathname();
   const expired = error instanceof ClientError && error.status === 401;
   // A 404 won't change on retry, so offer a way out instead.
   const missing = error instanceof ClientError && error.status === 404;
@@ -100,7 +102,9 @@ export function ErrorState({
       <p>{errorMessage(error)}</p>
       {expired ? (
         <Button asChild>
-          <Link href="/login">Sign in again</Link>
+          <Link href={`/login?reason=expired&next=${pathname}`}>
+            Sign in again
+          </Link>
         </Button>
       ) : missing ? (
         <Button asChild variant="outline">
@@ -118,13 +122,14 @@ export function ErrorState({
     </div>
   );
 }
-// Retry, Load more or the end of the list, under every paged post list.
+// Retry, Load more or the end of the list, under every paged list.
 export function FeedFooter({
   error,
   retry,
   hasMore,
   loadingMore,
   more,
+  label = "Load more",
   end,
 }: {
   error: unknown;
@@ -132,7 +137,8 @@ export function FeedFooter({
   hasMore: boolean;
   loadingMore: boolean;
   more: () => void;
-  end: string;
+  label?: string;
+  end?: string;
 }) {
   return error ? (
     <div className="feed-more" role="alert">
@@ -149,16 +155,16 @@ export function FeedFooter({
     <div className="feed-more">
       <Button variant="outline" onClick={more} disabled={loadingMore}>
         {loadingMore && <Loader2 className="animate-spin" size={15} />}
-        {loadingMore ? "Loading…" : "Load more"}
+        {loadingMore ? "Loading…" : label}
       </Button>
     </div>
-  ) : (
+  ) : end ? (
     <div className="feed-end">
       <span />
       {end}
       <span />
     </div>
-  );
+  ) : null;
 }
 const copy = {
   home: {
@@ -464,7 +470,14 @@ export function PostDetail({ id }: { id: string }) {
               <h2>About this post</h2>
               <p>Who can read it</p>
               <strong>
-                {data.data.published ? (
+                {data.data.published && data.data.hidden ? (
+                  <>
+                    <EyeOff size={15} />{" "}
+                    {mine
+                      ? "Only you and operators"
+                      : "Its author and operators"}
+                  </>
+                ) : data.data.published ? (
                   <>
                     <UsersRound size={15} />{" "}
                     {!isPrivate
@@ -482,7 +495,7 @@ export function PostDetail({ id }: { id: string }) {
               <p>Who can change it</p>
               <strong>{mine ? "Only you" : "Only the author"}</strong>
               <p>
-                {data.data.published
+                {data.data.published && !data.data.hidden
                   ? isPrivate
                     ? "Sharing the link won’t let anyone else in."
                     : "Sharing the link still requires sign-in."
