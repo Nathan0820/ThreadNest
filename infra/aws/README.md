@@ -162,8 +162,8 @@ receive deployment credentials; no permanent AWS keys are stored in GitHub.
 
 ## Add photo storage to the existing demo
 
-These steps change the real account, so run them only with approval, at sprint
-close and before the first release that needs them. That release stops with
+Applied to the demo on 22 December 2026. For another account, run these steps only
+with approval, before the first release that needs them. That release stops with
 "Create the photo bucket and API task role first" if they were skipped.
 
 1. Create the bucket. Use the CLI, not `--stage foundation`, which insists on an
@@ -181,13 +181,18 @@ close and before the first release that needs them. That release stops with
    `aws cloudformation execute-change-set`.
 2. Do the same, tags included, for `threadnest-demo-tasks` with
    `infra/aws/tasks.json`. It must
-   add `ApiTaskRole`, replace `ApiTask`, and update nothing in the other tasks.
+   add `ApiTaskRole` and replace `ApiTask`. The preview also lists the three
+   execution roles, where only `Metadata` may change, and the other two tasks as
+   `Conditional`. Their ARNs must be the same afterwards.
    The running service is unaffected, because releases use their own task family.
 3. Let the release identity pass and inspect the new role: run
    `scripts/configure_cd.py` without `--apply`, review the policy, then run it
    with `--apply` ([details](continuous-deployment.md#configure-or-repair-access)).
+   `--apply` stops if the GitHub environment still allows another branch.
 4. Run `scripts/release_aws.py --check-only`, which now also checks the role.
-5. Create the budget alert with the agreed amount. The address stays out of Git.
+5. Skip this if the account already has a budget that emails you; the demo account
+   does, so this stack was not created there. Otherwise create the budget alert with
+   the agreed amount. The address stays out of Git.
 
    ```powershell
    aws cloudformation deploy --profile threadnest --region ap-southeast-1 --stack-name threadnest-demo-budget --template-file infra/aws/budget.yaml --parameter-overrides MonthlyUsd=AMOUNT AlertEmail=ADDRESS

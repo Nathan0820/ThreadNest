@@ -15,10 +15,10 @@ Source of truth: `docs/product/sprints.md` for plans, `docs/product/PRD.md` for 
 | 6 | Rate limits, operator hide | [[Moderation and rate limits]] |
 | 7 | Email verification, password recovery | [[Auth and sessions]] |
 | 8 | Private accounts | [[Follows and private accounts]] |
-| **9** | **Photos, in progress** | S9-01 to S9-04 built; applying S9-04 to AWS waits for the sprint close. [[Photos]] |
-| 10 | Short videos | |
+| 9 | Photos in posts | [[Photos]] |
+| **10** | **Short videos, next** | Measure API memory first. |
 | 11 | Pilot and review | |
 
 **Carried over:** hosted email, `GATEWAY_SECRET` on the hosted app, and the deployment alarm that counts scanner 404s. See [[Gotchas]].
 
-Reviews of Sprints 3 to 8 are in `docs/sprint-N-summary.md`.
+Reviews of Sprints 3 to 9 are in `docs/sprint-N-summary.md`.

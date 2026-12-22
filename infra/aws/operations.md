@@ -55,8 +55,9 @@ aws --profile threadnest --region ap-southeast-1 cloudwatch describe-alarms \
 
 ## Budget alert
 
-The `threadnest-demo-budget` stack uses [budget.yaml](budget.yaml). It emails at
-80% and 100% of the monthly amount and when the forecast passes it. Alerts can
+The demo account has a USD 25 monthly budget, created outside these templates. It
+emails at USD 5, 15 and 25, and when the forecast passes 25. [budget.yaml](budget.yaml)
+is for an account without one and is not deployed. Alerts can
 arrive hours late and stop nothing. To stop the spending, follow
 [Rollback and cleanup](README.md#rollback-and-cleanup): the service stack goes first.
 

@@ -18,6 +18,6 @@ tags: [threadnest, decisions]
 | Reports and mute dropped | Keeps the portfolio project focused | A reports queue (design screens 17 and 18) |
 | Accounts are members-only, public or private | PRD P1 | Guest reading |
 | Photos through signed links | The API never streams large files; videos will reuse it | Streaming through the API |
-| Stay on AWS, add S3 and a budget alert | Decided for Sprint 9 | Moving hosts |
+| Stay on AWS and add S3; keep the existing USD 25 budget alert | Decided for Sprint 9 | Moving hosts |
 
 Details are in the "decision" paragraphs of `docs/product/sprints.md`. Related: [[Follows and private accounts]], [[Activity]], [[Auth and sessions]], [[Photos]], [[Moderation and rate limits]].
