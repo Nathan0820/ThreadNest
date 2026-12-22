@@ -183,7 +183,7 @@ Carried over: hosted email, `GATEWAY_SECRET` on the hosted app, the deployment a
 | S9-03 | Add photos to the UI. The composer gets an Add photos button (up to 4), resizes each image in the browser before upload, and shows previews with Remove and an upload state. Post cards and the post page show a 1–4 photo grid that keeps its shape while loading, with alt text from the post title. A gateway route forwards uploads with `readBytes` and its own size cap. Adapt design screens 05 and 07; there is no screen for photos yet. | The e2e demo passes with three accounts. A failed upload shows a clear message and leaves the draft intact. Signing out and in as another member shows no previous member’s photos. |
 | S9-04 | Add the AWS pieces and the budget, as templates and scripts. A private S3 bucket (all public access blocked, encryption, TLS only, no listing for the app) and an API task role that can only read, write and delete objects under `posts/` in that bucket. The release script accepts only that role instead of none, and a guard rule checks both. An AWS Budgets alert at the agreed monthly amount. Applying them to the real account waits for approval at sprint close. | cfn-lint and the guard rules pass. Release tests reject any other task role and any wider policy. The runbook lists the new monthly costs. |
 
-**Storage decision.** Photos live in a private S3 bucket and reach the browser through short-lived signed links, not through the API. Videos in Sprint 10 will use the same path, and the API never streams large files. This needs an API task role, which the release has refused until now; the new role can touch only `posts/` in one bucket. MinIO stands in for S3 in Compose, and a local folder in unit and browser tests.
+**Storage decision.** Photos live in a private S3 bucket and reach the browser through short-lived signed links, not through the API. Videos in Sprint 11 will use the same path, and the API never streams large files. This needs an API task role, which the release has refused until now; the new role can touch only `posts/` in one bucket. MinIO stands in for S3 in Compose, and a local folder in unit and browser tests.
 
 **Photo decision.** Up to 4 photos per post. Unpublishing or hiding a post stops new links for its photos, and republishing brings them back. Deleting the post or the account deletes the files. A signed link already handed out keeps working until it expires, at most 5 minutes later.
 
@@ -195,9 +195,11 @@ Carried over: hosted email, `GATEWAY_SECRET` on the hosted app, the deployment a
 
 Carried over: tight API memory and the hosting cost, both to check before Sprint 10, hosted email, `GATEWAY_SECRET` on the hosted app, and the deployment alarm counting scanner 404s.
 
-## Sprint 10 · One server, then videos
+## Sprint 10 · One server
 
-**Demo** — The site moves to one small server while its web address, accounts, posts and photos stay the same. Maya signs in with her old password and finds her posts and photos. A release with a broken health check rolls itself back. Last night’s backup restores into an empty database with the same row counts. The video demo is added when those items are planned.
+[Sprint 10 review](../sprint-10-summary.md) (draft)
+
+**Demo** — The site moves to one small server while its web address, accounts, posts and photos stay the same. Maya signs in with her old password and finds her posts and photos. A release with a broken health check rolls itself back. Last night’s backup restores into an empty database with the same row counts.
 
 | Order | Work item | Completion test |
 | --- | --- | --- |
@@ -205,7 +207,7 @@ Carried over: tight API memory and the hosting cost, both to check before Sprint
 | S10-02 | Release to it and look after it. `release_aws.py` runs migrations and updates the API on the server, keeping its checks on the image, the commit and the photo role. ECS rolls back a version that doesn’t become healthy. A nightly job writes a database dump to the backup bucket and keeps 14 days. Alarms cover a failed or missing backup, a full disk and an unhealthy server. | Release tests cover a failed migration, an unhealthy version and a wrong image type. A dump restores into an empty PostgreSQL with matching row counts and roles. |
 | S10-03 | Move. Rehearse with a copy of the data while the old setup keeps serving. Then stop writes, copy the database, compare row counts, point the website at the new address and run the hosted check. Remove the old load balancer, API and database only after seven good days. | The rehearsal records how long the copy takes. After the move, an existing account signs in, an old photo opens, and a new post and photo work. The first full week’s cost is compared with the estimate. |
 
-Video items start at S10-04 and are planned once the move is live, because the new memory limits decide how videos are checked.
+Videos were planned as the second half of this sprint. On 22 December 2026 they moved to Sprint 11, so the move closes as its own piece of work.
 
 **Hosting decision.** One server replaces the load balancer, Fargate and RDS, which make up most of the bill. It stays on ECS, so the task roles, secrets, image registry, logs and most of the release script are kept. Photos stay in S3 and the website stays on Amplify. Lightsail is cheaper, but it would need a permanent AWS key to reach the photos. Leaving AWS is cheaper still, but keeps the API at 512 MB and is the largest move.
 
@@ -230,18 +232,20 @@ This leaves out taxes, Amplify, logs, image storage, backup storage and traffic.
 
 **Going back.** Until the website points at the new address, nothing has changed for members. After that, going back loses anything written since the move, so the hosted check runs before writes reopen. The old database is kept stopped for the seven days (AWS restarts a stopped database after seven), then deleted with a final snapshot.
 
-**Timing.** The move goes live as soon as S10-03 is ready instead of waiting for the sprint to close, because each day on the old setup costs more. Releases switch to `sprint/10` at that point, before any video work is merged.
+**Timing.** The move goes live as soon as S10-03 is ready instead of waiting for the sprint to close, because each day on the old setup costs more. Releases switch to `sprint/10` at that point.
 
 **Backend exercise.** Measure the API, PostgreSQL and Caddy together in 2 GB: memory at rest, during 12 large uploads with sign-ins, and during a backup. Use the result to set each container’s limit.
 
 Carried over: hosted email, `GATEWAY_SECRET` on the hosted app, and the deployment alarm counting scanner 404s, which goes away with the load balancer.
 
-## Roadmap after Sprint 9
+## Roadmap after Sprint 10
 
 | Sprint | User outcome and scope | Backend lesson | Exit demo |
 | --- | --- | --- | --- |
-| 10 · One server, then videos, P12 | Move hosting to one server (planned above), then attach short videos (MP4, about 60 seconds and 50 MB) played in the browser. | Large uploads, size and type checks without transcoding, and storage and bandwidth cost. | Jin posts a short clip that plays for Maya. An oversized or non-MP4 file is rejected with a clear message. |
-| 11 · Pilot and review | Run the seven-day pilot in the PRD and fix the largest observed obstacle. | Produce reproducible aggregate queries, review errors and measure hosting usage. | Present outcomes against all five pilot targets, observed friction and a decision on the next feature. |
+| 11 · Short videos, P12 | Attach short videos (MP4, about 60 seconds and 50 MB) played in the browser. | Large uploads, size and type checks without transcoding, and storage and bandwidth cost. | Jin posts a short clip that plays for Maya. An oversized or non-MP4 file is rejected with a clear message. |
+| 12 · Pilot and review | Run the seven-day pilot in the PRD and fix the largest observed obstacle. | Produce reproducible aggregate queries, review errors and measure hosting usage. | Present outcomes against all five pilot targets, observed friction and a decision on the next feature. |
+
+Sprint 11’s items are planned when it starts. The server’s 2 GB of memory decides how videos are checked.
 
 These are proposed outcomes. If a sprint is too large, split work at a demonstrable user flow. Keep tester recruitment behind the privacy, support, recovery and budget checks. Public and private accounts both stay members-only: guests can’t read anything (P1).
 
