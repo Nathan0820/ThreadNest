@@ -168,6 +168,9 @@ Resources:
                 Action: ['secretsmanager:GetSecretValue']
                 Resource:
                   - !Ref AdminPassword
+              - Effect: Allow
+                Action: ['logs:CreateLogStream', 'logs:PutLogEvents']
+                Resource: {'Fn::ImportValue': !Sub '${FoundationStack}-LogGroupArn'}
       Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
 
   DatabaseTask:
@@ -325,6 +328,9 @@ Resources:
                 Resource:
                   - {'Fn::ImportValue': !Sub '${FoundationStack}-ApplicationSecretArn'}
                   - {'Fn::ImportValue': !Sub '${FoundationStack}-JwtSecretArn'}
+              - Effect: Allow
+                Action: ['logs:CreateLogStream', 'logs:PutLogEvents']
+                Resource: {'Fn::ImportValue': !Sub '${FoundationStack}-LogGroupArn'}
       Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
 
   ApiTask:
@@ -396,6 +402,9 @@ Resources:
                 Action: ['secretsmanager:GetSecretValue']
                 Resource:
                   - {'Fn::ImportValue': !Sub '${FoundationStack}-MigratorSecretArn'}
+              - Effect: Allow
+                Action: ['logs:CreateLogStream', 'logs:PutLogEvents']
+                Resource: {'Fn::ImportValue': !Sub '${FoundationStack}-LogGroupArn'}
       Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
 
   MigrationTask:
@@ -457,6 +466,9 @@ Resources:
                   - !Ref AdminPassword
                   - {'Fn::ImportValue': !Sub '${FoundationStack}-MigratorSecretArn'}
                   - {'Fn::ImportValue': !Sub '${FoundationStack}-ApplicationSecretArn'}
+              - Effect: Allow
+                Action: ['logs:CreateLogStream', 'logs:PutLogEvents']
+                Resource: {'Fn::ImportValue': !Sub '${FoundationStack}-LogGroupArn'}
       Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
 
   BootstrapTask:

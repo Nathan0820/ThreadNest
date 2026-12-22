@@ -28,6 +28,7 @@ Migrations are never downgraded automatically. Prefer a forward fix.
 - On `sprint/10`, the release scripts, deploy role and `monitoring.yaml` already target that server, so they don't work with the live setup. Live releases still use the `sprint/9` versions. `photo_policy()` there must match `ApiTaskRole` in `infra/aws/server.yaml`.
 - The move follows `infra/aws/move.md`. `scripts/deploy_aws.py` sets up the server, copies and restores; its stack stages only preview without `--apply`. A restore of a copy keeps the API off unless every table's row count and checksum match.
 - The server's database is dumped nightly to S3 and kept 14 days. CI restores a dump on every PR. The log lines `disk …` and `backup uploaded …` feed the alarms, so don't reword them.
+- On the server, a task with a startup role (`…ExecutionRole`) writes its logs with that role, not the server's. Without `logs:` permission its logs vanish, and the backup and disk alarms get no data. `server.guard` checks this.
 
 > [!warning] Don't change real AWS resources or GitHub settings without asking.
 

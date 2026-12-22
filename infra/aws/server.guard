@@ -70,10 +70,15 @@ rule each_role_only_does_its_job when %tasks !empty {
     }
     Resources.ServerRole.Properties.Policies !exists
     Resources.ServerRole.Properties.ManagedPolicyArns[*]."Fn::Sub" IN ["arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonEC2ContainerServiceforEC2Role", "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"]
-    %statements.Action[*] IN ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "secretsmanager:GetSecretValue", "ecr:GetAuthorizationToken", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability", "ecs:RunTask", "iam:PassRole"]
+    %statements.Action[*] IN ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "secretsmanager:GetSecretValue", "ecr:GetAuthorizationToken", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability", "ecs:RunTask", "iam:PassRole", "logs:CreateLogStream", "logs:PutLogEvents"]
     %statements[ some Action[*] == "ecs:RunTask" ].Resource.Ref == "BackupTask"
     %statements[ some Action[*] == "iam:PassRole" ].Resource[*]."Fn::GetAtt" IN ["MigrationExecutionRole.Arn", "BackupTaskRole.Arn"]
     %statements[ Resource == "*" ].Action[*] == "ecr:GetAuthorizationToken"
+    # A task with a startup role writes its logs with that role, not with the server's.
+    Resources.*[ Type == "AWS::IAM::Role" Properties.Policies[*].PolicyName == "TaskStartup" ] {
+        Properties.Policies[*].PolicyDocument.Statement[ some Action[*] == "logs:CreateLogStream" ] !empty
+        Properties.Policies[*].PolicyDocument.Statement[ some Action[*] == "logs:PutLogEvents" ] !empty
+    }
     Resources.*[ Type == "AWS::IAM::ManagedPolicy" ] empty
     Resources.*[ Type == "AWS::IAM::Policy" ] empty
 }
