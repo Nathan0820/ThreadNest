@@ -141,17 +141,26 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmDescription: The ThreadNest server failed AWS's health checks for five minutes, or stopped reporting.
-      Namespace: AWS/EC2
-      MetricName: StatusCheckFailed
-      Dimensions: [{Name: InstanceId, Value: !Ref ServerId}]
-      Statistic: Maximum
-      Period: 60
       EvaluationPeriods: 5
       ComparisonOperator: GreaterThanThreshold
       Threshold: 0
       TreatMissingData: breaching
       AlarmActions: [!Ref Alerts]
       OKActions: [!Ref Alerts]
+      Metrics:
+        # A stopped server reports nothing. Without FILL, CloudWatch goes on using its older, healthy readings.
+        - Id: filled
+          Expression: FILL(failed, 1)
+          ReturnData: true
+        - Id: failed
+          ReturnData: false
+          MetricStat:
+            Period: 60
+            Stat: Maximum
+            Metric:
+              Namespace: AWS/EC2
+              MetricName: StatusCheckFailed
+              Dimensions: [{Name: InstanceId, Value: !Ref ServerId}]
   CertificateHours:
     Type: AWS::Logs::MetricFilter
     Properties:
