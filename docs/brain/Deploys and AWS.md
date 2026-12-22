@@ -21,7 +21,8 @@ Migrations are never downgraded automatically. Prefer a forward fix.
 
 ## Limits to know
 - The API task reaches only port 443 and the database, so SMTP can't work from it.
-- The release script checks the API's task role. Until S9-04 it accepts none; S9-04 allows one limited to `posts/` in the photo bucket. See [[Photos]].
+- The API's only AWS access is `ApiTaskRole` in `infra/aws/tasks.json`: get, put and delete under `posts/` in the photo bucket. Its policy must match `photo_policy()` in `scripts/release_aws.py`, or the release refuses to run. Database jobs have no task role. See [[Photos]].
+- The bucket, role and budget alert (`infra/aws/budget.yaml`) are templates until Sprint 9 closes. The steps to apply them are in `infra/aws/README.md`.
 - The deployment alarm counts 4xx. A scanner's burst of 404s once rolled back a healthy release; rerunning the failed jobs fixed it.
 - Running it costs roughly USD 60 to 80 a month before credits.
 

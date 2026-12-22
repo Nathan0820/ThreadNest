@@ -29,3 +29,27 @@ rule no_public_custom_security_group_ingress when %groups !empty {
     Resources.DatabaseSecurityGroup.Properties.SecurityGroupIngress[*].SourceSecurityGroupId exists
     Resources.DatabaseSecurityGroup.Properties.SecurityGroupIngress[*].CidrIp !exists
 }
+
+let buckets = Resources.*[ Type == "AWS::S3::Bucket" ]
+
+rule private_encrypted_tls_only_bucket when %buckets !empty {
+    %buckets.Properties.PublicAccessBlockConfiguration.BlockPublicAcls == true
+    %buckets.Properties.PublicAccessBlockConfiguration.BlockPublicPolicy == true
+    %buckets.Properties.PublicAccessBlockConfiguration.IgnorePublicAcls == true
+    %buckets.Properties.PublicAccessBlockConfiguration.RestrictPublicBuckets == true
+    %buckets.Properties.BucketEncryption.ServerSideEncryptionConfiguration[*].ServerSideEncryptionByDefault.SSEAlgorithm == "AES256"
+    %buckets.DeletionPolicy == "Retain"
+    Resources.MediaBucketPolicy.Properties.PolicyDocument.Statement[*].Effect == "Deny"
+    Resources.MediaBucketPolicy.Properties.PolicyDocument.Statement[*].Condition.Bool."aws:SecureTransport" == "false"
+}
+
+rule only_the_api_reaches_only_post_photos when %tasks !empty {
+    Resources.ApiTask.Properties.TaskRoleArn."Fn::GetAtt"[0] == "ApiTaskRole"
+    Resources.MigrationTask.Properties.TaskRoleArn !exists
+    Resources.BootstrapTask.Properties.TaskRoleArn !exists
+    Resources.ApiTaskRole.Properties.ManagedPolicyArns !exists
+    Resources.ApiTaskRole.Properties.Policies[*].PolicyDocument.Statement[*] {
+        Action[*] IN ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+        Resource."Fn::Sub"[0] == "${BucketArn}/posts/*"
+    }
+}

@@ -115,18 +115,29 @@
       "Resource": "${ServiceArn}"
     },
     {
-      "Sid": "PassAppExecutionRoles",
+      "Sid": "PassAppRoles",
       "Effect": "Allow",
       "Action": "iam:PassRole",
       "Resource": [
         "${ApiExecutionRoleArn}",
-        "${MigrationExecutionRoleArn}"
+        "${MigrationExecutionRoleArn}",
+        "${ApiTaskRoleArn}"
       ],
       "Condition": {
         "StringEquals": {
           "iam:PassedToService": "ecs-tasks.amazonaws.com"
         }
       }
+    },
+    {
+      "Sid": "CheckApiTaskRole",
+      "Effect": "Allow",
+      "Action": [
+        "iam:GetRolePolicy",
+        "iam:ListAttachedRolePolicies",
+        "iam:ListRolePolicies"
+      ],
+      "Resource": "${ApiTaskRoleArn}"
     },
     {
       "Sid": "PassExpressInfrastructureRole",

@@ -111,6 +111,7 @@ def main():
         + "/*",
         "ApiExecutionRoleArn": roles["Api"],
         "MigrationExecutionRoleArn": roles["Migration"],
+        "ApiTaskRoleArn": outputs["tasks"]["ApiTaskRoleArn"],
         "InfrastructureRoleArn": "arn:aws:iam::"
         + args.account_id
         + ":role/"

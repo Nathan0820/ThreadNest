@@ -53,6 +53,13 @@ aws --profile threadnest --region ap-southeast-1 cloudwatch describe-alarms \
   --query 'MetricAlarms[].[AlarmName,StateValue,StateReason]'
 ```
 
+## Budget alert
+
+The `threadnest-demo-budget` stack uses [budget.yaml](budget.yaml). It emails at
+80% and 100% of the monthly amount and when the forecast passes it. Alerts can
+arrive hours late and stop nothing. To stop the spending, follow
+[Rollback and cleanup](README.md#rollback-and-cleanup): the service stack goes first.
+
 ## Cost review on 19 December 2026
 
 Cost Explorer returned `DataUnavailableException` for both the monthly and

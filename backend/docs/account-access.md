@@ -77,8 +77,8 @@ points at `users`, so a future table can't be missed.
 
 ## Hosted email
 
-Not in this sprint. The hosted API has no IAM task role, and the release
-deliberately refuses one, while its security group allows only port 443. So
+Not in Sprint 7. The hosted API had no IAM task role, and the release
+deliberately refused one (since Sprint 9 it accepts one for post photos only), while its security group allows only port 443. So
 neither SES SMTP (port 587 and static credentials) nor the SES API (a task
 role) works without loosening that. Hosted email moves to the hosting
 decision before Sprint 9. Until then the hosted app runs without `SMTP_HOST`

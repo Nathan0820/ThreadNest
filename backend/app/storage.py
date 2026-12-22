@@ -52,9 +52,12 @@ class LocalStorage:
 class S3Storage:
     def __init__(self, bucket: str, client=None):
         import boto3
+        from botocore.config import Config
 
         self.bucket = bucket
-        self.client = client or boto3.client("s3")
+        # boto3 signs links with SigV2 by default, which S3 refuses for new buckets.
+        self.client = client or boto3.client(
+            "s3", config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}))
 
     def _call(self, operation, **params):
         from botocore.exceptions import BotoCoreError, ClientError
