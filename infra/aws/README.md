@@ -171,12 +171,16 @@ close and before the first release that needs them. That release stops with
    **add** `MediaBucket` and `MediaBucketPolicy`. Stop if it touches the database.
 
    ```powershell
-   aws cloudformation deploy --profile threadnest --region ap-southeast-1 --stack-name threadnest-demo-foundation --template-file infra/aws/foundation.json --capabilities CAPABILITY_IAM --no-execute-changeset
+   aws cloudformation deploy --profile threadnest --region ap-southeast-1 --stack-name threadnest-demo-foundation --template-file infra/aws/foundation.json --capabilities CAPABILITY_IAM --tags Project=Threadnest Environment=demo --no-execute-changeset
    ```
+
+   Keep `--tags`: without it the CLI clears the stack's tags, which also changes
+   the database.
 
    The command prints how to view the change set. Execute that same one with
    `aws cloudformation execute-change-set`.
-2. Do the same for `threadnest-demo-tasks` with `infra/aws/tasks.json`. It must
+2. Do the same, tags included, for `threadnest-demo-tasks` with
+   `infra/aws/tasks.json`. It must
    add `ApiTaskRole`, replace `ApiTask`, and update nothing in the other tasks.
    The running service is unaffected, because releases use their own task family.
 3. Let the release identity pass and inspect the new role: run
