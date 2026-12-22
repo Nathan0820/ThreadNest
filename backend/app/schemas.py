@@ -42,6 +42,7 @@ class PostResponse(PostBase):
     author_id: int | None
     author_username: str | None = None
     author_picture_id: str | None = None
+    author_is_private: bool = False
     created_at: datetime
     like_count: int = 0
     liked_by_me: bool = False

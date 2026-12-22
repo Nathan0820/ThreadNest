@@ -8,7 +8,7 @@ Defined in `backend/app/models.py`.
 | Table | Holds | Notes |
 | --- | --- | --- |
 | `users` | Account, profile picture, `is_operator`, `is_private`, `email_verified_at` | The picture blob is deferred |
-| `posts` | Title, content, `published`, `hidden_at`, `comments_open` | `author_id` is nullable: nobody can edit a legacy post without an author |
+| `posts` | Title, content, `published`, `ever_published`, `hidden_at`, `comments_open` | `author_id` is nullable: nobody can edit a legacy post without an author |
 | `likes` | One row per member and post | Composite key |
 | `comments` | One level | Unique (`author_id`, `client_id`), so a retry adds one |
 | `follows` | An **approved** follow | Composite key |

@@ -532,9 +532,10 @@ export function AppShell({
             </DialogDescription>
           </DialogHeader>
           <p className="text-sm leading-7 text-muted-foreground">
-            Only signed-in members can read published posts. Drafts are private
-            to their author. You’re always in control of editing or deleting
-            your own posts.
+            Only signed-in members can read published posts, or only followers
+            you approve if your account is private. Drafts are private to their
+            author. You’re always in control of editing or deleting your own
+            posts.
           </p>
         </DialogContent>
       </Dialog>

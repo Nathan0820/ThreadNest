@@ -11,6 +11,8 @@ tags: [threadnest, backend, feature]
 - Nobody can comment on a draft or hidden post, not even its author (409).
 - Members remove their own likes and comments on posts they can't see any more through `backend/app/routers/history.py`.
 
+Comments load oldest first, so the UI keeps a comment you just sent under the list until its page loads.
+
 The UI updates likes optimistically and restores the old state on failure.
 
 Code: `backend/app/routers/comments.py`, `backend/app/routers/posts.py`, `frontend/src/components/comments.tsx`. Related: [[Visibility rules]], [[Feeds and pagination]].

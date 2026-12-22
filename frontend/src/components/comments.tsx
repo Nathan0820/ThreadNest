@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { useSWRConfig } from "swr";
 import useSWRInfinite from "swr/infinite";
@@ -67,11 +68,12 @@ function CommentText({
 function CommentItem({
   comment,
   post,
-  reload,
+  onChanged,
 }: {
   comment: Comment;
   post: Post;
-  reload: () => Promise<unknown>;
+  // The saved comment after an edit, or null once it is deleted.
+  onChanged: (saved: Comment | null) => Promise<unknown>;
 }) {
   const { user } = useApp();
   const { mutate } = useSWRConfig();
@@ -90,8 +92,11 @@ function CommentItem({
     }
     setBusy(true);
     try {
-      await clientRequest(path, { method: "PUT", body: parsed.data });
-      await reload();
+      const { data } = await clientRequest<{ data: Comment }>(path, {
+        method: "PUT",
+        body: parsed.data,
+      });
+      await onChanged(data);
       setEditing(false);
     } catch (error) {
       toast.error(errorMessage(error));
@@ -105,7 +110,7 @@ function CommentItem({
     try {
       await clientRequest(path, { method: "DELETE" });
       await Promise.all([
-        reload(),
+        onChanged(null),
         updateCachedPost(mutate, post.id, {
           comment_count: Math.max(0, post.comment_count - 1),
         }),
@@ -129,7 +134,14 @@ function CommentItem({
       />
       <div className="comment-main">
         <div className="post-byline">
-          <strong>{comment.author_username}</strong>
+          <strong>
+            <Link
+              href={`/people/${comment.author_username}`}
+              className="author-link"
+            >
+              {comment.author_username}
+            </Link>
+          </strong>
           <time
             dateTime={comment.created_at}
             title={new Date(comment.created_at).toLocaleString()}
@@ -233,6 +245,11 @@ export function Comments({ post }: { post: Post }) {
   const [sending, setSending] = useState(false);
   const [formError, setFormError] = useState("");
   const comments = data?.flatMap((page) => page.items) ?? [];
+  // Pages load oldest first, so a comment sent from page 1 of a long thread shows here until its page loads.
+  const [sent, setSent] = useState<Comment[]>([]);
+  const waiting = sent.filter(
+    (item) => !comments.some((comment) => comment.id === item.id),
+  );
   const hasMore = !!data?.at(-1)?.next_cursor;
   const loadingMore = !!data && size > data.length && !error;
   async function send(event: React.FormEvent) {
@@ -248,7 +265,11 @@ export function Comments({ post }: { post: Post }) {
     setSending(true);
     setFormError("");
     try {
-      await clientRequest(base, { method: "POST", body: parsed.data });
+      const { data: saved } = await clientRequest<{ data: Comment }>(base, {
+        method: "POST",
+        body: parsed.data,
+      });
+      setSent((current) => [...current, saved]);
       setText("");
       setClientId(crypto.randomUUID());
       await Promise.all([
@@ -263,6 +284,25 @@ export function Comments({ post }: { post: Post }) {
       setSending(false);
     }
   }
+  const list = (items: Comment[]) => (
+    <ol className="comment-list">
+      {items.map((comment) => (
+        <CommentItem
+          key={comment.id}
+          comment={comment}
+          post={post}
+          onChanged={(saved) => {
+            setSent((current) =>
+              current.flatMap((item) =>
+                item.id !== comment.id ? [item] : saved ? [saved] : [],
+              ),
+            );
+            return mutate();
+          }}
+        />
+      ))}
+    </ol>
+  );
   return (
     <section
       className="comments"
@@ -287,16 +327,7 @@ export function Comments({ post }: { post: Post }) {
           </Button>
         </div>
       ) : comments.length ? (
-        <ol className="comment-list">
-          {comments.map((comment) => (
-            <CommentItem
-              key={comment.id}
-              comment={comment}
-              post={post}
-              reload={() => mutate()}
-            />
-          ))}
-        </ol>
+        list(comments)
       ) : post.published && post.comments_open ? (
         <p className="comments-note">
           No comments yet. Start the conversation.
@@ -314,6 +345,7 @@ export function Comments({ post }: { post: Post }) {
           </Button>
         </div>
       )}
+      {data && waiting.length > 0 && list(waiting)}
       {!post.published ? (
         <p className="comments-note">
           <LockKeyhole size={14} />
