@@ -1,7 +1,11 @@
+import asyncio
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from pathlib import Path
+from threading import get_ident
+from unittest.mock import Mock, patch
 
 from botocore.stub import Stubber
 import boto3
@@ -9,6 +13,7 @@ from PIL import Image
 
 from app import models
 from app.main import app
+from app.routers import photos
 from app.storage import S3Storage, StorageError, get_storage, photo_key
 from tests.base import ApiTestCase
 
@@ -89,6 +94,8 @@ class PhotoTests(ApiTestCase):
             (jpeg, "application/octet-stream", 415),
             (b"\0" * (10 * 1024 * 1024 + 1), "image/jpeg", 413),
             (image_bytes("PNG", (6001, 1)), "image/png", 422),
+            (image_bytes("PNG", (4000, 3001)), "image/png", 422),
+            (image_bytes("WEBP", (4000, 3001)), "image/webp", 422),
             (jpeg[: len(jpeg) // 2], "image/jpeg", 422),
             (b"not an image", "image/jpeg", 422),
             (image_bytes("PNG"), "image/jpeg", 422),
@@ -99,6 +106,19 @@ class PhotoTests(ApiTestCase):
         self.assertEqual(self.client.post("/photos", content=jpeg, headers={"Content-Type": "image/jpeg"}).status_code, 401)
         self.assertEqual(self.stored(), [])
         self.assertEqual(self.rows(), [])
+
+    def test_every_photo_is_encoded_on_the_same_thread(self):
+        threads = set()
+
+        def encode(*upload):
+            threads.add(get_ident())
+            return b"jpg", (1, 1)
+
+        with patch.object(photos, "reencode", encode), ThreadPoolExecutor(4) as pool:
+            for _ in pool.map(lambda _: photos.ENCODER.submit(photos.reencode, "JPEG", b"").result(), range(8)):
+                pass
+            self.assertEqual(self.upload(b"x").status_code, 201)
+        self.assertEqual(len(threads), 1)
 
     def test_storage_outage_answers_503_and_saves_no_row(self):
         app.dependency_overrides[get_storage] = BrokenStorage
@@ -125,6 +145,42 @@ class PhotoTests(ApiTestCase):
         self.assertEqual(limited.status_code, 429)
         self.assertIn("Retry-After", limited.headers)
         self.assertEqual(self.upload(data, who="kai").status_code, 201)
+
+
+class UploadMemoryTests(unittest.IsolatedAsyncioTestCase):
+    def request(self, stream):
+        return Mock(headers={"content-type": "image/jpeg"}, stream=stream)
+
+    async def test_a_fifth_upload_is_not_read_until_a_slot_frees(self):
+        reading = []
+
+        async def body():
+            reading.append(1)
+            yield b"jpg"
+
+        with patch.object(photos, "UPLOADS", asyncio.Semaphore(4)):
+            uploads = [photos.read_photo(self.request(body)) for _ in range(5)]
+            for upload in uploads[:4]:
+                await anext(upload)
+            fifth = asyncio.ensure_future(anext(uploads[4]))
+            await asyncio.sleep(0.01)
+            self.assertEqual((len(reading), fifth.done()), (4, False))
+            await uploads[0].aclose()
+            self.assertEqual(await fifth, ("JPEG", b"jpg"))
+            for upload in uploads[1:]:
+                await upload.aclose()
+
+    async def test_a_stalled_upload_gives_up_its_slot(self):
+        async def body():
+            await asyncio.sleep(60)
+            yield b""
+
+        slots = asyncio.Semaphore(1)
+        with patch.object(photos, "UPLOADS", slots), patch.object(photos, "READ_SECONDS", 0.01):
+            with self.assertRaises(photos.HTTPException) as caught:
+                await anext(photos.read_photo(self.request(body)))
+        self.assertEqual(caught.exception.status_code, 408)
+        self.assertFalse(slots.locked())
 
 
 class S3StorageTests(unittest.TestCase):
