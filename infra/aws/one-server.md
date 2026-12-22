@@ -56,6 +56,8 @@ migration on the server, then updates `threadnest-demo-server-api`.
   fails. Migrations are never undone, so they must work with the previous version too.
 - The deploy role needs the new permissions first: run `scripts/configure_cd.py` once
   the stacks exist. After that, the old setup can't be released any more.
+- That role can run any container it registers on the server, which amounts to full
+  access to the server. Only the release branch can use the role, so protect that branch.
 
 ## Nightly backup
 
@@ -81,30 +83,38 @@ A dump holds the tables, rows, owners and grants, but not the two logins. Bootst
 creates those first, using the passwords in Secrets Manager. Everything written after
 the dump is lost, so take a fresh backup first if the database still works.
 
-1. Set the API service's desired count to 0, so nothing writes.
+Don't merge or release anything until the restore is finished.
+
+1. Update the server stack's `ImageUri` to the image the API runs now, through a change
+   set. The bootstrap and migration tasks in steps 6 and 8 use it, and the image
+   registry keeps only the last ten images. Then set the API service's desired count
+   to 0, so nothing writes.
 2. On your own computer, download the chosen dump and make a link to it that expires in
    10 minutes: `aws s3 presign s3://BUCKET/FILE --expires-in 600`. The server itself
    can't read the bucket.
 3. Open a Session Manager session on the server and find the database container with
    `sudo docker ps`. Call it `DB` below. Download the dump:
    `curl -fo /tmp/restore.dump 'LINK'`.
-4. Keep the damaged database under another name, and create an empty one:
+4. Check that `/tmp/restore.dump` has the expected size.
+5. Keep the damaged database under another name, and create an empty one:
 
    ```sh
    sudo docker exec DB psql -U threadnestadmin -d postgres \
      -c 'ALTER DATABASE threadnest RENAME TO threadnest_old' -c 'CREATE DATABASE threadnest'
    ```
 
-5. Run the `BootstrapTaskArn` task the same way as the manual backup. Wait for exit
+6. Run the `BootstrapTaskArn` task the same way as the manual backup. Wait for exit
    code 0.
-6. Restore, all or nothing:
+7. Restore, all or nothing:
 
    ```sh
    sudo docker exec -i DB pg_restore --exit-on-error --single-transaction \
      -U threadnestadmin -d threadnest < /tmp/restore.dump
    ```
 
-7. Compare a few row counts, set the desired count back to 1, and sign in. Then delete
+8. Run the `MigrationTaskArn` task and wait for exit code 0. The dump can be older than
+   the API's latest migration.
+9. Compare a few row counts, set the desired count back to 1, and sign in. Then delete
    `/tmp/restore.dump`, and drop `threadnest_old` once you're sure.
 
 Photos aren't in the dump. A photo deleted after the dump stays deleted.
@@ -141,8 +151,8 @@ All of them email through the monitoring stack's topic.
 
 3. Check for new versions of `postgres:18`, `caddy:2` and `amazon/aws-cli`. Change the
    tag and digest in `server.yaml` (PostgreSQL is there twice), open a PR, then apply
-   the server stack through a change set. Keep `MachineImage` and `ImageUri` at their
-   previous values.
+   the server stack through a change set. Keep `MachineImage` at its previous value.
+   Set `ImageUri` to the image the API runs now, because the registry keeps only ten.
 4. Check that all five alarms are OK.
 
 Moving to a new major PostgreSQL version is separate work: it needs a dump and restore.

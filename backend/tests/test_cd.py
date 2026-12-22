@@ -279,8 +279,14 @@ class ReleaseSafetyTests(unittest.TestCase):
             "tasks": [],
             "failures": [{"reason": "RESOURCE:MEMORY"}],
         }
-        with self.assertRaisesRegex(RuntimeError, "could not start"):
-            self.release.migrate(self.foundation, "migration-definition")
+        self.release.register = Mock(side_effect=["new-api", "new-migration"])
+        with (
+            patch.dict(cd.os.environ, {"GITHUB_STEP_SUMMARY": ""}),
+            self.assertRaisesRegex(RuntimeError, "could not start"),
+        ):
+            self.release.deploy(
+                (self.foundation, self.server, self.service), "image", self.revision
+            )
         self.release.cf.update_stack.assert_not_called()
 
     def test_prepare_reads_the_server_stacks_and_refuses_another_address(self):
