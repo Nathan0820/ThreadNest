@@ -3,7 +3,7 @@
 ## Merge controls
 
 The [integration branch ruleset](https://github.com/Nathan0820/ThreadNest/rules/29960558)
-protects `main` and `sprint/1` to `sprint/9`. Changes go through a pull request. The four
+protects `main` and `sprint/1` to `sprint/10`. Changes go through a pull request. The four
 required checks are the backend, Docker, AWS infrastructure and frontend jobs
 listed in the [CI guide](../../backend/docs/ci.md). GitHub Actions must report
 each result. Force pushes and branch deletion are blocked. No second reviewer
