@@ -314,6 +314,9 @@ threadnest/
 
 ## Product planning
 
+The [project brain](docs/brain/Home.md) is a set of short linked notes on how each part works and why
+(open `docs/brain` as an Obsidian vault to browse the graph).
+
 The [draft PRD](docs/product/PRD.md) proposes a small-group pilot centered on
 members-only conversations and private drafts. The [sprint plan](docs/product/sprints.md)
 covers paginated feeds, likes, comments, profiles and following through Sprint 4.
