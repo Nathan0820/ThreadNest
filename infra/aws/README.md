@@ -111,15 +111,15 @@ deployment, followed by live application checks.
 
 ## Deploy
 
-The setup described here was created with the `sprint/9` version of
-`scripts/deploy_aws.py`. On `sprint/10` that script sets up the
-[single server](one-server.md) instead and can't change the live stacks.
+This page describes the setup that the [single server](one-server.md) replaced. It was
+created with the version of `scripts/deploy_aws.py` on the old release branch, and the
+current script can't change its stacks.
 
 Use a temporary AWS CLI login and verify the account. No long-lived keys or AWS
 credentials belong in the repository.
 
 For routine releases, the [continuous deployment workflow](continuous-deployment.md)
-promotes the tested image after successful `sprint/9` push checks, using a
+promotes the tested image after successful `sprint/10` push checks, using a
 branch-restricted GitHub environment and OIDC. PRs never receive deployment credentials.
 
 ## Add photo storage to the existing demo
