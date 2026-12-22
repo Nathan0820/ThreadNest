@@ -1,6 +1,6 @@
 # One server
 
-The plan is in [Sprint 10](../../docs/product/sprints.md#sprint-10--one-server-then-videos).
+The plan is in [Sprint 10](../../docs/product/sprints.md#sprint-10--one-server).
 The demo runs here, and releases come from `sprint/10`.
 
 | Template | Holds |

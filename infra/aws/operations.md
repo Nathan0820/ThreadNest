@@ -69,4 +69,4 @@ and the address still cost a little.
 ## Cost
 
 The estimate is about USD 25 a month; the parts are listed in
-[Sprint 10](../../docs/product/sprints.md#sprint-10--one-server-then-videos).
+[Sprint 10](../../docs/product/sprints.md#sprint-10--one-server).
