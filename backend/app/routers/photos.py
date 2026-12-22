@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from uuid import uuid4
+from weakref import WeakValueDictionary
 
 import hmac
 import time
@@ -26,22 +27,30 @@ router = APIRouter(prefix="/photos", tags=["Photos"])
 media_router = APIRouter(tags=["Photos"])
 MAX_BYTES = 10 * 1024 * 1024
 MAX_SIDE = 6000
-MAX_PIXELS = 12_000_000  # PNG and WebP decode at full size; JPEG decodes at a smaller scale
+MAX_PIXELS = 8_000_000  # PNG and WebP, which decode at full size
 LONG_EDGE = 2048
 READ_SECONDS = 30
 # The API has 512 MB: see docs/photo-uploads.md before raising either limit.
 UPLOADS = asyncio.Semaphore(4)
+MEMBERS = WeakValueDictionary()  # one lock per uploading member, so nobody holds more than one slot
 ENCODER = ThreadPoolExecutor(1)  # one thread, not a lock: each thread's heap keeps its freed image memory
 FORMATS = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
 UNCLAIMED_FOR = timedelta(days=1)
 
 
-async def read_photo(request: Request):
+def count_photo(user: models.User = Depends(limit_writes), db: Session = Depends(get_db)) -> int:
+    """Count the upload before its body is read; return only the id, so waiting holds no connection."""
+    user_id = user.id
+    hit(db, f"photo:user:{user_id}", PHOTOS_PER_ACCOUNT)
+    return user_id
+
+
+async def read_photo(request: Request, user_id: int = Depends(count_photo)):
     kind = FORMATS.get(request.headers.get("content-type", "").split(";")[0].strip().lower())
     if kind is None:
         raise HTTPException(415, "Expected a JPEG, PNG or WebP image")
     # Later uploads wait here, before their body is in memory, until an earlier one is stored.
-    async with UPLOADS:
+    async with MEMBERS.setdefault(user_id, asyncio.Lock()), UPLOADS:
         data = bytearray()
         try:
             async with asyncio.timeout(READ_SECONDS):
@@ -60,7 +69,9 @@ def reencode(kind: str, data: bytes | bytearray):
         with Image.open(BytesIO(data), formats=[kind]) as source:
             if max(source.size) > MAX_SIDE or (kind != "JPEG" and source.width * source.height > MAX_PIXELS):
                 raise ValueError
-            source.draft("RGB", (LONG_EDGE, LONG_EDGE))  # JPEG only: decode at a smaller scale
+            # JPEG only: halve or quarter while decoding. The box has the photo's shape, or a wide one stays full size.
+            longest = max(source.size)
+            source.draft("RGB", tuple(max(1, side * LONG_EDGE // longest) for side in source.size))
             image = ImageOps.exif_transpose(source)
             if "A" in image.getbands() or "transparency" in image.info:
                 rgba = image.convert("RGBA")
@@ -99,15 +110,14 @@ def sweep(db: Session, storage, owner_id: int) -> None:
 
 @router.post("", status_code=201, response_model=schemas.PhotoResponse)
 def upload_photo(
-    user: models.User = Depends(limit_writes),
+    user_id: int = Depends(count_photo),
     upload=Depends(read_photo),
     db: Session = Depends(get_db),
     storage=Depends(get_storage),
 ):
-    hit(db, f"photo:user:{user.id}", PHOTOS_PER_ACCOUNT)
     data, (width, height) = ENCODER.submit(reencode, *upload).result()
-    sweep(db, storage, user.id)
-    photo = models.PostPhoto(id=uuid4().hex, owner_id=user.id, width=width, height=height)
+    sweep(db, storage, user_id)
+    photo = models.PostPhoto(id=uuid4().hex, owner_id=user_id, width=width, height=height)
     try:
         storage.put(photo_key(photo.id), data)
     except StorageError as exc:

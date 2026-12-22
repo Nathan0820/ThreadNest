@@ -94,8 +94,8 @@ class PhotoTests(ApiTestCase):
             (jpeg, "application/octet-stream", 415),
             (b"\0" * (10 * 1024 * 1024 + 1), "image/jpeg", 413),
             (image_bytes("PNG", (6001, 1)), "image/png", 422),
-            (image_bytes("PNG", (4000, 3001)), "image/png", 422),
-            (image_bytes("WEBP", (4000, 3001)), "image/webp", 422),
+            (image_bytes("PNG", (4000, 2001)), "image/png", 422),
+            (image_bytes("WEBP", (4000, 2001)), "image/webp", 422),
             (jpeg[: len(jpeg) // 2], "image/jpeg", 422),
             (b"not an image", "image/jpeg", 422),
             (image_bytes("PNG"), "image/jpeg", 422),
@@ -106,6 +106,18 @@ class PhotoTests(ApiTestCase):
         self.assertEqual(self.client.post("/photos", content=jpeg, headers={"Content-Type": "image/jpeg"}).status_code, 401)
         self.assertEqual(self.stored(), [])
         self.assertEqual(self.rows(), [])
+
+    def test_uploads_count_before_the_body_is_read(self):
+        for _ in range(30):
+            self.assertEqual(self.upload(b"x", "image/gif").status_code, 415)
+        self.assertEqual(self.upload(b"x", "image/gif").status_code, 429)
+
+    def test_a_wide_jpeg_is_decoded_at_half_size(self):
+        decoded = []
+        real = photos.ImageOps.exif_transpose
+        with patch.object(photos.ImageOps, "exif_transpose", lambda image: decoded.append(image.size) or real(image)):
+            self.assertEqual(photos.reencode("JPEG", image_bytes("JPEG", (6000, 4000)))[1], (2048, 1365))
+        self.assertEqual(decoded, [(3000, 2000)])
 
     def test_every_photo_is_encoded_on_the_same_thread(self):
         threads = set()
@@ -159,7 +171,7 @@ class UploadMemoryTests(unittest.IsolatedAsyncioTestCase):
             yield b"jpg"
 
         with patch.object(photos, "UPLOADS", asyncio.Semaphore(4)):
-            uploads = [photos.read_photo(self.request(body)) for _ in range(5)]
+            uploads = [photos.read_photo(self.request(body), member) for member in range(5)]
             for upload in uploads[:4]:
                 await anext(upload)
             fifth = asyncio.ensure_future(anext(uploads[4]))
@@ -170,6 +182,22 @@ class UploadMemoryTests(unittest.IsolatedAsyncioTestCase):
             for upload in uploads[1:]:
                 await upload.aclose()
 
+    async def test_a_member_holds_one_slot_and_others_still_get_in(self):
+        async def body():
+            yield b"jpg"
+
+        with patch.object(photos, "UPLOADS", asyncio.Semaphore(2)):
+            first, second, other = (photos.read_photo(self.request(body), member) for member in (1, 1, 2))
+            await anext(first)
+            waiting = asyncio.ensure_future(anext(second))
+            await asyncio.sleep(0.01)
+            self.assertEqual(await asyncio.wait_for(anext(other), 1), ("JPEG", b"jpg"))
+            self.assertFalse(waiting.done())
+            await first.aclose()
+            await waiting
+            await second.aclose()
+            await other.aclose()
+
     async def test_a_stalled_upload_gives_up_its_slot(self):
         async def body():
             await asyncio.sleep(60)
@@ -178,7 +206,7 @@ class UploadMemoryTests(unittest.IsolatedAsyncioTestCase):
         slots = asyncio.Semaphore(1)
         with patch.object(photos, "UPLOADS", slots), patch.object(photos, "READ_SECONDS", 0.01):
             with self.assertRaises(photos.HTTPException) as caught:
-                await anext(photos.read_photo(self.request(body)))
+                await anext(photos.read_photo(self.request(body), 1))
         self.assertEqual(caught.exception.status_code, 408)
         self.assertFalse(slots.locked())
 
