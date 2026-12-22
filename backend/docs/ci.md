@@ -30,7 +30,7 @@ job uses a healthy PostgreSQL 18 service with CI-only credentials. It sets
 `TEST_POSTGRES_MIGRATIONS=1`, so PostgreSQL tests run rather than being skipped.
 The job also migrates the fresh CI database to head and checks it against models.
 
-The Docker job builds and loads `threadnest-backend:dev` into the runner's Docker
+The Docker job runs on an ARM runner, because the planned server is ARM. It builds and loads `threadnest-backend:dev` into the runner's Docker
 engine; the Compose smoke script consumes that image without rebuilding it.
 Build layers use the GitHub Actions cache, and pip uses the dependency-file cache.
 The first run is expected to take longer than later cached runs. Jobs time out

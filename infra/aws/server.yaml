@@ -1,0 +1,508 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Threadnest on one ARM server in the existing ECS cluster: PostgreSQL, HTTPS, their data disk, the backup
+  bucket and the API's task definitions. The API service itself is server-api.yaml.
+Parameters:
+  FoundationStack:
+    Type: String
+    Default: threadnest-demo-foundation
+  MachineImage:
+    Type: AWS::EC2::Image::Id
+    Description: >-
+      ECS-optimized Amazon Linux 2023 image for arm64. Keep the previous value on later updates, because a new
+      one replaces the server while its data disk is still attached to the old one.
+  ImageUri:
+    Type: String
+    Description: Tested arm64 backend image, by digest
+    AllowedPattern: '.+@sha256:[a-f0-9]{64}'
+Resources:
+  # The machine
+  Server:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref MachineImage
+      InstanceType: t4g.small
+      # Standard credits slow the server down when it is busy for long. Unlimited ones would add to the bill.
+      CreditSpecification: {CPUCredits: standard}
+      IamInstanceProfile: !Ref ServerProfile
+      SubnetId: !Select [0, !Split [',', {'Fn::ImportValue': !Sub '${FoundationStack}-PublicSubnets'}]]
+      SecurityGroupIds: [!Ref ServerSecurityGroup]
+      # One hop keeps containers away from the server's own role.
+      MetadataOptions: {HttpEndpoint: enabled, HttpTokens: required, HttpPutResponseHopLimit: 1}
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: {VolumeSize: 30, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true}
+      UserData:
+        Fn::Base64: !Sub
+          - |
+            #!/bin/bash
+            set -euo pipefail
+            # ECS must never start without the data disk, or PostgreSQL would begin again with an empty database.
+            mkdir -p /data /etc/systemd/system/ecs.service.d
+            printf '[Unit]\nRequiresMountsFor=/data\n' > /etc/systemd/system/ecs.service.d/data-disk.conf
+            disk=/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${DiskSerial}
+            echo "$disk /data xfs defaults,nofail,x-systemd.device-timeout=300 0 2" >> /etc/fstab
+            systemctl daemon-reload
+            for _ in $(seq 60); do [ -e "$disk" ] && break; sleep 5; done
+            # mkfs without -f also refuses a disk that already holds a filesystem.
+            blkid "$disk" || mkfs.xfs "$disk"
+            systemctl start data.mount
+            mkdir -p /data/postgres /data/caddy
+            cat > /etc/ecs/ecs.config <<'EOF'
+            ECS_CLUSTER=${ClusterName}
+            ECS_RESERVED_MEMORY=150
+            ECS_ENGINE_TASK_CLEANUP_WAIT_DURATION=1h
+            EOF
+          - DiskSerial: !Join ['', !Split ['-', !Ref DataDisk]]
+            ClusterName: !Select [1, !Split ['/', {'Fn::ImportValue': !Sub '${FoundationStack}-ClusterArn'}]]
+      Tags: [{Key: Name, Value: threadnest-demo-server}, {Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
+
+  DataDisk:
+    Type: AWS::EC2::Volume
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      # The foundation puts its first public subnet, and so the server, in the same zone.
+      AvailabilityZone: !Select [0, !GetAZs '']
+      Size: 10
+      VolumeType: gp3
+      Encrypted: true
+      Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
+
+  DataDiskAttachment:
+    Type: AWS::EC2::VolumeAttachment
+    Properties: {Device: /dev/sdf, InstanceId: !Ref Server, VolumeId: !Ref DataDisk}
+
+  Address:
+    Type: AWS::EC2::EIP
+    Properties: {Domain: vpc, Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]}
+
+  AddressAssociation:
+    Type: AWS::EC2::EIPAssociation
+    Properties: {AllocationId: !GetAtt Address.AllocationId, InstanceId: !Ref Server}
+
+  ServerSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Web traffic to Caddy only; the API and database ports stay closed
+      VpcId: {'Fn::ImportValue': !Sub '${FoundationStack}-VpcId'}
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: HTTPS}
+        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: Certificate checks and redirects to HTTPS}
+      SecurityGroupEgress:
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: 'AWS, image registries and Lets Encrypt'}
+      Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
+
+  ServerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: ec2.amazonaws.com}, Action: sts:AssumeRole}]
+      # The ECS agent, and Session Manager in place of SSH.
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonEC2ContainerServiceforEC2Role'
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore'
+      Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
+
+  ServerProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: {Roles: [!Ref ServerRole]}
+
+  # Nightly database dumps
+  BackupBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration: {BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true}
+      OwnershipControls: {Rules: [{ObjectOwnership: BucketOwnerEnforced}]}
+      BucketEncryption: {ServerSideEncryptionConfiguration: [{ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}}]}
+      # Old dumps hold deleted members' data, so they must not outlive 14 days.
+      LifecycleConfiguration:
+        Rules: [{Id: KeepTwoWeeks, Status: Enabled, ExpirationInDays: 14, AbortIncompleteMultipartUpload: {DaysAfterInitiation: 1}}]
+      Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
+
+  BackupBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref BackupBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource: [!GetAtt BackupBucket.Arn, !Sub '${BackupBucket.Arn}/*']
+            Condition: {Bool: {'aws:SecureTransport': 'false'}}
+
+  # PostgreSQL
+  AdminPassword:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      Description: Database administrator, used only to create the two application logins
+      GenerateSecretString: {PasswordLength: 64, ExcludePunctuation: true}
+      Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
+
+  DatabaseExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ecs-tasks.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: {'aws:SourceAccount': !Ref AWS::AccountId}
+              ArnLike: {'aws:SourceArn': !Sub 'arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:*'}
+      Policies:
+        - PolicyName: TaskStartup
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ['secretsmanager:GetSecretValue']
+                Resource:
+                  - !Ref AdminPassword
+      Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
+
+  DatabaseTask:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub '${AWS::StackName}-database'
+      NetworkMode: bridge
+      RequiresCompatibilities: [EC2]
+      RuntimePlatform: {CpuArchitecture: ARM64, OperatingSystemFamily: LINUX}
+      ExecutionRoleArn: !GetAtt DatabaseExecutionRole.Arn
+      Volumes: [{Name: data, Host: {SourcePath: /data/postgres}}]
+      ContainerDefinitions:
+        - Name: Main
+          Image: postgres:18.7-bookworm@sha256:d010eedf02d9fddccef1645e12d6ea4154b2b412606e130bc2149740613fcbc0
+          Essential: true
+          Memory: 512
+          ReadonlyRootFilesystem: true
+          LinuxParameters:
+            SharedMemorySize: 128
+            Tmpfs: [{ContainerPath: /tmp, Size: 64}, {ContainerPath: /var/run/postgresql, Size: 1}]
+          MountPoints: [{SourceVolume: data, ContainerPath: /var/lib/postgresql}]
+          PortMappings: [{ContainerPort: 5432, HostPort: 5432}]
+          Environment:
+            - {Name: POSTGRES_DB, Value: threadnest}
+            - {Name: POSTGRES_USER, Value: threadnestadmin}
+          Secrets:
+            - {Name: POSTGRES_PASSWORD, ValueFrom: !Ref AdminPassword}
+          HealthCheck: {Command: [CMD, pg_isready, -h, 127.0.0.1, -U, threadnestadmin, -d, threadnest], Interval: 10, Timeout: 5, Retries: 6, StartPeriod: 60}
+          StopTimeout: 60
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: {'Fn::ImportValue': !Sub '${FoundationStack}-LogGroupName'}
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: DatabaseTask
+      Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
+
+  DatabaseService:
+    Type: AWS::ECS::Service
+    DependsOn: [DataDiskAttachment, AddressAssociation]
+    Properties:
+      ServiceName: !Sub '${AWS::StackName}-database'
+      Cluster: {'Fn::ImportValue': !Sub '${FoundationStack}-ClusterArn'}
+      TaskDefinition: !Ref DatabaseTask
+      LaunchType: EC2
+      DesiredCount: 1
+      # Never two copies on one data directory.
+      DeploymentConfiguration: {MinimumHealthyPercent: 0, MaximumPercent: 100, DeploymentCircuitBreaker: {Enable: true, Rollback: true}}
+      Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
+
+  # HTTPS
+  WebTask:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub '${AWS::StackName}-web'
+      NetworkMode: bridge
+      RequiresCompatibilities: [EC2]
+      RuntimePlatform: {CpuArchitecture: ARM64, OperatingSystemFamily: LINUX}
+      Volumes: [{Name: data, Host: {SourcePath: /data/caddy}}]
+      ContainerDefinitions:
+        - Name: Main
+          Image: caddy:2.11.4-alpine@sha256:6aeddd44c3078b0f9a35206472a11420648a79c184603ef95957d0a20044cb2b
+          Essential: true
+          Memory: 96
+          ReadonlyRootFilesystem: true
+          LinuxParameters: {Tmpfs: [{ContainerPath: /tmp, Size: 1}, {ContainerPath: /config, Size: 1}]}
+          MountPoints: [{SourceVolume: data, ContainerPath: /data}]
+          PortMappings: [{ContainerPort: 80, HostPort: 80}, {ContainerPort: 443, HostPort: 443}]
+          Command: [sh, -c, 'printf %s "$CADDYFILE" > /tmp/Caddyfile && exec caddy run --config /tmp/Caddyfile']
+          Environment:
+            - Name: CADDYFILE
+              # Clients send no server name for an IP address, so default_sni picks the certificate.
+              Value: !Sub |
+                {
+                  default_sni ${Address.PublicIp}
+                }
+                https://${Address.PublicIp} {
+                  tls {
+                    issuer acme {
+                      profile shortlived
+                    }
+                  }
+                  reverse_proxy 172.17.0.1:8000
+                }
+          HealthCheck: {Command: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:2019/config/'], Interval: 30, Timeout: 5, Retries: 3, StartPeriod: 10}
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: {'Fn::ImportValue': !Sub '${FoundationStack}-LogGroupName'}
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: WebTask
+      Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
+
+  WebService:
+    Type: AWS::ECS::Service
+    DependsOn: [DataDiskAttachment, AddressAssociation]
+    Properties:
+      ServiceName: !Sub '${AWS::StackName}-web'
+      Cluster: {'Fn::ImportValue': !Sub '${FoundationStack}-ClusterArn'}
+      TaskDefinition: !Ref WebTask
+      LaunchType: EC2
+      DesiredCount: 1
+      DeploymentConfiguration: {MinimumHealthyPercent: 0, MaximumPercent: 100, DeploymentCircuitBreaker: {Enable: true, Rollback: true}}
+      Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
+
+  # The API and its database jobs. Releases copy these definitions and change only the image.
+  # 172.17.0.1 is the server itself, as seen from a container. The security group keeps these ports private.
+  ApiTaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ecs-tasks.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: {'aws:SourceAccount': !Ref AWS::AccountId}
+              ArnLike: {'aws:SourceArn': !Sub 'arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:*'}
+      Policies:
+        - PolicyName: PostPhotos
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ['s3:GetObject', 's3:PutObject', 's3:DeleteObject']
+                Resource: !Sub ['${BucketArn}/posts/*', {BucketArn: {'Fn::ImportValue': !Sub '${FoundationStack}-MediaBucketArn'}}]
+      Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
+
+  ApiExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ecs-tasks.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: {'aws:SourceAccount': !Ref AWS::AccountId}
+              ArnLike: {'aws:SourceArn': !Sub 'arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:*'}
+      Policies:
+        - PolicyName: TaskStartup
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ['ecr:GetAuthorizationToken']
+                Resource: '*'
+              - Effect: Allow
+                Action: ['ecr:BatchGetImage', 'ecr:GetDownloadUrlForLayer', 'ecr:BatchCheckLayerAvailability']
+                Resource: {'Fn::ImportValue': !Sub '${FoundationStack}-RepositoryArn'}
+              - Effect: Allow
+                Action: ['secretsmanager:GetSecretValue']
+                Resource:
+                  - {'Fn::ImportValue': !Sub '${FoundationStack}-ApplicationSecretArn'}
+                  - {'Fn::ImportValue': !Sub '${FoundationStack}-JwtSecretArn'}
+      Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
+
+  ApiTask:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: bridge
+      RequiresCompatibilities: [EC2]
+      RuntimePlatform: {CpuArchitecture: ARM64, OperatingSystemFamily: LINUX}
+      ExecutionRoleArn: !GetAtt ApiExecutionRole.Arn
+      TaskRoleArn: !GetAtt ApiTaskRole.Arn
+      ContainerDefinitions:
+        - Name: Main
+          Image: !Ref ImageUri
+          Essential: true
+          Memory: 768
+          ReadonlyRootFilesystem: true
+          LinuxParameters: {InitProcessEnabled: true}
+          Command: [python, -m, uvicorn, 'app.main:app', --host, 0.0.0.0, --port, '8000', --proxy-headers, --forwarded-allow-ips, 172.17.0.0/16]
+          Environment:
+            - {Name: DB_HOST, Value: 172.17.0.1}
+            - {Name: DB_NAME, Value: threadnest}
+            - {Name: DB_USER, Value: threadnest_app}
+            - {Name: PGSSLMODE, Value: disable}
+            - {Name: MEDIA_BUCKET, Value: {'Fn::ImportValue': !Sub '${FoundationStack}-MediaBucketName'}}
+            - {Name: AWS_DEFAULT_REGION, Value: !Ref AWS::Region}
+          Secrets:
+            - {Name: PGPASSWORD, ValueFrom: {'Fn::ImportValue': !Sub '${FoundationStack}-ApplicationSecretArn'}}
+            - {Name: JWT_SECRET_KEY, ValueFrom: {'Fn::ImportValue': !Sub '${FoundationStack}-JwtSecretArn'}}
+          PortMappings: [{ContainerPort: 8000, HostPort: 8000}]
+          HealthCheck:
+            Command: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=8)"]
+            Interval: 15
+            Timeout: 10
+            Retries: 3
+            StartPeriod: 30
+          StopTimeout: 30
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: {'Fn::ImportValue': !Sub '${FoundationStack}-LogGroupName'}
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: ApiTask
+      Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
+
+  MigrationExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ecs-tasks.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: {'aws:SourceAccount': !Ref AWS::AccountId}
+              ArnLike: {'aws:SourceArn': !Sub 'arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:*'}
+      Policies:
+        - PolicyName: TaskStartup
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ['ecr:GetAuthorizationToken']
+                Resource: '*'
+              - Effect: Allow
+                Action: ['ecr:BatchGetImage', 'ecr:GetDownloadUrlForLayer', 'ecr:BatchCheckLayerAvailability']
+                Resource: {'Fn::ImportValue': !Sub '${FoundationStack}-RepositoryArn'}
+              - Effect: Allow
+                Action: ['secretsmanager:GetSecretValue']
+                Resource:
+                  - {'Fn::ImportValue': !Sub '${FoundationStack}-MigratorSecretArn'}
+      Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
+
+  MigrationTask:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: bridge
+      RequiresCompatibilities: [EC2]
+      RuntimePlatform: {CpuArchitecture: ARM64, OperatingSystemFamily: LINUX}
+      ExecutionRoleArn: !GetAtt MigrationExecutionRole.Arn
+      ContainerDefinitions:
+        - Name: Main
+          Image: !Ref ImageUri
+          Essential: true
+          Memory: 256
+          ReadonlyRootFilesystem: true
+          LinuxParameters: {InitProcessEnabled: true}
+          Command: [python, -m, scripts.migrate_database]
+          Environment:
+            - {Name: DB_HOST, Value: 172.17.0.1}
+            - {Name: DB_NAME, Value: threadnest}
+            - {Name: DB_USER, Value: threadnest_migrator}
+            - {Name: PGSSLMODE, Value: disable}
+          Secrets:
+            - {Name: PGPASSWORD, ValueFrom: {'Fn::ImportValue': !Sub '${FoundationStack}-MigratorSecretArn'}}
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: {'Fn::ImportValue': !Sub '${FoundationStack}-LogGroupName'}
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: MigrationTask
+      Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
+
+  BootstrapExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ecs-tasks.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: {'aws:SourceAccount': !Ref AWS::AccountId}
+              ArnLike: {'aws:SourceArn': !Sub 'arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:*'}
+      Policies:
+        - PolicyName: TaskStartup
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ['ecr:GetAuthorizationToken']
+                Resource: '*'
+              - Effect: Allow
+                Action: ['ecr:BatchGetImage', 'ecr:GetDownloadUrlForLayer', 'ecr:BatchCheckLayerAvailability']
+                Resource: {'Fn::ImportValue': !Sub '${FoundationStack}-RepositoryArn'}
+              - Effect: Allow
+                Action: ['secretsmanager:GetSecretValue']
+                Resource:
+                  - !Ref AdminPassword
+                  - {'Fn::ImportValue': !Sub '${FoundationStack}-MigratorSecretArn'}
+                  - {'Fn::ImportValue': !Sub '${FoundationStack}-ApplicationSecretArn'}
+      Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
+
+  BootstrapTask:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: bridge
+      RequiresCompatibilities: [EC2]
+      RuntimePlatform: {CpuArchitecture: ARM64, OperatingSystemFamily: LINUX}
+      ExecutionRoleArn: !GetAtt BootstrapExecutionRole.Arn
+      ContainerDefinitions:
+        - Name: Main
+          Image: !Ref ImageUri
+          Essential: true
+          Memory: 256
+          ReadonlyRootFilesystem: true
+          LinuxParameters: {InitProcessEnabled: true}
+          Command: [python, -m, scripts.bootstrap_database]
+          Environment:
+            - {Name: DB_HOST, Value: 172.17.0.1}
+            - {Name: DB_NAME, Value: threadnest}
+            - {Name: DB_USER, Value: threadnestadmin}
+            - {Name: PGSSLMODE, Value: disable}
+          Secrets:
+            - {Name: PGPASSWORD, ValueFrom: !Ref AdminPassword}
+            - {Name: MIGRATOR_PASSWORD, ValueFrom: {'Fn::ImportValue': !Sub '${FoundationStack}-MigratorSecretArn'}}
+            - {Name: APP_PASSWORD, ValueFrom: {'Fn::ImportValue': !Sub '${FoundationStack}-ApplicationSecretArn'}}
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: {'Fn::ImportValue': !Sub '${FoundationStack}-LogGroupName'}
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: BootstrapTask
+      Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
+
+Outputs:
+  Endpoint:
+    Value: !Sub 'https://${Address.PublicIp}'
+  ServerId:
+    Value: !Ref Server
+  BackupBucketName:
+    Value: !Ref BackupBucket
+  ApiTaskArn:
+    Value: !Ref ApiTask
+  ApiTaskRoleArn:
+    Value: !GetAtt ApiTaskRole.Arn
+  MigrationTaskArn:
+    Value: !Ref MigrationTask
+  BootstrapTaskArn:
+    Value: !Ref BootstrapTask

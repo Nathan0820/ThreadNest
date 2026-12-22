@@ -1,0 +1,75 @@
+let servers = Resources.*[ Type == "AWS::EC2::Instance" ]
+let disks = Resources.*[ Type == "AWS::EC2::Volume" ]
+let groups = Resources.*[ Type == "AWS::EC2::SecurityGroup" ]
+let buckets = Resources.*[ Type == "AWS::S3::Bucket" ]
+let tasks = Resources.*[ Type == "AWS::ECS::TaskDefinition" ]
+let services = Resources.*[ Type == "AWS::ECS::Service" ]
+
+rule server_without_ssh_or_shared_credentials when %servers !empty {
+    %servers.Properties.InstanceType == "t4g.small"
+    %servers.Properties.CreditSpecification.CPUCredits == "standard"
+    %servers.Properties.KeyName !exists
+    %servers.Properties.MetadataOptions.HttpTokens == "required"
+    %servers.Properties.MetadataOptions.HttpPutResponseHopLimit == 1
+    %servers.Properties.BlockDeviceMappings[*].Ebs.Encrypted == true
+}
+
+rule encrypted_disk_that_outlives_the_server when %disks !empty {
+    %disks.Properties.Encrypted == true
+    %disks.DeletionPolicy == "Retain"
+    %disks.UpdateReplacePolicy == "Retain"
+}
+
+rule only_web_ports_open when %groups !empty {
+    Resources.*[ Type == "AWS::EC2::SecurityGroupIngress" ] empty
+    %groups.Properties.SecurityGroupIngress[*] {
+        IpProtocol == "tcp"
+        FromPort IN [80, 443]
+    }
+    %groups.Properties.SecurityGroupIngress[ FromPort == 80 ].ToPort == 80
+    %groups.Properties.SecurityGroupIngress[ FromPort == 443 ].ToPort == 443
+}
+
+rule private_encrypted_tls_only_backups_for_two_weeks when %buckets !empty {
+    %buckets.Properties.PublicAccessBlockConfiguration.BlockPublicAcls == true
+    %buckets.Properties.PublicAccessBlockConfiguration.BlockPublicPolicy == true
+    %buckets.Properties.PublicAccessBlockConfiguration.IgnorePublicAcls == true
+    %buckets.Properties.PublicAccessBlockConfiguration.RestrictPublicBuckets == true
+    %buckets.Properties.BucketEncryption.ServerSideEncryptionConfiguration[*].ServerSideEncryptionByDefault.SSEAlgorithm == "AES256"
+    %buckets.Properties.LifecycleConfiguration.Rules[*].Status == "Enabled"
+    %buckets.Properties.LifecycleConfiguration.Rules[*].ExpirationInDays == 14
+    %buckets.DeletionPolicy == "Retain"
+    Resources.BackupBucketPolicy.Properties.PolicyDocument.Statement[*].Effect == "Deny"
+    Resources.BackupBucketPolicy.Properties.PolicyDocument.Statement[*].Condition.Bool."aws:SecureTransport" == "false"
+}
+
+rule bounded_read_only_containers when %tasks !empty {
+    %tasks.Properties.NetworkMode == "bridge"
+    %tasks.Properties.RuntimePlatform.CpuArchitecture == "ARM64"
+    %tasks.Properties.PidMode !exists
+    %tasks.Properties.IpcMode !exists
+    %tasks.Properties.ContainerDefinitions[*].ReadonlyRootFilesystem == true
+    %tasks.Properties.ContainerDefinitions[*].Memory <= 768
+    %tasks.Properties.ContainerDefinitions[*].Privileged !exists
+}
+
+rule each_role_only_does_its_job when %tasks !empty {
+    Resources.ApiTask.Properties.TaskRoleArn."Fn::GetAtt" == "ApiTaskRole.Arn"
+    Resources.*[ Type == "AWS::ECS::TaskDefinition" Properties.TaskRoleArn exists ].Properties.ContainerDefinitions[*].Command[3] == "app.main:app"
+    Resources.ApiTaskRole.Properties.Policies[*].PolicyDocument.Statement[*] {
+        Action[*] IN ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+        Resource."Fn::Sub"[0] == "${BucketArn}/posts/*"
+    }
+    Resources.ServerRole.Properties.Policies !exists
+    Resources.ServerRole.Properties.ManagedPolicyArns[*]."Fn::Sub" IN ["arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonEC2ContainerServiceforEC2Role", "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"]
+    Resources.*[ Type == "AWS::IAM::Role" Properties.Policies exists ].Properties.Policies[*].PolicyDocument.Statement[*].Action[*] IN ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "secretsmanager:GetSecretValue", "ecr:GetAuthorizationToken", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability"]
+    Resources.*[ Type == "AWS::IAM::ManagedPolicy" ] empty
+    Resources.*[ Type == "AWS::IAM::Policy" ] empty
+}
+
+rule one_copy_that_rolls_back when %services !empty {
+    %services.Properties.DesiredCount == 1
+    %services.Properties.DeploymentConfiguration.MaximumPercent == 100
+    %services.Properties.DeploymentConfiguration.DeploymentCircuitBreaker.Enable == true
+    %services.Properties.DeploymentConfiguration.DeploymentCircuitBreaker.Rollback == true
+}
