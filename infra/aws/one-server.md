@@ -1,9 +1,8 @@
 # One server
 
 The plan is in [Sprint 10](../../docs/product/sprints.md#sprint-10--one-server-then-videos).
-**These templates are not applied yet.** The demo still runs on the foundation, tasks
-and service stacks, and releases still come from `sprint/9` with that branch's scripts.
-The steps for the move are in [Moving to one server](move.md).
+The demo runs here, and releases come from `sprint/10`. The steps for the move from the
+old setup are in [Moving to one server](move.md).
 
 | Template | Holds |
 | --- | --- |

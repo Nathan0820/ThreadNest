@@ -62,7 +62,7 @@ microservices, message queues, or Redis services in the current implementation.
 | API | FastAPI, Pydantic | Request validation, access control, and post operations |
 | Persistence | PostgreSQL, SQLAlchemy, Alembic | Relational data, constraints, and versioned migrations |
 | Local runtime | Docker Compose | API, PostgreSQL, and a migration job |
-| Cloud backend | ECS Fargate, RDS, ECR, Secrets Manager, CloudWatch | Container hosting, private database, secrets, and logs |
+| Cloud backend | ECS on one EC2 server, PostgreSQL, Caddy, ECR, Secrets Manager, CloudWatch | Containers, database, HTTPS, secrets, and logs |
 | Cloud frontend | Amplify Gen 3 in Tokyo | Next.js SSR hosting with HTTPS and tested-artifact releases |
 | Infrastructure and CI | CloudFormation, GitHub Actions | Repeatable AWS configuration and automated validation |
 
@@ -267,7 +267,7 @@ These checks use disposable resources on the runner and require no production
 AWS credentials. See the [CI guide](backend/docs/ci.md) for exact triggers and
 local reproduction commands.
 
-**Backend and frontend CD target `sprint/9`.** Each push or PR merge into that
+**Backend and frontend CD target `sprint/10`.** Each push or PR merge into that
 branch runs all four checks, then promotes the exact tested
 Docker image to ECR, runs migrations, updates the existing ECS service, and checks
 HTTPS readiness. The frontend job then deploys the tested Next.js artifact to
@@ -277,8 +277,8 @@ GitHub OIDC provides temporary AWS credentials. PR validation,
 [continuous deployment guide](infra/aws/continuous-deployment.md) for access setup,
 release ordering, verification, and rollback.
 
-The backend demo is in Singapore (`ap-southeast-1`) on ECS Fargate with a private
-RDS PostgreSQL database. Initial infrastructure provisioning remains manual. The
+The backend demo is in Singapore (`ap-southeast-1`) on [one server](infra/aws/one-server.md)
+that runs the API, PostgreSQL and Caddy. Initial infrastructure provisioning remains manual. The
 [preview](https://preview-ocfh--threadnest.amplify.app) runs on Amplify
 in Tokyo (`ap-northeast-1`). See the [Sprint 1 release audit](infra/aws/sprint-1-audit.md)
 for the CI/CD diagram, live browser results, and remaining verification work.
@@ -286,11 +286,11 @@ The [operations guide](infra/aws/operations.md) covers branch rules, monitoring,
 and the AWS cost estimate.
 
 The AWS setup uses separate bootstrap, migration, and application database
-identities, verified database TLS, immutable image digests, and health checks.
-It is a demo configuration with one API task and a Single-AZ database, rather
-than a high-availability production deployment. See the
-[AWS deployment guide](infra/aws/README.md) for architecture, release steps,
-recorded image-scan findings, costs, rollback, and cleanup.
+identities, immutable image digests, and health checks.
+It is a demo configuration with everything on one server, rather
+than a high-availability production deployment. See
+[One server](infra/aws/one-server.md) for architecture, releases, backups and alarms.
+The [AWS deployment guide](infra/aws/README.md) describes the setup it replaced.
 
 ## Repository layout
 

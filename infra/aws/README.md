@@ -1,11 +1,15 @@
-# Threadnest AWS demo
+# Threadnest AWS demo (old setup)
+
+> This page describes the setup that the [single server](one-server.md) replaced. It was
+> created with the version of `scripts/deploy_aws.py` on the old release branch, and the
+> current script can't change its stacks.
 
 This deploys the modular monolith to Singapore (`ap-southeast-1`) using ECS
 Express Mode on Fargate and private RDS PostgreSQL. AWS supplies an HTTPS hostname;
 a domain is optional. Frontend hosting and deployment use
 [Amplify Gen 3 in Tokyo](frontend-deployment.md); Redis is not provisioned.
 
-## Current demo
+## The old demo
 
 API docs: https://th-9fd1d55b3927448886414debda46cddf.ecs.ap-southeast-1.on.aws/docs
 
@@ -111,15 +115,11 @@ deployment, followed by live application checks.
 
 ## Deploy
 
-The setup described here was created with the `sprint/9` version of
-`scripts/deploy_aws.py`. On `sprint/10` that script sets up the
-[single server](one-server.md) instead and can't change the live stacks.
-
 Use a temporary AWS CLI login and verify the account. No long-lived keys or AWS
 credentials belong in the repository.
 
 For routine releases, the [continuous deployment workflow](continuous-deployment.md)
-promotes the tested image after successful `sprint/9` push checks, using a
+promotes the tested image after successful `sprint/10` push checks, using a
 branch-restricted GitHub environment and OIDC. PRs never receive deployment credentials.
 
 ## Add photo storage to the existing demo

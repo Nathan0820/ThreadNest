@@ -1,11 +1,7 @@
 # Continuous deployment
 
-> This describes the live setup, released from `sprint/9`. On `sprint/10` the scripts
-> already target the single server: see [One server](one-server.md#releases). This page
-> is updated when the site moves (S10-03).
-
 Threadnest releases the existing AWS demo backend after a successful push to
-`sprint/9`, including a feature PR merge. A frontend deployment job follows a
+`sprint/10`, including a feature PR merge. A frontend deployment job follows a
 successful backend release. See the
 [Tokyo frontend hosting guide](frontend-deployment.md).
 
@@ -13,7 +9,7 @@ successful backend release. See the
 
 ```mermaid
 flowchart LR
-    Merge[Push or merge into sprint/9] --> Checks[Four CI checks]
+    Merge[Push or merge into sprint/10] --> Checks[Four CI checks]
     Checks --> Artifact[Exact tested Docker image]
     Artifact --> Identity[Temporary AWS credentials via OIDC]
     Identity --> ECR[Publish image and resolve digest]
@@ -27,17 +23,18 @@ flowchart LR
 2. The Docker job labels the image with the commit SHA, runs both smoke suites,
    and uploads that image as a one-day artifact. Failed smoke tests do not produce
    a release artifact.
-3. The deployment job verifies that the commit is still the head of `sprint/9`.
+3. The deployment job verifies that the commit is still the head of `sprint/10`.
    Superseded commits are skipped before obtaining AWS credentials.
-4. The job downloads and loads the tested image. It checks Linux/amd64 and the
+4. The job downloads and loads the tested image. It checks Linux/arm64 and the
    revision label before publishing; it does not rebuild the image.
 5. ECR receives a tag containing the commit, workflow run, and attempt. The helper
    resolves its immutable `@sha256:` URI for both migration and API task definitions.
 6. The migration task must exit successfully before traffic is updated. Failure
    stops the release. An interrupted or timed-out migration is stopped; the helper
    never automatically downgrades the database.
-7. CloudFormation updates only the existing service stack's `ApiTaskArn`, reusing
-   its template and other parameter values. Express Mode manages traffic rollout.
+7. CloudFormation updates only the server API stack's `ApiTaskArn`, reusing
+   its template and other parameter values. The old API stops before the new one
+   starts, so the site is down for a short time. See [One server](one-server.md#releases).
 8. The workflow waits for stack completion, confirms the expected API task
    parameter and polls ECS every 10 seconds for up to 13 observations. The
    primary deployment can lag behind CloudFormation. It must report `COMPLETED`
@@ -47,15 +44,15 @@ flowchart LR
 The GitHub run summary records the commit, image digest, previous API task ARN,
 new API and migration task ARNs, and the resulting endpoint. A green unit test
 or policy simulation is not evidence that this hosted release succeeded: verify
-the first `sprint/9` run and its readiness result after merging.
+the first `sprint/10` run and its readiness result after merging.
 
 ## Triggers and ordering
 
 - Pull requests run validation only. They never receive the deployment role.
 - Pushes to `main` and other sprint branches run validation without deploying.
-- Only a **push to `refs/heads/sprint/9`** can enter the deployment job.
+- Only a **push to `refs/heads/sprint/10`** can enter the deployment job.
 - Manual CI dispatch remains validation-only.
-- In-flight `sprint/9` workflows are not cancelled by a newer push. This avoids
+- In-flight `sprint/10` workflows are not cancelled by a newer push. This avoids
   interrupting migrations or CloudFormation updates; queued obsolete releases are
   skipped. GitHub can replace an older pending workflow with a newer one.
 - Required CI checks should remain the four validation checks, not the deployment
@@ -68,7 +65,7 @@ operator-controlled in `scripts/deploy_aws.py`.
 ## Deployment identity
 
 The GitHub environment is `threadnest`, with a custom branch rule allowing only
-`sprint/9` and no deployment tags. The environment contains **non-secret**
+`sprint/10` and no deployment tags. The environment contains **non-secret**
 variables for the AWS role/account and the frontend target region/app/environment. It stores no permanent AWS keys,
 database passwords, or JWT secret.
 
@@ -103,19 +100,17 @@ follow these steps.
    with two rules.
 3. Merge the PR and watch the first release from the new branch.
 
-The permissions policy is scoped to the existing ECR repository, service stack,
-cluster, CD task families, the three existing execution/infrastructure role ARNs
-and the API task role. It can pass that task role and read its policies, but not
+The permissions policy is scoped to the existing ECR repository, server API stack,
+cluster, CD task families, the API and migration execution roles and the API task role. It can pass that task role and read its policies, but not
 change them: before publishing, each release checks that the role allows only post
 photos.
 Frontend permissions are restricted to the Tokyo app's `preview` environment.
 It cannot read Secrets Manager values, run the bootstrap task, change IAM policies,
-or update the foundation/task stacks. `DescribeTaskDefinition` and ECR registry
+or update the foundation and server stacks. `DescribeTaskDefinition` and ECR registry
 login use wildcard resources because those operations do not support narrower
-resource permissions. Task registration is limited to the two CD families and
-256 CPU units/512 MiB memory.
+resource permissions. Task registration is limited to the two CD families.
 
-The baseline task stack continues to own the original definitions and execution
+The server stack continues to own the original definitions and execution
 roles. Routine releases register new definitions in `threadnest-demo-cd-api` and
 `threadnest-demo-cd-migrate`, cloning baseline configuration and replacing the image.
 This leaves bootstrap unchanged and avoids granting the deployment role permission
@@ -125,7 +120,7 @@ are not the active release pointers.
 
 ## Configure or repair access
 
-Prerequisites: the existing foundation/tasks/service stacks, an authenticated
+Prerequisites: the existing foundation, server and server API stacks, an authenticated
 local AWS profile with setup permissions, and GitHub CLI access to manage this
 repository's environment. Run from the repository root:
 
@@ -136,7 +131,7 @@ repository's environment. Run from the repository root:
 
 The default operation renders complete policies into ignored `.memory/cd/` and
 validates both with IAM Access Analyzer. It also checks that the role covers the
-current CloudFormation Express service provider's read/update action requirements.
+current CloudFormation ECS service provider's read/update action requirements.
 This catches permissions used internally by the provider, such as rollout listing
 and deployment/revision reads, which are not visible in the release helper's SDK
 calls. Those reads are scoped to this service and its rollout/revision ARNs.
@@ -184,8 +179,8 @@ image, register a task, run migrations, or change traffic. Release safety tests
 replace the AWS/Docker boundaries and cover account/revision guards, failed
 migrations, timeout cleanup, image identity, and preservation of service parameters.
 
-After review and merge into `sprint/9`, open GitHub Actions, select the **CI** push
-run, and follow **Deploy sprint 9 backend**. Expect migration/startup and the
+After review and merge into `sprint/10`, open GitHub Actions, select the **CI** push
+run, and follow **Deploy sprint 10 backend**. Expect migration/startup and the
 managed rollout to take several minutes. The first hosted run verifies actual
 OIDC trust and all runtime permissions; do not substitute a local dry run for it.
 
@@ -197,9 +192,9 @@ OIDC trust and all runtime permissions; do not substitute a local dry run for it
   bypass an error.
 - **Migration failure:** the existing service stays selected. Inspect migration
   logs and prepare a compatible forward fix.
-- **Service update failure:** inspect CloudFormation and Express deployment status.
-  Express may roll traffic back, and the CloudFormation waiter fails rather than
-  reporting a successful release.
+- **Service update failure:** ECS goes back to the working version by itself, and the
+  CloudFormation waiter fails rather than reporting a successful release. In the
+  rehearsal this took about eight minutes, and the API can be down for that long.
 - **Health failure after update:** the workflow fails; inspect the service before
   choosing an explicit rollback or forward fix.
 
@@ -217,7 +212,7 @@ revisions and ECR images are retained for explicit review and cleanup.
 
 ## Scope
 
-The backend stage releases the existing ECS demo; the frontend stage publishes
+The backend stage releases the API on the [single server](one-server.md); the frontend stage publishes
 Next.js to Tokyo Amplify `preview` after it succeeds. Initial infrastructure and
 hosting setup remain administrative operations. The pipeline does not provision
 Redis, rotate secrets, or promise production availability. Continue tracking the image findings and operational limitations in
@@ -225,5 +220,5 @@ the [AWS guide](README.md). GitHub artifact retention is one day; ECR images and
 registered task-definition revisions have their own lifecycle.
 
 References: [GitHub OIDC with AWS](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws),
-[Express Mode updates](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/express-service-update-full.html),
+[deployment circuit breaker](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-circuit-breaker.html),
 [ECR push permissions](https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-push-iam.html).
