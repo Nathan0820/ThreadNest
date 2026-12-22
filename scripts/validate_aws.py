@@ -10,7 +10,7 @@ import guardpycfn
 ROOT = Path(__file__).resolve().parents[1]
 INFRA = ROOT / "infra" / "aws"
 paths = [INFRA / (name + ".json") for name in ("foundation", "tasks", "service")]
-subprocess.run([str(Path(sys.executable).with_name("cfn-lint")), "-t", *map(str, paths), str(INFRA / "monitoring.yaml"), "-r", "ap-southeast-1"], check=True)
+subprocess.run([str(Path(sys.executable).with_name("cfn-lint")), "-t", *map(str, paths), str(INFRA / "monitoring.yaml"), str(INFRA / "budget.yaml"), "-r", "ap-southeast-1"], check=True)
 failed = False
 for path in paths:
     result = guardpycfn.validate_with_guard(path.read_text(), (INFRA / "security.guard").read_text(), True)

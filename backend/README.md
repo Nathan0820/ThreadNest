@@ -288,7 +288,8 @@ post claims within a day are deleted on their next upload. Photos are re-encoded
 one at a time and at most four uploads, one per member, are held in memory; the
 [upload notes](docs/photo-uploads.md) explain why.
 
-Photos go to S3 when `MEDIA_BUCKET` is set (the bucket comes in S9-04) and to
+Photos go to S3 when `MEDIA_BUCKET` is set (hosted, see the
+[AWS guide](../infra/aws/README.md#add-photo-storage-to-the-existing-demo)) and to
 the folder in `MEDIA_DIR` otherwise: `backend/media/` natively and the
 `media_data` volume in Compose. Downgrading drops the rows; remove the files by
 hand.
