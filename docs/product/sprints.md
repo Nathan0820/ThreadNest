@@ -238,14 +238,51 @@ This leaves out taxes, Amplify, logs, image storage, backup storage and traffic.
 
 Carried over: hosted email, `GATEWAY_SECRET` on the hosted app, and the deployment alarm counting scanner 404s, which goes away with the load balancer.
 
-## Roadmap after Sprint 10
+## Sprint 11 · Short videos
+
+**Demo** — Jin picks a short clip on a phone, sees the upload progress and publishes it. Maya plays it in Home and on the post, and the copy she downloads carries no location. A clip that is too long, too large or not a playable MP4 is refused with a clear message, and Jin’s draft stays intact. Jin makes his account private, and Omar, who isn’t approved, gets no video link. Jin deletes the post and the file leaves storage.
+
+| Order | Work item | Completion test |
+| --- | --- | --- |
+| S11-01 | Try real phones, then add uploads. First record clips on an iPhone and an Android phone, and note the container, codecs, size and location data that reach a web page. Migration `0014` adds `post_videos` (random `id`, `owner_id` and nullable unique `post_id` that cascade, `width`, `height`, `duration_ms`, `size`, `created_at`). `POST /videos/uploads` returns a signed form for one MP4 of at most 50 MB at `posts/incoming/{user}/{id}`, valid for 5 minutes. `POST /videos/{id}` checks the uploaded file and copies it to `posts/{id}.mp4`. A new limit covers uploads per member. The local-folder store gets the same two steps. | The phone results are written down before the checks are built. Wrong types, broken or oversized index data, clips over 60 seconds, codecs outside the allowed list and clips with location data get 422 and store nothing. Another member can’t complete someone’s upload. Replacing the file during or after the check never changes the stored video. Completing twice gives one row. |
+| S11-02 | Attach and serve videos. Creating or editing a post takes `video_id` (owned by the author, not attached elsewhere, and not together with photos). Post responses carry `video` with its size, duration and a 5-minute signed link, issued only by `with_counts()`. Deleting a post or an account deletes the file after the commit, and unclaimed videos are swept as photos are. | Two-account checks: a follower, a member who isn’t approved, a guest, a draft, an operator-hidden post and an expired link. Ten posts claiming one video at once give one winner. Feeds use one more grouped query per page. Deleting a post or an account leaves no object under `posts/`. |
+| S11-03 | Add videos to the UI. The composer gets an Add video button with a progress bar and Cancel. The browser checks the length and size, and blanks location and other descriptive data, before uploading. Posts show the browser’s own player, which keeps its shape while loading, never starts by itself, and gets a new link if the old one expires while paused. There is no design screen for videos, so adapt screens 05 and 07. | The e2e demo passes with three accounts. A failed or cancelled upload leaves the draft intact. Playback resumes at the same place after a link expires. Signing in as another member shows no previous member’s video. Clips from both phones play in Chrome, Safari and Firefox. |
+| S11-04 | Add the AWS pieces, as templates. The photo bucket accepts browser uploads only from the website’s address, and deletes anything under `posts/incoming/` after a day. The API’s role stays the same, because it already covers `posts/`. Applying the change to the account waits for approval, and it must be live before the video screens are released. | cfn-lint and Guard pass, and a rule rejects any other allowed address. A hosted check uploads, plays and deletes a clip with two accounts, and shows that a file over 50 MB and a changed form are refused by S3. |
+
+**Upload decision.** The browser uploads straight to S3, so 50 MB files never pass through the website’s gateway or the 2 GB server. S3 enforces the size and the exact file name from the signed form. The API then reads only the parts of the file it needs, a few MB at most.
+
+**Checking decision.** A signed form may be used again until it expires, so the author could swap the file after it passes. Every read during the check, and the copy that follows, therefore names the same file version (`ETag`), and no form ever allows writing to the final address. Nobody else gets a link before the copy.
+
+**Privacy decision.** Phones write their location into videos. Photos lose it by re-encoding, but videos aren’t re-encoded. The browser blanks that data in the file’s index, and the API refuses any file that still has it. The API doesn’t trust the browser to have done it.
+
+**Video decision.** One video per post, instead of photos. No conversion, captions, cover image or automatic play in this sprint. Members who need captions get only the post’s text, which is a known gap.
+
+**To decide after the phone test: iPhone clips.** iPhones often save HEVC video in a `.mov` file, which not every browser plays. If the test shows web pages receive those files, choose one:
+
+- Refuse them, and explain how to record in “Most Compatible”.
+- Convert in the browser before upload, which is more work and slower on old phones.
+- Convert on AWS, which adds a service, a monthly cost and a waiting state.
+
+Converting on the server itself isn’t an option: it shares 2 CPUs and 2 GB with the database.
+
+**Cost.** Traffic is what grows. This uses the prices in the [AWS guide](../../infra/aws/README.md).
+
+| New monthly cost | Rate in USD | Example: 100 clips of 30 MB, each watched 20 times |
+| --- | --- | ---: |
+| Storage | 0.025 per GB-month | 0.08 |
+| Traffic, 60 GB | 0.12 per GB after the account’s free 100 GB | 0.00, or 7.20 if the free part is used up |
+
+Nothing caps traffic: a member can replay a clip as often as they like, and the budget email arrives late. The player loads only the start of a clip until someone presses play.
+
+**Before starting.** The old setup must be gone and [#109](https://github.com/Nathan0820/ThreadNest/pull/109) merged, because both change the foundation template.
+
+**Backend exercise.** Send 10 clips through the check at once, including files with an oversized index. Measure the API’s memory and CPU, and compare with streaming the same clips through the API.
+
+## Roadmap after Sprint 11
 
 | Sprint | User outcome and scope | Backend lesson | Exit demo |
 | --- | --- | --- | --- |
-| 11 · Short videos, P12 | Attach short videos (MP4, about 60 seconds and 50 MB) played in the browser. | Large uploads, size and type checks without transcoding, and storage and bandwidth cost. | Jin posts a short clip that plays for Maya. An oversized or non-MP4 file is rejected with a clear message. |
 | 12 · Pilot and review | Run the seven-day pilot in the PRD and fix the largest observed obstacle. | Produce reproducible aggregate queries, review errors and measure hosting usage. | Present outcomes against all five pilot targets, observed friction and a decision on the next feature. |
-
-Sprint 11’s items are planned when it starts. The server’s 2 GB of memory decides how videos are checked.
 
 These are proposed outcomes. If a sprint is too large, split work at a demonstrable user flow. Keep tester recruitment behind the privacy, support, recovery and budget checks. Public and private accounts both stay members-only: guests can’t read anything (P1).
 
