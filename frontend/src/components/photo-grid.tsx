@@ -17,6 +17,7 @@ export function PhotoGrid({
 }) {
   const { mutate } = useSWRConfig();
   const refreshed = useRef(false);
+  const opener = useRef<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   if (!photos.length) return null;
   const single = photos.length === 1 ? photos[0] : null;
@@ -51,7 +52,10 @@ export function PhotoGrid({
             key={photo.id}
             type="button"
             aria-label={`Open ${label(index).replace("Photo", "photo")}`}
-            onClick={() => setOpen(index)}
+            onClick={(event) => {
+              opener.current = event.currentTarget;
+              setOpen(index);
+            }}
           >
             {/* eslint-disable-next-line @next/next/no-img-element -- signed links change every load, so the image optimizer can't cache them */}
             <img
@@ -71,6 +75,8 @@ export function PhotoGrid({
           <DialogContent
             className="photo-viewer"
             aria-describedby={undefined}
+            // Without a DialogTrigger, Radix has nothing to hand focus back to.
+            onCloseAutoFocus={() => opener.current?.focus()}
             onKeyDown={(event) => {
               if (single) return;
               if (event.key === "ArrowLeft") step(-1);

@@ -2246,6 +2246,9 @@ test("Sprint 9 demo: photos reach only members who may read the post", async ({
     await expect(viewer.getByText("1 of 2", { exact: true })).toBeVisible();
     await maya.keyboard.press("Escape");
     await expect(viewer).toHaveCount(0);
+    await expect(
+      card.getByRole("button", { name: /Open photo 1 of 2/ }),
+    ).toBeFocused();
 
     expect((await maya.request.get(src!)).headers()["content-type"]).toBe(
       "image/jpeg",

@@ -442,7 +442,8 @@ export function AppShell({
                   <div className="writing-counts">
                     <Link href="/mine">
                       <strong>{writing?.published_total ?? "—"}</strong>Shared
-                      with members
+                      with{" "}
+                      {session.user?.is_private ? "your followers" : "members"}
                     </Link>
                     <Link href="/drafts">
                       <strong>{writing?.draft_total ?? "—"}</strong>Private
