@@ -482,6 +482,10 @@ test("comments: add once despite a retry, edit, close, reopen and page", async (
 
   // Edit, and the post's owner can't change someone else's comment.
   const mine = comments.first();
+  await expect(mine.locator("a.author-link")).toHaveAttribute(
+    "href",
+    /^\/people\/talker/,
+  );
   await mine.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByLabel("Edit your comment").fill("First thought, edited");
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -536,7 +540,20 @@ test("comments: add once despite a retry, edit, close, reopen and page", async (
   await page.reload();
   await expect(comments).toHaveCount(20);
   await expect(comments.first()).toContainText("Reply 1");
+  // A new comment shows at once, even while the page before it isn't loaded.
+  await box.fill("Reply 22");
+  await send.click();
+  await expect(comments).toHaveCount(21);
+  await expect(comments.last()).toContainText("Reply 22");
+  await comments.last().getByRole("button", { name: "Edit" }).click();
+  await page.getByLabel("Edit your comment").fill("Reply 22, edited");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(comments.last()).toContainText("Reply 22, edited");
   await page.getByRole("button", { name: "Load more comments" }).click();
+  await expect(comments).toHaveCount(22);
+  await expect(comments.nth(20)).toContainText("Reply 21");
+  await comments.last().getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "Delete comment" }).click();
   await expect(comments).toHaveCount(21);
   await expect(comments.last()).toContainText("Reply 21");
 
@@ -2084,6 +2101,20 @@ test("Sprint 8 demo: a private account shows posts only to followers it approves
     await jin.goto(profile);
     await expect(jin.getByText("Members only")).toBeVisible();
 
+    // Everyone is told the real audience.
+    await jin.goto(`/post/${postId}`);
+    await expect(jin.getByText("Followers the author approves")).toBeVisible();
+    await maya.goto(`/post/${postId}`);
+    await expect(maya.getByText("Followers you approve")).toBeVisible();
+    await maya.goto("/");
+    const composer = await openComposer(maya);
+    await expect(
+      composer.getByRole("radio", { name: /Followers/ }),
+    ).toBeVisible();
+    await expect(
+      composer.getByText("Only followers you approve can read published posts"),
+    ).toBeVisible();
+
     await maya.goto("/activity");
     await expect(maya.locator(".activity-list")).toContainText(
       `${omarUser.username} asked to follow you`,
@@ -2204,6 +2235,21 @@ test("Sprint 9 demo: photos reach only members who may read the post", async ({
       )
       .toBe(true);
     const src = await images.first().getAttribute("src");
+
+    // A photo opens whole, and the arrows move through the rest.
+    await card.getByRole("button", { name: /Open photo 1 of 2/ }).click();
+    const viewer = maya.getByRole("dialog");
+    await expect(viewer.locator("img")).toHaveAttribute("src", src!);
+    await maya.keyboard.press("ArrowRight");
+    await expect(viewer.getByText("2 of 2", { exact: true })).toBeVisible();
+    await viewer.getByRole("button", { name: "Next photo" }).click();
+    await expect(viewer.getByText("1 of 2", { exact: true })).toBeVisible();
+    await maya.keyboard.press("Escape");
+    await expect(viewer).toHaveCount(0);
+    await expect(
+      card.getByRole("button", { name: /Open photo 1 of 2/ }),
+    ).toBeFocused();
+
     expect((await maya.request.get(src!)).headers()["content-type"]).toBe(
       "image/jpeg",
     );

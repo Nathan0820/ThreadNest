@@ -228,6 +228,7 @@ export function PostCard({
     }
   }
   const [updating, setUpdating] = useState(false);
+  const audience = user?.is_private ? "your followers" : "members";
   async function changeVisibility(published: boolean, undo = false) {
     setUpdating(true);
     try {
@@ -239,8 +240,8 @@ export function PostCard({
       toast.success(
         published
           ? undo
-            ? "It’s back with members."
-            : "Published to members."
+            ? `It’s back with ${audience}.`
+            : `Published to ${audience}.`
           : "Moved to drafts. Its likes and comments are hidden too and come back if you publish again.",
         published
           ? undefined

@@ -71,6 +71,7 @@ export function ComposerDialog({
   const { mutate } = useSWRConfig();
   const router = useRouter();
   const { user } = useApp();
+  const isPrivate = !!user?.is_private;
   const savedKey = !initialPost && user ? draftPrefix + user.id : null;
   const [restored] = useState(() => readSaved(savedKey));
   const [title, setTitle] = useState(
@@ -223,7 +224,9 @@ export function ComposerDialog({
             </DialogTitle>
             <DialogDescription>
               {initialPost?.published
-                ? "Members only"
+                ? isPrivate
+                  ? "Approved followers only"
+                  : "Members only"
                 : initialPost || restored
                   ? "Picking up where you left off."
                   : prompt || "Private until you post"}
@@ -260,7 +263,12 @@ export function ComposerDialog({
                   />
                   <UsersRound size={16} />
                   <span>
-                    Members<small>Share in the feed</small>
+                    {isPrivate ? "Followers" : "Members"}
+                    <small>
+                      {isPrivate
+                        ? "Only ones you approve"
+                        : "Share in the feed"}
+                    </small>
                   </span>
                 </label>
               </div>
@@ -389,7 +397,9 @@ export function ComposerDialog({
             <div className="composer-actions">
               <span className="composer-privacy">
                 <UsersRound size={14} />
-                Only members can read published posts
+                {isPrivate
+                  ? "Only followers you approve can read published posts"
+                  : "Only members can read published posts"}
               </span>
               <div>
                 <Button

@@ -20,9 +20,15 @@ class Post(Base):
     def author_picture_id(self):
         return self.author.picture_id if self.author is not None else None
 
+    @property
+    def author_is_private(self):
+        return self.author is not None and self.author.is_private
+
     title = Column(String, nullable=False)
     content = Column(String, nullable=False)
     published = Column(Boolean, server_default="TRUE", nullable=False)
+    # Stays true once members could read the post, so publishing it again keeps its first date.
+    ever_published = Column(Boolean, server_default=false(), nullable=False)
     comments_open = Column(Boolean, server_default=true(), nullable=False)
     # Set by an operator; a hidden post is treated like a draft for everyone but its author.
     hidden_at = Column(TIMESTAMP(timezone=True), nullable=True)

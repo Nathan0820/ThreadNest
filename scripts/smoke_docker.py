@@ -91,7 +91,7 @@ def main():
             assert request(base, "GET", draft_path, token=headers[0])[0] == 200
             run("exec", "-T", "backend", "python", "-c", "import os,pathlib,shutil; assert os.geteuid()!=0; assert not pathlib.Path('/app/.env').exists(); assert not pathlib.Path('/app/venv').exists(); assert shutil.which('gcc') is None; assert os.access('/media', os.W_OK)")
             revision = run("exec", "-T", "backend", "python", "-m", "alembic", "current").stdout
-            assert "0012" in revision
+            assert "0013" in revision
             print("Container migrations, login, ownership, and non-root runtime passed.", flush=True)
             run("down")
             base = start()

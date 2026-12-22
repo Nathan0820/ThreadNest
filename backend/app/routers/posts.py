@@ -279,7 +279,7 @@ def create_post(
     db: Session = Depends(get_db),
     user=Depends(limit_writes),
 ):
-    new_post = models.Post(**post.model_dump(exclude={"photo_ids"}), author_id=user.id)
+    new_post = models.Post(**post.model_dump(exclude={"photo_ids"}), author_id=user.id, ever_published=post.published)
     db.add(new_post)
     db.flush()
     set_photos(db, new_post, post.photo_ids or [])
@@ -306,6 +306,11 @@ def update_post(
 ):
     existing = visible_post(post_id, db, user, lock=True)
     require_author(existing, user)
+    seen_before = existing.ever_published or existing.published
+    if post.published and not seen_before:
+        # A draft joins the feeds as new. Publishing it again later can't move it back to the top.
+        existing.created_at = datetime.now(timezone.utc)
+    existing.ever_published = seen_before or post.published
     for field, value in post.model_dump(exclude={"photo_ids"}).items():
         setattr(existing, field, value)
     dropped = set_photos(db, existing, post.photo_ids)

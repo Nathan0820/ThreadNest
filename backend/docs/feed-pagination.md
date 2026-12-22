@@ -42,9 +42,10 @@ member's complete counts, whichever `published` filter is used (S2-03).
   member feed.
 - **Stability:** a post created after page 1 doesn't shift later pages,
   because later pages start strictly after the cursor's position. It appears on
-  page 1 after a refresh. Publishing a draft keeps its original `created_at`, so
-  it takes its original place in the feed, not the top. Whether publishing
-  should move a post to the top is a product decision for S2-04.
+  page 1 after a refresh. Publishing a draft for the first time sets its
+  `created_at` to that moment, so it enters at the top. `ever_published`
+  (migration `0013`) remembers this: moving a post to drafts and publishing it
+  again keeps its date, so nobody can bump an old post.
 
 ## Rollout
 

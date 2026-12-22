@@ -13,6 +13,7 @@ export type Post = {
   author_id: number | null;
   author_picture_id?: string | null;
   author_username?: string | null;
+  author_is_private?: boolean;
   title: string;
   content: string;
   published: boolean;

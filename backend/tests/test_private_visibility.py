@@ -85,6 +85,12 @@ class PrivateVisibilityTests(ApiTestCase):
         self.private(False)
         self.assertEqual(self.sees("jin"), self.everything)
 
+    def test_a_post_says_whether_its_author_is_private(self):
+        author_is_private = lambda: self.call("GET", f"/posts/{self.post}", "jin").json()["data"]["author_is_private"]
+        self.assertFalse(author_is_private())
+        self.private()
+        self.assertTrue(author_is_private())
+
     def test_approved_followers_still_never_see_drafts(self):
         self.private()
         for user in ("jin", "ops"):
