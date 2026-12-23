@@ -204,6 +204,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+      actions: read # finds the last finished release
       id-token: write
     # The AWS OIDC trust is bound to this environment name; its branch policy picks the sprint.
     environment: threadnest
@@ -214,7 +215,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Skip an outdated sprint commit
+          fetch-depth: 0 # release_needed.py reads the commits since the last release
+      - name: Skip an outdated or documents-only commit
         id: current
         env:
           GH_TOKEN: ${{ github.token }}
@@ -222,7 +224,7 @@ jobs:
         run: |
           current_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/sprint/10" --jq .object.sha)
           if [ "$current_sha" = "$EXPECTED_SHA" ]; then
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            python3 scripts/release_needed.py --branch "$GITHUB_REF_NAME" --revision "$EXPECTED_SHA"
           else
             echo "A newer sprint commit exists; this release is skipped." >> "$GITHUB_STEP_SUMMARY"
             echo "deploy=false" >> "$GITHUB_OUTPUT"

@@ -51,6 +51,10 @@ the first `sprint/10` run and its readiness result after merging.
 - Pull requests run validation only. They never receive the deployment role.
 - Pushes to `main` and other sprint branches run validation without deploying.
 - Only a **push to `refs/heads/sprint/10`** can enter the deployment job.
+- A push that changes only documents (`*.md` files and `docs/`) runs the checks but
+  isn't released. `scripts/release_needed.py` looks at every commit since the last
+  finished release, so code left behind by a failed or skipped release still goes out.
+  If it can't tell, it releases. The live revision can therefore be older than the branch.
 - Manual CI dispatch remains validation-only.
 - In-flight `sprint/10` workflows are not cancelled by a newer push. This avoids
   interrupting migrations or CloudFormation updates; queued obsolete releases are

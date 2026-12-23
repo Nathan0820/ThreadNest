@@ -11,7 +11,9 @@ tags: [threadnest, infra, workflow]
 ## Branches
 Feature branches merge into `sprint/N` by PR. When a sprint closes, `sprint/N` merges into `main`.
 
-**One sprint branch deploys on every push.** It is named in `.github/workflows/ci.yml` and changes only at sprint close, so work in progress on the next sprint doesn't deploy. The steps to move it are in `infra/aws/continuous-deployment.md`.
+**One sprint branch deploys when code is pushed to it.** It is named in `.github/workflows/ci.yml` and changes only at sprint close, so work in progress on the next sprint doesn't deploy. The steps to move it are in `infra/aws/continuous-deployment.md`.
+
+A push that changes only `*.md` files or `docs/` isn't released (`scripts/release_needed.py`), so the live revision can be older than the branch.
 
 ## A release
 Four checks, then the exact tested image is published, migrations run, ECS updates, readiness is checked, and the tested web bundle goes to Amplify. Identity is GitHub OIDC with no static keys. Code: `scripts/release_aws.py`, `scripts/release_frontend.py`.
