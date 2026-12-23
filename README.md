@@ -165,9 +165,9 @@ hostname during a session because cookies belong to that hostname.
 | `API_BASE_URL` | Next.js server | Backend origin; defaults to `http://127.0.0.1:8001` |
 | `APP_ORIGIN` | Next.js server | Exact public HTTPS frontend origin behind a production reverse proxy; leave unset for normal local development |
 | `GATEWAY_SECRET` | Next.js server and API | Optional shared secret of at least 32 characters. When both sides have it, the gateway forwards each browser’s address and the API limits sign-in and sign-up per address; without it only the per-email and per-account limits apply |
-| `SES_FROM` | API | Sender address on AWS. When set, email goes through the Amazon SES API with the task’s role |
-| `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM` | API | Local mail server without a sign-in, and its sender address. Compose points them at Mailpit. Without `SES_FROM` or `SMTP_HOST` no email is sent |
-| `APP_ORIGIN` | API | The web origin used to build links in emails (default `http://localhost:3000`) |
+| `SMTP_HOST`, `SMTP_PORT` | API | Mail server for verification emails. Compose points them at Mailpit; hosted, Gmail. Without `SMTP_HOST` no email is sent |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | API | Optional SMTP sign-in; when set, the API uses STARTTLS (Gmail) |
+| `MAIL_FROM`, `APP_ORIGIN` | API | Sender address, and the web origin used to build links in emails (default `http://localhost:3000`) |
 
 The frontend works with the Docker defaults without creating `.env.local`. For a
 native API on port 8000, set `API_BASE_URL=http://127.0.0.1:8000` in that file.

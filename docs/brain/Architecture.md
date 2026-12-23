@@ -12,7 +12,7 @@ flowchart LR
     API --> PG[(PostgreSQL)]
     API -->|put, delete, sign links| Media[(S3 or local folder)]
     Browser -.->|signed photo links when hosted| Media
-    API -.->|after the response| Mail[Mailpit locally, SES on AWS]
+    API -.->|SMTP after the response| Mail[Mailpit locally, Gmail on AWS]
 ```
 
 | Part | Where | Owns |
@@ -30,7 +30,7 @@ flowchart LR
 | `backend/app/security.py`, `backend/app/account_tokens.py` | [[Auth and sessions]] |
 | `backend/app/rate_limits.py` | [[Moderation and rate limits]] |
 | `backend/app/storage.py` | [[Photos]] |
-| `backend/app/mail.py` | SMTP to Mailpit locally, the SES API on AWS. Failures are logged, never raised. |
+| `backend/app/mail.py` | Plain SMTP. Failures are logged, never raised. |
 | `backend/app/routers/posts.py` | Posts, plus the helpers other routers share |
 
 The shared helpers in `backend/app/routers/posts.py` are the ones to reuse: `readable_by`, `visible_post`, `require_author`, `with_counts`, `page_of`, `page_params`, `insert_once` and `notify`.

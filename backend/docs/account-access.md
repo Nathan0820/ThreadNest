@@ -77,9 +77,7 @@ points at `users`, so a future table can't be missed.
 
 ## Hosted email
 
-On AWS the API sends through the SES API (`SES_FROM`), not SMTP. SMTP needs port 587 and
-a stored password. The API call uses port 443, which is already open, and the task's own
-role, which may send only from one address. A failure is logged by its code alone, because
-the message can name the member. Setup is in [Email](../../infra/aws/README.md#email).
-
-Locally, Mailpit (Compose) and the Playwright catcher still receive mail over plain SMTP.
+On AWS the API signs in to Gmail over SMTP with TLS, using an account that belongs to the
+app. Amazon SES was the first plan, but the project has no domain. SES can't sign mail for
+`gmail.com`, so its messages would likely be treated as spam. Setup and limits are in
+[Email](../../infra/aws/README.md#email). A failure is logged by its type alone.

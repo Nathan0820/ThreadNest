@@ -31,9 +31,9 @@ change it in the database first, then replace the tasks that use it.
 
 ## Photo storage
 
-The API's AWS role, `ApiTaskRole`, can read, write and delete files under `posts/` in the
-photo bucket, but can't list it. Its only other permission is [sending email](#email).
-Every release checks the live role and refuses anything else.
+Only the API has an AWS role, `ApiTaskRole`. It can read, write and delete files under
+`posts/` in the photo bucket, and can't list the bucket. Every release checks the live
+role and refuses any other permission.
 
 Photos add a small amount. Singapore S3 Standard prices, read from the AWS Price
 List on 2026-12-22:
@@ -51,19 +51,19 @@ limits don't cap how often a signed link is opened in its 5 minutes.
 
 ## Email
 
-The API sends verification and recovery email through Amazon SES in Singapore. Its role
-allows `ses:SendEmail` only from the server stack's `MailFrom` address. Nothing is stored:
-no password, and no copy of the emails.
+The API sends verification and recovery email through a Gmail account made for the app,
+over SMTP with TLS on port 587. The account needs 2-step verification and an app password,
+which is kept in Secrets Manager (the server stack's `MailPasswordArn`).
 
-- **Sender.** SES must have verified the address or its domain. Use a domain you own.
-  Mail that claims to come from `gmail.com` but is sent by SES fails Gmail's own sender
-  check, so it is likely to land in spam or be refused.
-- **Testers.** A new SES account sends only to verified addresses, 200 emails a day. Verify
-  each tester's address (AWS sends them a link), or ask AWS for production access.
-- **Failures** are in the `ApiTask` logs as `Email delivery failed: CODE`.
-  `MessageRejected` usually means the sender or the recipient isn't verified.
+- Gmail allows about 500 emails a day, and can lock an account it finds suspicious. Email
+  then stops, but the site keeps working. Use a real domain and a mail service before any
+  public launch.
+- Sent emails stay in the account's Sent folder, with members' addresses and links that
+  work once and expire. Keep the account private.
+- Failures are in the `ApiTask` logs as `Email delivery failed: TYPE`.
+  `SMTPAuthenticationError` means the app password is wrong or was cancelled.
 
-SES costs USD 0.10 per 1,000 emails. The gateway secret adds USD 0.40 a month.
+The two secrets for email and the gateway cost USD 0.40 a month each.
 
 ## Costs
 

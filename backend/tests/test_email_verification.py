@@ -4,9 +4,6 @@ import smtplib
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
-import boto3
-from botocore.stub import Stubber
-
 from app import account_tokens, mail, models
 from tests.base import ApiTestCase
 
@@ -99,26 +96,13 @@ class MailSendTests(ApiTestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(logs.output, ["ERROR:app.mail:Email delivery failed: ConnectionRefusedError"])
 
-    def test_ses_sends_one_plain_text_message(self):
-        client = boto3.client("sesv2", region_name="ap-southeast-1", aws_access_key_id="x", aws_secret_access_key="x")
-        expected = {
-            "FromEmailAddress": "Threadnest <hi@example.com>",
-            "Destination": {"ToAddresses": ["maya@example.com"]},
-            "Content": {"Simple": {
-                "Subject": {"Data": "Hi", "Charset": "UTF-8"}, "Body": {"Text": {"Data": "Body", "Charset": "UTF-8"}},
-            }},
-        }
-        with patch.dict("os.environ", {"SES_FROM": "Threadnest <hi@example.com>"}), \
-                patch.object(mail, "ses_client", return_value=client), Stubber(client) as stub:
-            stub.add_response("send_email", {"MessageId": "1"}, expected)
+    def test_sends_through_smtp_with_tls_when_credentials_are_set(self):
+        environment = {"SMTP_HOST": "smtp.example", "SMTP_PORT": "587", "SMTP_USERNAME": "user",
+                       "SMTP_PASSWORD": "secret", "MAIL_FROM": "Threadnest <hi@example.com>"}
+        with patch.dict("os.environ", environment), patch.object(smtplib, "SMTP") as smtp:
             mail.send("maya@example.com", "Hi", "Body")
-            stub.assert_no_pending_responses()
-
-    def test_ses_failure_logs_neither_the_address_nor_the_body(self):
-        client = boto3.client("sesv2", region_name="ap-southeast-1", aws_access_key_id="x", aws_secret_access_key="x")
-        with patch.dict("os.environ", {"SES_FROM": "hi@example.com"}), \
-                patch.object(mail, "ses_client", return_value=client), Stubber(client) as stub, \
-                self.assertLogs("app.mail", "ERROR") as logs:
-            stub.add_client_error("send_email", "MessageRejected", "Email address is not verified: maya@example.com")
-            mail.send("maya@example.com", "Hi", "secret-token")
-        self.assertEqual(logs.output, ["ERROR:app.mail:Email delivery failed: MessageRejected"])
+        session = smtp.return_value.__enter__.return_value
+        smtp.assert_called_once_with("smtp.example", 587, timeout=10)
+        session.starttls.assert_called_once()
+        session.login.assert_called_once_with("user", "secret")
+        self.assertEqual(session.send_message.call_args.args[0]["To"], "maya@example.com")

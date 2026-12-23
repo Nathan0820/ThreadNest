@@ -175,8 +175,7 @@ The token rides in the URL fragment, so it never reaches a server log or a
 `Referer` header. It works once and expires after 24 hours. Only its SHA-256 is
 stored, in `account_tokens` (migration `0010`), and the rows go when the account
 is deleted. Mail is sent after the response: a failed delivery is logged without
-the body and never fails registration. Without `SES_FROM` (AWS)
-or `SMTP_HOST` (local) nothing is sent.
+the body and never fails registration. Without `SMTP_HOST` nothing is sent.
 
 - `POST /email-verification` with `{"token": "…"}` returns 204, or 400 for an
   unknown, used or expired link. It needs no sign-in, since the link may be

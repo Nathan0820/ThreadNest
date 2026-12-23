@@ -35,24 +35,17 @@ def verify_context(revision, environment=None):
         )
 
 
-def api_policies(bucket_arn, account, sender):
+def photo_policy(bucket_arn):
     """The only AWS access the API may have; keep in step with ApiTaskRole in server.yaml."""
-    statements = {
-        "PostPhotos": {
-            "Effect": "Allow",
-            "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
-            "Resource": bucket_arn + "/posts/*",
-        },
-        "SendEmail": {
-            "Effect": "Allow",
-            "Action": ["ses:SendEmail"],
-            "Resource": f"arn:aws:ses:{REGION}:{account}:identity/*",
-            "Condition": {"StringEquals": {"ses:FromAddress": sender}},
-        },
-    }
     return {
-        name: {"Version": "2012-10-17", "Statement": [statement]}
-        for name, statement in statements.items()
+        "Version": "2012-10-17",
+        "Statement": [
+            {
+                "Effect": "Allow",
+                "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+                "Resource": bucket_arn + "/posts/*",
+            }
+        ],
     }
 
 
@@ -143,29 +136,22 @@ class Release:
 
     def check_task_role(self, foundation, server):
         role, bucket = server.get("ApiTaskRoleArn"), foundation.get("MediaBucketArn")
-        sender = server.get("MailFrom")
-        if not role or not bucket or not sender:
+        if not role or not bucket:
             raise ValueError(
-                "Update the foundation and server stacks first; see infra/aws/one-server.md"
+                "Create the photo bucket and API task role first; see infra/aws/one-server.md"
             )
-        expected = api_policies(bucket, self.account, sender)
         name = role.rsplit("/", 1)[1]
         attached = self.iam.list_attached_role_policies(RoleName=name)
         inline = self.iam.list_role_policies(RoleName=name)["PolicyNames"]
         if (
             attached["AttachedPolicies"]
-            or sorted(inline) != sorted(expected)
-            or any(
-                self.iam.get_role_policy(RoleName=name, PolicyName=policy)[
-                    "PolicyDocument"
-                ]
-                != document
-                for policy, document in expected.items()
-            )
+            or inline != ["PostPhotos"]
+            or self.iam.get_role_policy(RoleName=name, PolicyName="PostPhotos")[
+                "PolicyDocument"
+            ]
+            != photo_policy(bucket)
         ):
-            raise ValueError(
-                "The API task role must allow exactly post photos and email"
-            )
+            raise ValueError("The API task role allows more than post photos")
 
     def publish(self, local_image, repository, revision):
         image = json.loads(
