@@ -1,5 +1,7 @@
 # Operations
 
+> **Record only.** The site moved to [Vercel](../vercel.md) on 23 December 2026.
+
 ## Merge controls
 
 The [integration branch ruleset](https://github.com/Nathan0820/ThreadNest/rules/29960558)

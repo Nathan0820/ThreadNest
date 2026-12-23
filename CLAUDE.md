@@ -35,7 +35,7 @@ npm run test:e2e       # Playwright: starts its own API on :8012 and Next on :31
 ```
 
 Python is linted with Ruff. The native API runs on 8000, the Docker API on 8001. Each
-environment (Docker, native Postgres, AWS) has its own database.
+environment (Docker, native Postgres, the live site) has its own database.
 
 ## Backend rules (`backend/app`)
 
@@ -82,11 +82,11 @@ environment (Docker, native Postgres, AWS) has its own database.
 ## CI/CD and infrastructure
 
 - `.github/workflows/ci.yml` runs four checks on PRs into `main`/`sprint/**` and pushes to them,
-  and skips them on PRs and release-branch pushes when only `*.md` files or `docs/` changed.
-- **Pushes to the current release branch (`sprint/10`) also deploy to AWS,** with the same
-  exception. It moves to the next `sprint/N` only when a sprint closes.
-- Don't run commands that change real AWS resources unless the user explicitly asks. Runbooks are
-  in `infra/aws/*.md`.
+  and skips them on PRs when only `*.md` files or `docs/` changed.
+- **Pushes to `main` publish the live site on Vercel** (with Neon and Vercel Blob): see
+  `infra/vercel.md`. Run a new migration by hand before merging the code that needs it.
+- `infra/aws/` and the AWS scripts are a record of the earlier setup. Don't run commands that
+  change real AWS resources unless the user explicitly asks.
 - Actions are pinned to commit SHAs and the token is read-only. Keep it that way.
 
 ## Conventions
@@ -105,4 +105,4 @@ environment (Docker, native Postgres, AWS) has its own database.
 - The user's shell is often PowerShell on macOS. When giving them commands that set environment
   variables, use `$env:NAME = "value"` rather than `export`.
 - When behavior changes, update the related docs too (`README.md`, `backend/README.md`,
-  `frontend/README.md`, `backend/docs/*`, `infra/aws/*.md`).
+  `frontend/README.md`, `backend/docs/*`, `infra/vercel.md`).

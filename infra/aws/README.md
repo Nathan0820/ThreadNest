@@ -1,5 +1,8 @@
 # Threadnest on AWS
 
+> **Record only.** The site moved to [Vercel](../vercel.md) on 23 December 2026. These guides describe
+> the setup before that, and CI no longer deploys to it.
+
 The backend runs on [one server](one-server.md) in Singapore (`ap-southeast-1`) and the
 website on [Amplify in Tokyo](frontend-deployment.md). Releases are described in
 [Continuous deployment](continuous-deployment.md), alarms and access in

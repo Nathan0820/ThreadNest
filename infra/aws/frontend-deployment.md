@@ -1,5 +1,7 @@
 # Frontend hosting and continuous deployment
 
+> **Record only.** The site moved to [Vercel](../vercel.md) on 23 December 2026.
+
 The Next.js frontend is configured for Amplify Gen 3 in **Tokyo
 (`ap-northeast-1`)**. The FastAPI service and PostgreSQL database stay in Singapore.
 The selected frontend environment is `preview`, representing the active sprint's demo;

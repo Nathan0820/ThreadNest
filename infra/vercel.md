@@ -12,7 +12,10 @@ PostgreSQL is on Neon and photos are in a private Vercel Blob store. Everything 
 | `BLOB_READ_WRITE_TOKEN` | Set by Vercel when the store is connected |
 | `API_BASE_URL` | Set by Vercel from the binding in `vercel.json`; don't add it by hand |
 
-Without `SMTP_HOST` no email is sent.
+Without `SMTP_HOST` no email is sent. The live site is <https://threadnest-theta.vercel.app>.
+
+Vercel publishes every push to `main`; other branches don't deploy. To publish by hand, run
+`npx vercel@latest deploy --prod` from the repository root.
 
 ## Database
 
