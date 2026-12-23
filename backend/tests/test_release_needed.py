@@ -1,6 +1,7 @@
 """Which pushes to the release branch may skip the deployment."""
 
 import importlib.util
+import os
 import subprocess
 import tempfile
 import unittest
@@ -80,6 +81,7 @@ class ReleaseNeededTests(unittest.TestCase):
         with patch.object(release, "github", answers.__getitem__):
             self.assertEqual(release.last_release("sprint/10"), "live")
 
+    @patch.dict(os.environ, {"GITHUB_RUN_ATTEMPT": "1"})
     def test_doubt_means_a_release(self):
         with patch.object(release, "last_release", return_value=None):
             self.assertTrue(release.needed("sprint/10", "HEAD"))
@@ -87,6 +89,13 @@ class ReleaseNeededTests(unittest.TestCase):
             self.assertTrue(release.needed("sprint/10", "HEAD"))
         with patch.object(release, "github", side_effect=OSError):
             self.assertTrue(release.needed("sprint/10", "HEAD"))
+
+    def test_only_a_rerun_forces_a_release(self):
+        with patch.object(release, "last_release", return_value=self.live), \
+                patch.object(release, "code_changed", return_value=False):
+            for attempt, expected in (("1", False), ("2", True)):
+                with self.subTest(attempt), patch.dict(os.environ, {"GITHUB_RUN_ATTEMPT": attempt}):
+                    self.assertIs(release.needed("sprint/10", "HEAD"), expected)
 
     def test_the_workflow_still_has_the_step_this_looks_for(self):
         self.assertIn(f"- name: {release.LAST_STEP}\n", (ROOT / ".github/workflows/ci.yml").read_text())

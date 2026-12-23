@@ -39,6 +39,8 @@ def code_changed(live, revision, cwd="."):
 
 
 def needed(branch, revision):
+    if os.environ.get("GITHUB_RUN_ATTEMPT", "1") != "1":
+        return True  # re-running the workflow is how to force a release
     try:
         live = last_release(branch)
         return live is None or code_changed(live, revision)

@@ -55,6 +55,7 @@ the first `sprint/10` run and its readiness result after merging.
   isn't released. `scripts/release_needed.py` looks at every commit since the last
   finished release, so code left behind by a failed or skipped release still goes out.
   If it can't tell, it releases. The live revision can therefore be older than the branch.
+  To release anyway, choose **Re-run all jobs** on the branch's newest run.
 - Manual CI dispatch remains validation-only.
 - In-flight `sprint/10` workflows are not cancelled by a newer push. This avoids
   interrupting migrations or CloudFormation updates; queued obsolete releases are
