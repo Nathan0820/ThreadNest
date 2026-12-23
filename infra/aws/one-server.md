@@ -47,8 +47,8 @@ website (Tokyo) --HTTPS--> Caddy :443 --> API :8000 --> PostgreSQL :5432
 
 ## Turning on email and the gateway secret
 
-The live server doesn't have these yet. Both the old and the new settings work with every
-release, so this doesn't have to wait for a sprint to close.
+The live server doesn't have these yet. The release branch must get this `server.yaml` in
+step 5. Applying an older one later deletes both secrets, and the API then can't restart.
 
 1. Make a Gmail account for the app. Turn on 2-step verification and create an app password.
 2. Preview the server stack, then add `--apply`:
@@ -60,8 +60,9 @@ release, so this doesn't have to wait for a sprint to close.
 4. Give the website the gateway secret. This needs the packages in
    `scripts/requirements-deployment.txt`. Preview, then add `--apply`:
    `./backend/venv/bin/python scripts/configure_frontend.py --account-id ACCOUNT`.
-5. Release: on GitHub, choose **Re-run all jobs** on the release branch's latest push run.
-   **Run workflow** doesn't deploy.
+5. Release. If the release branch doesn't have this `server.yaml` yet, merge it there now,
+   which also releases. Otherwise choose **Re-run all jobs** on that branch's latest push
+   run on GitHub. **Run workflow** doesn't deploy.
 6. Check on the live site: verify a new account, recover its password and try the link
    twice. Then sign up six times from one address. The sixth must get 429, or the website
    isn't passing the secret on.
