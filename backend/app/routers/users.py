@@ -84,7 +84,9 @@ Username = Path(pattern=r"^[A-Za-z0-9_]{3,30}$")
 def member(username: str, db: Session, *, lock: bool = False) -> models.User:
     # Usernames are stored lowercase; "me" is too short to be one, so /users/me never lands here.
     query = db.query(models.User).filter_by(username=username.lower())
-    user = (query.with_for_update() if lock else query).first()
+    # key_share: two members following each other each hold one row while their new follow checks the
+    # other's, which a plain FOR UPDATE turns into a deadlock.
+    user = (query.with_for_update(key_share=True) if lock else query).first()
     if user is None:
         raise HTTPException(status_code=404, detail="Member not found")
     return user
@@ -198,7 +200,7 @@ def set_privacy(
     db: Session = Depends(get_db),
     viewer: models.User = Depends(limit_writes),
 ):
-    user = db.query(models.User).filter_by(id=viewer.id).with_for_update().one()
+    user = db.query(models.User).filter_by(id=viewer.id).with_for_update(key_share=True).one()
     user.is_private = body.private
     if not body.private:
         # Going public lets everyone follow, so waiting requests become follows.

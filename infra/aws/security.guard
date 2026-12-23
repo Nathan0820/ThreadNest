@@ -1,35 +1,3 @@
-let databases = Resources.*[ Type == "AWS::RDS::DBInstance" ]
-let tasks = Resources.*[ Type == "AWS::ECS::TaskDefinition" ]
-let services = Resources.*[ Type == "AWS::ECS::ExpressGatewayService" ]
-let groups = Resources.*[ Type == "AWS::EC2::SecurityGroup" ]
-
-rule private_encrypted_database when %databases !empty {
-    %databases.Properties.StorageEncrypted == true
-    %databases.Properties.PubliclyAccessible == false
-    %databases.Properties.DeletionProtection == true
-    %databases.DeletionPolicy == "Snapshot"
-    %databases.UpdateReplacePolicy == "Snapshot"
-}
-
-rule bounded_read_only_tasks when %tasks !empty {
-    %tasks.Properties.Cpu == "256"
-    %tasks.Properties.Memory == "512"
-    %tasks.Properties.ContainerDefinitions[*].ReadonlyRootFilesystem == true
-    %tasks.Properties.RuntimePlatform.CpuArchitecture == "X86_64"
-}
-
-rule single_task_ready_service when %services !empty {
-    %services.Properties.ScalingTarget.MinTaskCount == 1
-    %services.Properties.ScalingTarget.MaxTaskCount == 1
-    %services.Properties.HealthCheckPath == "/health/ready"
-}
-
-rule no_public_custom_security_group_ingress when %groups !empty {
-    Resources.TaskSecurityGroup.Properties.SecurityGroupIngress !exists
-    Resources.DatabaseSecurityGroup.Properties.SecurityGroupIngress[*].SourceSecurityGroupId exists
-    Resources.DatabaseSecurityGroup.Properties.SecurityGroupIngress[*].CidrIp !exists
-}
-
 let buckets = Resources.*[ Type == "AWS::S3::Bucket" ]
 
 rule private_encrypted_tls_only_bucket when %buckets !empty {
@@ -41,15 +9,4 @@ rule private_encrypted_tls_only_bucket when %buckets !empty {
     %buckets.DeletionPolicy == "Retain"
     Resources.MediaBucketPolicy.Properties.PolicyDocument.Statement[*].Effect == "Deny"
     Resources.MediaBucketPolicy.Properties.PolicyDocument.Statement[*].Condition.Bool."aws:SecureTransport" == "false"
-}
-
-rule only_the_api_reaches_only_post_photos when %tasks !empty {
-    Resources.ApiTask.Properties.TaskRoleArn."Fn::GetAtt"[0] == "ApiTaskRole"
-    Resources.MigrationTask.Properties.TaskRoleArn !exists
-    Resources.BootstrapTask.Properties.TaskRoleArn !exists
-    Resources.ApiTaskRole.Properties.ManagedPolicyArns !exists
-    Resources.ApiTaskRole.Properties.Policies[*].PolicyDocument.Statement[*] {
-        Action[*] IN ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
-        Resource."Fn::Sub"[0] == "${BucketArn}/posts/*"
-    }
 }

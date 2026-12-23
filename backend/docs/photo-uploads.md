@@ -5,7 +5,7 @@ hosted API task, and why photos are served through signed links.
 
 Measured on 22 December 2026 in throwaway arm64 containers on a laptop, held to
 the hosted task's limits (0.25 CPU, 512 MB, no swap), with PostgreSQL 18. The
-hosted task is x86 on Fargate, so expect the same memory shape but other times.
+hosted task was x86 on Fargate at the time, so expect the same memory shape but other times.
 
 ## One photo
 
@@ -100,4 +100,4 @@ One Home page of 20 posts with 40 photos of 0.55 MB, median after a warm-up:
 The link time excludes S3's own download time, which wasn't measured. Signing is
 local arithmetic and makes no call to S3. Streaming would use about 12 times the
 CPU and 1,000 times the traffic of a task with a quarter of a CPU, so photos,
-and the videos in Sprint 10, go straight from S3 to the browser.
+and the videos in Sprint 12, go straight from S3 to the browser.

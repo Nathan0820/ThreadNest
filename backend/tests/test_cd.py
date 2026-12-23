@@ -1,10 +1,15 @@
 """Release safety tests: external AWS/Docker boundaries are replaced, no live resources."""
 
+import contextlib
 import importlib.util
+import io
 import json
+import time
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location(
@@ -21,17 +26,41 @@ setup = importlib.util.module_from_spec(setup_spec)
 setup_spec.loader.exec_module(setup)
 
 
+class Template(yaml.SafeLoader):
+    """Reads CloudFormation YAML; !Sub, !Ref and the like keep only their value."""
+
+
+def tag_value(loader, _suffix, node):
+    if isinstance(node, yaml.ScalarNode):
+        return node.value
+    if isinstance(node, yaml.SequenceNode):
+        return loader.construct_sequence(node, deep=True)
+    return loader.construct_mapping(node, deep=True)
+
+
+Template.add_multi_constructor("!", tag_value)
+
+
+def resources(name):
+    text = (ROOT / "infra" / "aws" / name).read_text()
+    return yaml.load(text, Template)["Resources"]
+
+
 class ReleaseSafetyTests(unittest.TestCase):
     def setUp(self):
         self.revision = "a" * 40
         self.foundation = {
             "ClusterArn": "cluster",
-            "PublicSubnets": "subnet-one,subnet-two",
-            "TaskSecurityGroup": "group",
             "RepositoryUri": "712723095486.dkr.ecr.ap-southeast-1.amazonaws.com/test",
         }
+        self.server = {
+            "Endpoint": "https://203.0.113.7",
+            "ApiTaskArn": "base-api",
+            "ApiTaskRoleArn": "photo-role",
+            "MigrationTaskArn": "base-migration",
+        }
         self.service = {
-            "StackName": "threadnest-demo-service",
+            "StackName": "threadnest-demo-server-api",
             "StackStatus": "UPDATE_COMPLETE",
             "Parameters": [
                 {"ParameterKey": "ApiTaskArn", "ParameterValue": "old-api"},
@@ -141,9 +170,7 @@ class ReleaseSafetyTests(unittest.TestCase):
             "other bucket": (cd.photo_policy("arn:aws:s3:::other"),),
             "listing": (changed(Action=["s3:GetObject", "s3:ListBucket"]),),
             "wildcard": (changed(Action="s3:*"),),
-            "second statement": (
-                {**policy, "Statement": policy["Statement"] * 2},
-            ),
+            "second statement": ({**policy, "Statement": policy["Statement"] * 2},),
             "second inline policy": (policy, ["PostPhotos", "More"]),
             "managed policy": (policy, ["PostPhotos"], [{"PolicyName": "Admin"}]),
         }.items():
@@ -156,11 +183,10 @@ class ReleaseSafetyTests(unittest.TestCase):
                 self.release.check_task_role(*missing)
 
     def test_template_role_matches_the_policy_the_release_expects(self):
-        template = json.loads((ROOT / "infra" / "aws" / "tasks.json").read_text())
-        (inline,) = template["Resources"]["ApiTaskRole"]["Properties"]["Policies"]
+        (inline,) = resources("server.yaml")["ApiTaskRole"]["Properties"]["Policies"]
         self.assertEqual(inline["PolicyName"], "PostPhotos")
         document = inline["PolicyDocument"]
-        resource = document["Statement"][0]["Resource"]["Fn::Sub"][0]
+        resource = document["Statement"][0]["Resource"][0]
         document["Statement"][0]["Resource"] = resource.replace("${BucketArn}", "arn")
         self.assertEqual(document, cd.photo_policy("arn"))
 
@@ -183,20 +209,18 @@ class ReleaseSafetyTests(unittest.TestCase):
             self.assertRaisesRegex(RuntimeError, "Migration failed"),
         ):
             self.release.deploy(
-                (
-                    self.foundation,
-                    {
-                        "ApiTaskArn": "base-api",
-                        "ApiTaskRoleArn": "photo-role",
-                        "MigrationTaskArn": "base-migration",
-                    },
-                    self.service,
-                ),
+                (self.foundation, self.server, self.service),
                 "image",
                 self.revision,
             )
         self.release.update_service.assert_not_called()
         self.release.ecs.stop_task.assert_not_called()
+        self.release.ecs.run_task.assert_called_once_with(
+            cluster="cluster",
+            taskDefinition="new-migration",
+            launchType="EC2",
+            startedBy="threadnest-cd",
+        )
         api, migration = self.release.register.call_args_list
         self.assertEqual(api.args[-1], "photo-role")
         self.assertNotIn("photo-role", migration.args)
@@ -218,7 +242,7 @@ class ReleaseSafetyTests(unittest.TestCase):
         self.release.cf.update_stack.assert_not_called()
 
     def test_image_revision_mismatch_blocks_registry_login_and_push(self):
-        image = '[{"Os":"linux","Architecture":"amd64","Config":{"Labels":{"org.opencontainers.image.revision":"wrong"}}}]'
+        image = '[{"Os":"linux","Architecture":"arm64","Config":{"Labels":{"org.opencontainers.image.revision":"wrong"}}}]'
         with (
             patch.object(cd.subprocess, "check_output", return_value=image),
             self.assertRaisesRegex(ValueError, "revision label"),
@@ -228,23 +252,79 @@ class ReleaseSafetyTests(unittest.TestCase):
             )
         self.release.ecr.get_authorization_token.assert_not_called()
 
+    def test_only_an_arm_image_can_be_released(self):
+        labels = {"org.opencontainers.image.revision": self.revision}
+        for system, architecture in [("linux", "amd64"), ("windows", "arm64")]:
+            image = [
+                {
+                    "Os": system,
+                    "Architecture": architecture,
+                    "Config": {"Labels": labels},
+                }
+            ]
+            with (
+                self.subTest(architecture),
+                patch.object(
+                    cd.subprocess, "check_output", return_value=json.dumps(image)
+                ),
+                self.assertRaisesRegex(ValueError, "arm64"),
+            ):
+                self.release.publish(
+                    "image", self.foundation["RepositoryUri"], self.revision
+                )
+        self.release.ecr.get_authorization_token.assert_not_called()
+
+    def test_a_full_server_blocks_the_release_before_the_service_update(self):
+        self.release.ecs.run_task.return_value = {
+            "tasks": [],
+            "failures": [{"reason": "RESOURCE:MEMORY"}],
+        }
+        self.release.register = Mock(side_effect=["new-api", "new-migration"])
+        with (
+            patch.dict(cd.os.environ, {"GITHUB_STEP_SUMMARY": ""}),
+            self.assertRaisesRegex(RuntimeError, "could not start"),
+        ):
+            self.release.deploy(
+                (self.foundation, self.server, self.service), "image", self.revision
+            )
+        self.release.cf.update_stack.assert_not_called()
+
+    def test_prepare_reads_the_server_stacks_and_refuses_another_address(self):
+        self.release.sts.get_caller_identity.return_value = {"Account": "712723095486"}
+        self.release.check_task_role = Mock()
+
+        def outputs(values):
+            return [{"OutputKey": k, "OutputValue": v} for k, v in values.items()]
+
+        stacks = {
+            "threadnest-demo-foundation": {"Outputs": outputs(self.foundation)},
+            "threadnest-demo-server": {"Outputs": outputs(self.server)},
+            "threadnest-demo-server-api": self.service,
+        }
+        self.release.cf.describe_stacks.side_effect = lambda StackName: {
+            "Stacks": [stacks[StackName]]
+        }
+        self.assertEqual(
+            self.release.prepare(), (self.foundation, self.server, self.service)
+        )
+        for address in ["http://203.0.113.7", "https://203.0.113.7.attacker.invalid"]:
+            stacks["threadnest-demo-server"]["Outputs"] = outputs(
+                {**self.server, "Endpoint": address}
+            )
+            with self.subTest(address), self.assertRaisesRegex(ValueError, "address"):
+                self.release.prepare()
+
     def test_service_update_reuses_template_and_preserves_other_parameters(self):
         updated = {
             **self.service,
             "Parameters": [{"ParameterKey": "ApiTaskArn", "ParameterValue": "new-api"}],
             "Outputs": [
                 {
-                    "OutputKey": "Endpoint",
-                    "OutputValue": "https://demo.ecs.ap-southeast-1.on.aws",
+                    "OutputKey": "ServiceArn",
+                    "OutputValue": "arn:aws:ecs:ap-southeast-1:712723095486:service/demo/api",
                 }
             ],
         }
-        updated["Outputs"].append(
-            {
-                "OutputKey": "ServiceArn",
-                "OutputValue": "arn:aws:ecs:ap-southeast-1:712723095486:service/demo/api",
-            }
-        )
         self.release.ecs.describe_services.return_value = {
             "services": [
                 {
@@ -260,12 +340,10 @@ class ReleaseSafetyTests(unittest.TestCase):
             ]
         }
         self.release.cf.describe_stacks.return_value = {"Stacks": [updated]}
-        endpoint = self.release.update_service(self.service, "new-api")
-        self.assertEqual(endpoint, "https://demo.ecs.ap-southeast-1.on.aws")
+        self.release.update_service(self.service, "new-api")
         self.release.cf.update_stack.assert_called_once_with(
-            StackName="threadnest-demo-service",
+            StackName="threadnest-demo-server-api",
             UsePreviousTemplate=True,
-            Capabilities=["CAPABILITY_IAM"],
             Parameters=[
                 {"ParameterKey": "ApiTaskArn", "ParameterValue": "new-api"},
                 {"ParameterKey": "FoundationStack", "UsePreviousValue": True},
@@ -324,10 +402,6 @@ class ReleaseSafetyTests(unittest.TestCase):
                     "OutputKey": "ServiceArn",
                     "OutputValue": "arn:aws:ecs:ap-southeast-1:712723095486:service/demo/api",
                 },
-                {
-                    "OutputKey": "Endpoint",
-                    "OutputValue": "https://demo.ecs.ap-southeast-1.on.aws",
-                },
             ],
         }
         self.release.cf.describe_stacks.return_value = {"Stacks": [updated]}
@@ -383,3 +457,44 @@ class ReleaseSafetyTests(unittest.TestCase):
         }
         with self.assertRaisesRegex(ValueError, "ecs:ListServiceDeployments"):
             setup.require_provider_actions(policy, schema)
+
+
+class ProbeTests(unittest.TestCase):
+    """The monitoring probe reads the certificate without letting it hide the site check."""
+
+    def run_probe(self, connect):
+        code = resources("monitoring.yaml")["Probe"]["Properties"]["Code"]["ZipFile"]
+        probe = {}
+        exec(code, probe)  # noqa: S102 - our own template
+        site = MagicMock(status=200, url="https://site.invalid/api/health")
+        site.__enter__.return_value = site
+        site.read.return_value = b'{"status": "ok", "revision": "abc"}'
+        context = MagicMock()
+        tls = context.wrap_socket.return_value.__enter__.return_value
+        tls.getpeercert.return_value = {
+            "notAfter": time.strftime(
+                "%b %d %H:%M:%S %Y GMT", time.gmtime(time.time() + 50.5 * 3600)
+            )
+        }
+        output = io.StringIO()
+        with (
+            patch.dict(
+                "os.environ",
+                {"ORIGIN": "https://site.invalid", "SERVER": "203.0.113.7"},
+            ),
+            patch("socket.create_connection", connect),
+            patch("ssl.create_default_context", return_value=context),
+            patch("urllib.request.urlopen", return_value=site),
+            contextlib.redirect_stdout(output),
+        ):
+            result = probe["handler"]({}, None)
+        return result, output.getvalue()
+
+    def test_probe_logs_the_hours_left(self):
+        self.assertEqual(self.run_probe(MagicMock()), ("abc", "certificate 50\n"))
+
+    def test_unreadable_certificate_leaves_the_site_check_running(self):
+        result, output = self.run_probe(Mock(side_effect=TimeoutError))
+        self.assertEqual(result, "abc")
+        # Three words, so the two-word metric filter doesn't count it as a reading.
+        self.assertEqual(output, "certificate unreadable: TimeoutError\n")

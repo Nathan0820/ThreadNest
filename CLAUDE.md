@@ -47,8 +47,9 @@ environment (Docker, native Postgres, AWS) has its own database.
 - Pass `with_counts()` only posts the viewer may read: it issues signed photo links.
 - Responses expose `author_username`/`author_picture_id`, never the email.
 - Write routes depend on `limit_writes` instead of `get_current_user`.
-- Add any new route that takes a password or token to the 422 handler's path set in `main.py`, so
-  the input is never echoed.
+- Validation errors never echo the input (the 422 handler in `main.py`). Keep it that way: it can
+  hold a password or token.
+- Give new text fields `pattern=NO_NUL` (`schemas.py`): PostgreSQL can't store NUL characters.
 - Account deletion must also clear any new rate-limit key and stored file (`delete_account`).
 - Never store or serve the original bytes of an uploaded image; both picture routes re-encode.
 - `is_operator` is set only by `backend/scripts/set_operator.py`, never through the API.
@@ -80,9 +81,10 @@ environment (Docker, native Postgres, AWS) has its own database.
 
 ## CI/CD and infrastructure
 
-- `.github/workflows/ci.yml` runs four checks on PRs into `main`/`sprint/**` and pushes to them.
-- **Pushes to the current release branch (`sprint/9`) also deploy to AWS.** It moves to the next
-  `sprint/N` only when a sprint closes.
+- `.github/workflows/ci.yml` runs four checks on PRs into `main`/`sprint/**` and pushes to them,
+  and skips them on PRs and release-branch pushes when only `*.md` files or `docs/` changed.
+- **Pushes to the current release branch (`sprint/10`) also deploy to AWS,** with the same
+  exception. It moves to the next `sprint/N` only when a sprint closes.
 - Don't run commands that change real AWS resources unless the user explicitly asks. Runbooks are
   in `infra/aws/*.md`.
 - Actions are pinned to commit SHAs and the token is read-only. Keep it that way.
@@ -98,9 +100,8 @@ environment (Docker, native Postgres, AWS) has its own database.
   including anything skipped. Write multi-line messages to a file and commit with `git commit -F`.
 - Commit, push, open PRs, merge or deploy only when asked.
 - **Secrets:** never print, commit or copy the values in `.env`, `backend/.env`,
-  `frontend/.env.local` or `.env.demo-accounts.json`. Keep `.memory/` out of Git. The only
-  certificate that belongs in Git is the public RDS CA bundle in `backend/certs/`. This repository
-  is public, so nothing private goes in `docs/brain/` either.
+  `frontend/.env.local` or `.env.demo-accounts.json`. Keep `.memory/` out of Git, and
+  every certificate and key. This repository is public, so nothing private goes in `docs/brain/` either.
 - The user's shell is often PowerShell on macOS. When giving them commands that set environment
   variables, use `$env:NAME = "value"` rather than `export`.
 - When behavior changes, update the related docs too (`README.md`, `backend/README.md`,

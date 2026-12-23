@@ -29,11 +29,11 @@ def validate_revision(revision):
         raise ValueError("A full Git commit SHA is required")
     if os.environ.get("GITHUB_ACTIONS") == "true" and (
         os.environ.get("GITHUB_EVENT_NAME") != "push"
-        or os.environ.get("GITHUB_REF") != "refs/heads/sprint/9"
+        or os.environ.get("GITHUB_REF") != "refs/heads/sprint/10"
         or os.environ.get("GITHUB_REPOSITORY") != "Nathan0820/ThreadNest"
         or os.environ.get("GITHUB_SHA") != revision
     ):
-        raise ValueError("Only the matching sprint/9 push may deploy the frontend")
+        raise ValueError("Only the matching sprint/10 push may deploy the frontend")
 
 
 def frontend_only(config):
@@ -160,17 +160,13 @@ class FrontendRelease:
             .get("DeploymentTriggerEvents")
         ):
             raise ValueError("Native Git deploys must not bypass the CI gate")
-        stack = self.cf.describe_stacks(StackName="threadnest-demo-service")["Stacks"][
-            0
-        ]
+        stack = self.cf.describe_stacks(StackName="threadnest-demo-server")["Stacks"][0]
         backend = next(
             item["OutputValue"]
             for item in stack["Outputs"]
             if item["OutputKey"] == "Endpoint"
         )
-        if not re.fullmatch(
-            r"https://[a-z0-9-]+\.ecs\.ap-southeast-1\.on\.aws", backend
-        ):
+        if not re.fullmatch(r"https://\d{1,3}(\.\d{1,3}){3}", backend):
             raise ValueError("Unexpected backend endpoint")
         origin = self.origin()
         variables = {
@@ -224,7 +220,7 @@ class FrontendRelease:
                     "SourceType": "PREBUILT_ARTIFACT",
                 }
             },
-            Description="Tested sprint/9 revision " + revision,
+            Description="Tested sprint/10 revision " + revision,
             Tags={"Project": "Threadnest", "Revision": revision},
         )
         deployment_id = result["DeploymentId"]

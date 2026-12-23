@@ -6,6 +6,7 @@ import useSWRInfinite from "swr/infinite";
 import { CircleAlert, Loader2, LockKeyhole, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { useApp } from "@/components/app-shell";
+import { FeedFooter } from "@/components/feed-view";
 import { timeAgo } from "@/components/post-card";
 import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { apiDate } from "@/lib/api-date";
 import { clientRequest, errorMessage } from "@/lib/client-api";
 import { updateCachedPost } from "@/lib/feeds";
 import type { Comment, CommentPage, Post } from "@/lib/types";
@@ -144,7 +146,7 @@ function CommentItem({
           </strong>
           <time
             dateTime={comment.created_at}
-            title={new Date(comment.created_at).toLocaleString()}
+            title={apiDate(comment.created_at).toLocaleString()}
           >
             {timeAgo(comment.created_at)}
           </time>
@@ -250,8 +252,6 @@ export function Comments({ post }: { post: Post }) {
   const waiting = sent.filter(
     (item) => !comments.some((comment) => comment.id === item.id),
   );
-  const hasMore = !!data?.at(-1)?.next_cursor;
-  const loadingMore = !!data && size > data.length && !error;
   async function send(event: React.FormEvent) {
     event.preventDefault();
     const parsed = commentSchema.safeParse({
@@ -328,28 +328,31 @@ export function Comments({ post }: { post: Post }) {
         </div>
       ) : comments.length ? (
         list(comments)
-      ) : post.published && post.comments_open ? (
+      ) : post.published && !post.hidden && post.comments_open ? (
         <p className="comments-note">
           No comments yet. Start the conversation.
         </p>
       ) : null}
-      {hasMore && (
-        <div className="feed-more">
-          <Button
-            variant="outline"
-            onClick={() => setSize(size + 1)}
-            disabled={loadingMore}
-          >
-            {loadingMore && <Loader2 className="animate-spin" size={15} />}
-            {loadingMore ? "Loading…" : "Load more comments"}
-          </Button>
-        </div>
+      {data && (
+        <FeedFooter
+          error={error}
+          retry={() => mutate()}
+          hasMore={!!data.at(-1)?.next_cursor}
+          loadingMore={size > data.length && !error}
+          more={() => setSize(size + 1)}
+          label="Load more comments"
+        />
       )}
       {data && waiting.length > 0 && list(waiting)}
       {!post.published ? (
         <p className="comments-note">
           <LockKeyhole size={14} />
           Publish this post to let members comment.
+        </p>
+      ) : post.hidden ? (
+        <p className="comments-note">
+          <LockKeyhole size={14} />
+          No one can comment while this post is hidden.
         </p>
       ) : !post.comments_open ? (
         <p className="comments-note">

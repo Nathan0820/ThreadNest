@@ -4,11 +4,11 @@ tags: [threadnest, gotchas]
 # Gotchas
 
 **Code**
-- SQLite's `now()` has whole seconds, so timestamps used in cursors are set in Python. See [[Feeds and pagination]].
-- Filtered SWR `mutate()` skips infinite lists. See [[Frontend]].
+- SQLite's `now()` has whole seconds, so timestamps used in cursors are set in Python. See [Feeds and pagination](Feeds%20and%20pagination.md).
+- Filtered SWR `mutate()` skips infinite lists. See [Frontend](Frontend.md).
 - `/users/me/...` routes and `/users/{username}/...` share a prefix. "me" is too short to be a username, and list routes are spelled out so `/users/me/likes` still reaches history.
 - `get_storage()` is cached. Tests clear it.
-- `PUT /posts/{id}` without `photo_ids` keeps the photos; an empty list deletes them. See [[Photos]].
+- `PUT /posts/{id}` without `photo_ids` keeps the photos; an empty list deletes them. See [Photos](Photos.md).
 
 **Workflow**
 - Stacked PRs don't retarget themselves and get no CI. Merge the bottom one, then retarget the next to `sprint/N`.
@@ -18,7 +18,7 @@ tags: [threadnest, gotchas]
 **Hosted app**
 - It sends no email: `SMTP_HOST` isn't set there.
 - Per-address limits are off until `GATEWAY_SECRET` is set.
-- A burst of 404s can roll back a release. See [[Deploys and AWS]].
+- A burst of 404s can roll back a release. See [Deploys and AWS](Deploys%20and%20AWS.md).
 
 **Known shortcuts** (`git grep "shortcut:"`)
 - `activities.actor_id` has no index, so deleting an account scans the table.

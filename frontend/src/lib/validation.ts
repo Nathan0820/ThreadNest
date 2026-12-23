@@ -77,8 +77,11 @@ export const hiddenSchema = z
 
 export function safeReturnPath(value: string | null | undefined) {
   return value &&
-    (/^\/(mine|drafts|account|following|activity|moderation)$/.test(value) ||
-      /^\/post\/[1-9]\d*$/.test(value))
+    (/^\/(mine|drafts|account|following|activity|history|moderation)$/.test(
+      value,
+    ) ||
+      /^\/post\/[1-9]\d*$/.test(value) ||
+      /^\/people\/[A-Za-z0-9_]{3,30}(\/(followers|following))?$/.test(value))
     ? value
     : "/";
 }

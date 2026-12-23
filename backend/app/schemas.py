@@ -4,6 +4,9 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, StringConstraints, field_validator
 
+# PostgreSQL can't store NUL characters, so they are a 422 here instead of a 500 there.
+NO_NUL = r"^[^\x00]*$"
+
 
 class PostBase(BaseModel):
     title: str
@@ -15,8 +18,8 @@ class PostCreate(PostBase):
     # Limits live here, not in PostBase, so responses for older posts still serialize.
     model_config = ConfigDict(extra="forbid")
 
-    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
-    content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120, pattern=NO_NUL)]
+    content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000, pattern=NO_NUL)]
     # Photos from POST /photos, in display order. On an edit, leaving it out keeps the current ones.
     photo_ids: list[Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]] | None = Field(default=None, max_length=4)
 
@@ -56,7 +59,7 @@ class HiddenSetting(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     hidden: bool
-    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500, pattern=NO_NUL)]
 
 
 class ModerationItem(BaseModel):
@@ -90,7 +93,7 @@ class OwnerPostPage(PostPage):
     draft_total: int
 
 
-CommentText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+CommentText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000, pattern=NO_NUL)]
 
 
 class CommentUpdate(BaseModel):

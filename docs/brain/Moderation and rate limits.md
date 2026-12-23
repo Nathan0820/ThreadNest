@@ -8,7 +8,7 @@ tags: [threadnest, backend, security]
 - `PUT /posts/{id}/hidden` needs a reason. Each real change writes one `moderation_actions` row in the same transaction; repeating the current state writes nothing.
 - Operators open any published post by ID, never drafts, and get nothing extra in feeds.
 - The audit log is a 404 for members. Code: `backend/app/routers/moderation.py`.
-- Reports and mute were dropped on purpose. See [[Decisions]].
+- Reports and mute were dropped on purpose. See [Decisions](Decisions.md).
 
 ## Rate limits
 `backend/app/rate_limits.py` keeps fixed windows in PostgreSQL, so every API task shares one count. One atomic upsert per attempt; read-then-write let all 50 of 50 concurrent attempts through.
@@ -25,7 +25,7 @@ tags: [threadnest, backend, security]
 
 - Write routes depend on `limit_writes` instead of `get_current_user`.
 - A 429 carries `Retry-After`.
-- Per-address limits need `GATEWAY_SECRET`. See [[Gateway]].
-- A new per-account key also belongs in account deletion. See [[Data model]].
+- Per-address limits need `GATEWAY_SECRET`. See [Gateway](Gateway.md).
+- A new per-account key also belongs in account deletion. See [Data model](Data%20model.md).
 
-More: `backend/docs/limits-and-operators.md`. Related: [[Visibility rules]], [[Auth and sessions]].
+More: `backend/docs/limits-and-operators.md`. Related: [Visibility rules](Visibility%20rules.md), [Auth and sessions](Auth%20and%20sessions.md).

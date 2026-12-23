@@ -1,0 +1,24 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: The Threadnest API on the server from server.yaml. Create it after the database logins and tables exist.
+Parameters:
+  FoundationStack:
+    Type: String
+    Default: threadnest-demo-foundation
+  ApiTaskArn:
+    Type: String
+    AllowedPattern: 'arn:aws:ecs:ap-southeast-1:[0-9]{12}:task-definition/.+:[0-9]+'
+Resources:
+  Service:
+    Type: AWS::ECS::Service
+    Properties:
+      ServiceName: !Sub '${AWS::StackName}-api'
+      Cluster: {'Fn::ImportValue': !Sub '${FoundationStack}-ClusterArn'}
+      TaskDefinition: !Ref ApiTaskArn
+      LaunchType: EC2
+      DesiredCount: 1
+      # One server has one port 8000, so the old copy stops before the new one starts.
+      DeploymentConfiguration: {MinimumHealthyPercent: 0, MaximumPercent: 100, DeploymentCircuitBreaker: {Enable: true, Rollback: true}}
+      Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
+Outputs:
+  ServiceArn:
+    Value: !Ref Service

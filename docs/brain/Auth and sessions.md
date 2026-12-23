@@ -6,7 +6,7 @@ tags: [threadnest, backend, security]
 Code: `backend/app/security.py`, `backend/app/dependencies.py`, `backend/app/account_tokens.py`, `backend/app/routers/auth.py`.
 
 ## Access tokens
-- HS256 JWT, 30 minutes, held only in the [[Gateway]]'s HttpOnly cookie.
+- HS256 JWT, 30 minutes, held only in the [Gateway](Gateway.md)'s HttpOnly cookie.
 - Each token carries an `account` binding: an HMAC of the password hash. A password reset, account deletion or reused ID therefore ends every old session, with no session table.
 - A bad `Authorization` header is a 401. It never falls back to anonymous.
 - The API refuses to start without a `JWT_SECRET_KEY` of at least 32 bytes.
@@ -22,7 +22,6 @@ Code: `backend/app/security.py`, `backend/app/dependencies.py`, `backend/app/acc
 - Recovery always answers the same 202, and only emails verified addresses.
 - Being unverified shows a banner. It doesn't block sign-in.
 
-> [!warning] Adding a route that takes a password or token
-> Add its path to the 422 handler in `backend/app/main.py`, or FastAPI echoes the input back.
+Validation errors never echo the input, on any route: the 422 handler in `backend/app/main.py` keeps only the type, field and message.
 
-Sign-in limits: [[Moderation and rate limits]]. More: `backend/docs/account-access.md`.
+Sign-in limits: [Moderation and rate limits](Moderation%20and%20rate%20limits.md). More: `backend/docs/account-access.md`.

@@ -14,7 +14,7 @@ from app.database import engine as application_engine
 from app import account_tokens, models
 from app.rate_limits import hit
 from app.routers.posts import add_like, insert_once, set_photos
-from app.routers.users import approve
+from app.routers.users import approve, member
 from tests import test_migrations
 from tests.support import migration_config
 
@@ -186,3 +186,19 @@ class PostgreSQLMigrationTests(test_migrations.MigrationTests):
             self.assertEqual(connection.execute(text("SELECT count(*) FROM follows")).scalar_one(), 1)
             self.assertEqual(connection.execute(text("SELECT count(*) FROM follow_requests")).scalar_one(), 0)
             self.assertEqual(connection.execute(text("SELECT kind FROM activities")).scalars().all(), ["follow"])
+
+    def test_two_members_following_each_other_at_once_do_not_deadlock(self):
+        with self.engine.begin() as connection:
+            command.upgrade(migration_config(connection), "head")
+            connection.execute(text("INSERT INTO users (id, username, email, password_hash) VALUES (10, 'alice', 'alice@example.com', 'hash')"))
+            connection.execute(text("INSERT INTO users (id, username, email, password_hash) VALUES (11, 'bobby', 'bobby@example.com', 'hash')"))
+        with Session(self.engine) as alice, Session(self.engine) as bobby:
+            for session in (alice, bobby):
+                session.execute(text("SET LOCAL lock_timeout = '2s'"))
+            member("bobby", alice, lock=True)
+            member("alice", bobby, lock=True)
+            # Each insert checks that the row the other one holds still exists.
+            self.assertTrue(insert_once(alice, models.Follow, follower_id=10, followed_id=11))
+            self.assertTrue(insert_once(bobby, models.Follow, follower_id=11, followed_id=10))
+            alice.commit()
+            bobby.commit()

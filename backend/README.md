@@ -34,7 +34,6 @@ backend/
 ├── tests/               # Authentication, post authorization, and migration tests
 ├── migrations/          # Alembic schema history
 ├── scripts/             # Legacy adoption and cloud database bootstrap/migration
-├── certs/               # Public RDS CA bundle for verified database TLS
 ├── alembic.ini
 ├── docs/                # Feature designs and implementation plans
 ├── .env.example         # Configuration template, without real credentials
@@ -204,7 +203,7 @@ Existing accounts start unverified. Verification never blocks sign-in.
   sign-in count. The new hash changes the token’s `account` binding, so every
   earlier session gets 401.
 
-Both routes are in the 422 handler’s scrub set, so errors never echo the token
+The 422 handler never echoes input, so errors never echo the token
 or password.
 
 The [Sprint 7 notes](docs/account-access.md) race 50 requests on one link in
@@ -289,7 +288,7 @@ one at a time and at most four uploads, one per member, are held in memory; the
 [upload notes](docs/photo-uploads.md) explain why.
 
 Photos go to S3 when `MEDIA_BUCKET` is set (hosted, see the
-[AWS guide](../infra/aws/README.md#add-photo-storage-to-the-existing-demo)) and to
+[AWS guide](../infra/aws/README.md#photo-storage)) and to
 the folder in `MEDIA_DIR` otherwise: `backend/media/` natively and the
 `media_data` volume in Compose. Downgrading drops the rows; remove the files by
 hand.
@@ -520,8 +519,8 @@ second and try PUT/DELETE on its ID. Both requests should return 403.
 - `GET /health/ready` checks database connectivity with `SELECT 1`; a database
   failure returns a sanitized HTTP 503 without connection details.
 
-See the [AWS guide](../infra/aws/README.md) for separate database roles, verified
-TLS, and the manual ECS deployment process.
+See the [AWS guide](../infra/aws/README.md) for the separate database roles
+and the hosted setup.
 
 ## Tests
 

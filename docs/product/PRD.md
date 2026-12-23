@@ -27,7 +27,7 @@ Signed-out visitors get a product tour and a local writing preview. All post API
 
 ## Requirements and acceptance criteria
 
-The **social milestone** covers P1–P4 and P8–P10 with test accounts. The **pilot** also needs P5–P7 and P11–P12. Proposed limits can change after the first usability test.
+The **social milestone** covers P1–P4 and P8–P10 with test accounts. The **pilot** also needs P5–P7, P11 and the photos in P12. Short videos come after the pilot, if its review still wants them. Proposed limits can change after the first usability test.
 
 | ID | User need | Acceptance criteria |
 | --- | --- | --- |

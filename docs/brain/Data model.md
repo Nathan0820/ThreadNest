@@ -12,10 +12,10 @@ Defined in `backend/app/models.py`.
 | `likes` | One row per member and post | Composite key |
 | `comments` | One level | Unique (`author_id`, `client_id`), so a retry adds one |
 | `follows` | An **approved** follow | Composite key |
-| `follow_requests` | A pending follow of a private account | Kept apart on purpose, see [[Decisions]] |
-| `activities` | [[Activity]] entries | |
-| `post_photos` | [[Photos]] metadata | `post_id` is null until a post claims the photo |
-| `account_tokens` | SHA-256 of emailed links | [[Auth and sessions]] |
+| `follow_requests` | A pending follow of a private account | Kept apart on purpose, see [Decisions](Decisions.md) |
+| `activities` | [Activity](Activity.md) entries | |
+| `post_photos` | [Photos](Photos.md) metadata | `post_id` is null until a post claims the photo |
+| `account_tokens` | SHA-256 of emailed links | [Auth and sessions](Auth%20and%20sessions.md) |
 | `rate_limits` | Fixed-window counters | No foreign key |
 | `moderation_actions` | Audit log | Outlives the post and the operator (`SET NULL`) |
 
@@ -34,4 +34,4 @@ Defined in `backend/app/models.py`.
 - Every model change needs one, with a working `downgrade()`, on both SQLite and PostgreSQL.
 - `backend/tests/test_migrations.py` compares a fresh schema with the models. CI repeats the check on PostgreSQL.
 - Three database roles: bootstrap, migration and app. The app role never gets DDL rights.
-- Old and new API versions overlap during a rollout, so migrations must stay compatible with both. See [[Deploys and AWS]].
+- Old and new API versions overlap during a rollout, so migrations must stay compatible with both. See [Deploys and AWS](Deploys%20and%20AWS.md).

@@ -65,7 +65,7 @@ def main():
     )
     stacks = {
         name: cf.describe_stacks(StackName="threadnest-demo-" + name)["Stacks"][0]
-        for name in ["foundation", "tasks", "service"]
+        for name in ["foundation", "server", "server-api"]
     }
     outputs = {
         name: {item["OutputKey"]: item["OutputValue"] for item in stack["Outputs"]}
@@ -73,13 +73,10 @@ def main():
     }
     roles = {
         kind: ecs.describe_task_definition(
-            taskDefinition=outputs["tasks"][kind + "TaskArn"]
+            taskDefinition=outputs["server"][kind + "TaskArn"]
         )["taskDefinition"]["executionRoleArn"]
         for kind in ["Api", "Migration"]
     }
-    infra_name = cf.describe_stack_resource(
-        StackName=stacks["service"]["StackName"], LogicalResourceId="InfrastructureRole"
-    )["StackResourceDetail"]["PhysicalResourceId"]
     oidc = github("actions/oidc/customization/sub")
     if not oidc.get("use_default"):
         raise ValueError("Custom OIDC claims require an explicit trust-policy review")
@@ -91,31 +88,22 @@ def main():
         subject = "repo:" + REPOSITORY
     foundation = outputs["foundation"]
     cluster = foundation["ClusterArn"]
+    service = outputs["server-api"]["ServiceArn"]
     bindings = {
         "AccountId": args.account_id,
         "SubjectPrefix": subject,
         "FoundationStackArn": stacks["foundation"]["StackId"],
-        "TasksStackArn": stacks["tasks"]["StackId"],
-        "ServiceStackArn": stacks["service"]["StackId"],
+        "ServerStackArn": stacks["server"]["StackId"],
+        "ServiceStackArn": stacks["server-api"]["StackId"],
         "RepositoryArn": foundation["RepositoryArn"],
         "ClusterArn": cluster,
         "ClusterTaskArn": cluster.replace(":cluster/", ":task/") + "/*",
-        "ServiceArn": outputs["service"]["ServiceArn"],
-        "ServiceDeploymentArn": outputs["service"]["ServiceArn"].replace(
-            ":service/", ":service-deployment/"
-        )
-        + "/*",
-        "ServiceRevisionArn": outputs["service"]["ServiceArn"].replace(
-            ":service/", ":service-revision/"
-        )
+        "ServiceArn": service,
+        "ServiceDeploymentArn": service.replace(":service/", ":service-deployment/")
         + "/*",
         "ApiExecutionRoleArn": roles["Api"],
         "MigrationExecutionRoleArn": roles["Migration"],
-        "ApiTaskRoleArn": outputs["tasks"]["ApiTaskRoleArn"],
-        "InfrastructureRoleArn": "arn:aws:iam::"
-        + args.account_id
-        + ":role/"
-        + infra_name,
+        "ApiTaskRoleArn": outputs["server"]["ApiTaskRoleArn"],
     }
     args.output_dir.mkdir(parents=True, exist_ok=True)
     policies = {}
@@ -128,9 +116,9 @@ def main():
         )
         if kind == "permissions":
             schema = json.loads(
-                cf.describe_type(
-                    Type="RESOURCE", TypeName="AWS::ECS::ExpressGatewayService"
-                )["Schema"]
+                cf.describe_type(Type="RESOURCE", TypeName="AWS::ECS::Service")[
+                    "Schema"
+                ]
             )
             require_provider_actions(document, schema)
         policies[kind] = document
@@ -170,7 +158,7 @@ def main():
         "branch_policies"
     ]
     if any(
-        rule["name"] != "sprint/9" or rule.get("type", "branch") != "branch"
+        rule["name"] != "sprint/10" or rule.get("type", "branch") != "branch"
         for rule in rules
     ):
         raise ValueError(
@@ -180,7 +168,7 @@ def main():
         github(
             "environments/" + ENVIRONMENT + "/deployment-branch-policies",
             "POST",
-            {"name": "sprint/9", "type": "branch"},
+            {"name": "sprint/10", "type": "branch"},
         )
     provider = (
         "arn:aws:iam::"
@@ -220,7 +208,7 @@ def main():
             RoleName=ROLE,
             AssumeRolePolicyDocument=json.dumps(policies["trust"]),
             MaxSessionDuration=3600,
-            Description="GitHub OIDC release access for the Threadnest sprint/9 demo",
+            Description="GitHub OIDC release access for the Threadnest sprint/10 demo",
             Tags=[
                 {"Key": "Project", "Value": "Threadnest"},
                 {"Key": "ManagedBy", "Value": "ThreadnestCD"},
@@ -245,7 +233,7 @@ def main():
             {"name": name, "value": value},
         )
     print(
-        "OIDC role, sprint/9-only environment, and non-secret deployment variables configured. No app release performed."
+        "OIDC role, sprint/10-only environment, and non-secret deployment variables configured. No app release performed."
     )
 
 

@@ -56,11 +56,15 @@ const isFeedPage = (key: unknown) =>
   isPageOf([...Object.values(firstPage), ...profilePaths.keys()])(key);
 
 // Filtered mutate() skips useSWRInfinite lists, so each feed is named by its own key.
-export async function refreshPosts(mutate: ScopedMutator) {
+// `deleted` skips that post's own page, which would show a 404 just before you leave it.
+export async function refreshPosts(mutate: ScopedMutator, deleted?: number) {
   // Drop cached pages first, so every loaded page is fetched again, not only page 1.
   await mutate(isFeedPage, undefined, { revalidate: false });
   await Promise.all([
-    mutate((key) => isPostKey(key) && !isFeedPage(key)),
+    mutate(
+      (key) =>
+        isPostKey(key) && !isFeedPage(key) && key !== `/api/posts/${deleted}`,
+    ),
     ...allFeeds().map((key) => mutate(unstable_serialize(key))),
   ]);
 }

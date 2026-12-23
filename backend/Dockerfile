@@ -25,7 +25,6 @@ RUN apt-get update \
 COPY --from=builder /wheels /wheels
 RUN python -m pip install --no-cache-dir --no-index /wheels/* \
     && rm -rf /wheels
-COPY certs ./certs
 COPY app ./app
 COPY migrations ./migrations
 COPY scripts ./scripts

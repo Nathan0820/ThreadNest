@@ -30,13 +30,13 @@ flowchart LR
 ```
 
 The `frontend` validation job builds with the pinned Amplify Next.js adapter,
-checks types, and runs the browser suite. On a `sprint/9` push, it packages the
+checks types, and runs the browser suite. On a `sprint/10` push, it packages the
 `.amplify` output as a zip with the tested commit and Linux/amd64 identity, then
 retains it as a one-day workflow artifact.
 
-**Deploy sprint 9 frontend** runs only after **Deploy sprint 9 backend** succeeds
+**Deploy sprint 10 frontend** runs only after **Deploy sprint 10 backend** succeeds
 and confirms that it released the commit. Before obtaining temporary AWS
-credentials, the frontend job checks that the commit is still the `sprint/9`
+credentials, the frontend job checks that the commit is still the `sprint/10`
 head. PRs, other branches, manual CI dispatch, failed backend releases, and stale
 commits do not deploy the website.
 
@@ -65,7 +65,7 @@ These are server-side Amplify environment variables, not committed values:
 
 | Variable | Value/source |
 | --- | --- |
-| `API_BASE_URL` | Existing service stack's HTTPS endpoint in Singapore |
+| `API_BASE_URL` | The server stack's `Endpoint` output |
 | `APP_ORIGIN` | Actual stable Amplify environment URL |
 | `NODE_ENV` | `production` |
 | `RELEASE_REVISION` | Exact tested Git commit |
@@ -85,7 +85,7 @@ pass; deployment failure or timeout stops the workflow.
 ## Permissions and configuration
 
 The existing GitHub OIDC role remains restricted to the `threadnest` GitHub
-environment, which allows only `sprint/9`. Frontend additions grant reads of this
+environment, which allows only `sprint/10`. Frontend additions grant reads of this
 Amplify app, preview deployment/variable operations, and artifact upload. They do
 not grant deployment to Amplify `production`, app deletion, execution-role changes,
 or creation of Amplify authentication/database resources. Artifact source upload
@@ -174,7 +174,7 @@ Amplify retains deployment snapshots. An explicit web rollback does not roll bac
 the API or database. Follow Amplify's environment rollback procedure and verify
 that the previous frontend remains compatible with the running backend. IAM and
 app cleanup are separate from routine release and require deliberate operator
-action; the existing [AWS cleanup guide](README.md#rollback-and-cleanup) covers the
+action; the existing [AWS cleanup guide](README.md#removing-everything) covers the
 backend resources.
 
 References: [Next.js support](https://docs.aws.amazon.com/amplify/latest/userguide/ssr-supported-features.html),
