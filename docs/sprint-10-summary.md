@@ -44,7 +44,7 @@ Afterwards all five alarms were OK, a fresh backup was made by hand, and the old
 
 This check did not click through the pages or open a photo from before the move.
 
-The same 12 checks passed again on 23 December, after the old setup was removed. A release now takes about 12 minutes instead of 19, because the backend part fell from 12 minutes to 4.
+The same 12 checks passed again on 23 December, after the old setup was removed. A release now takes about 12 minutes instead of 19, because the backend part fell from 12 minutes to 4. Changes to documents only are set up to skip the checks and the release ([#112](https://github.com/Nathan0820/ThreadNest/pull/112), [#114](https://github.com/Nathan0820/ThreadNest/pull/114)).
 
 ## Backend lesson
 
