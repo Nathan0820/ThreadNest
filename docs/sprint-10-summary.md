@@ -1,14 +1,14 @@
 # Sprint 10 review
 
-**Draft, 22 December 2026.** The [open checks](#still-open) are filled in before the sprint closes.
+**Draft, 23 December 2026.** The [open checks](#still-open) are filled in before the sprint closes.
 
 Sprint 10 moved Threadnest to one small server, as set out in the [sprint plan](product/sprints.md#sprint-10--one-server). The API, PostgreSQL and HTTPS now run on a single `t4g.small`, live since 22 December 2026. The website stays on Amplify at the same address, and photos stay in S3. The estimated cost is about USD 25 a month, against USD 65–80 before.
 
 | Planned outcome | Delivered behavior | Verification |
 | --- | --- | --- |
 | S10-01 · Describe the server | One template holds the server, an encrypted data disk that outlives it, PostgreSQL 18, Caddy and a backup bucket. Only ports 80 and 443 are open, and there is no SSH. | cfn-lint and Guard pass, and deliberately broken templates are rejected. At the planned memory limits, 24 large uploads and 130 sign-ins all succeeded. |
-| S10-02 · Release to it and look after it | A release migrates the database, then updates the API. ECS puts the old version back if the new one isn’t healthy. A nightly job keeps 14 days of backups, and five alarms send email. | A broken update rolled itself back, and a backup made by hand restored with matching tables. The 03:00 schedule is still to be checked. |
-| S10-03 · Move | Rehearsed with a copy of the live data, then moved the same day. | All 12 tables matched in row count and checksum, and the hosted check passed. Removing the old setup is still open. |
+| S10-02 · Release to it and look after it | A release migrates the database, then updates the API. ECS puts the old version back if the new one isn’t healthy. A nightly job keeps 14 days of backups, and five alarms send email. | A broken update rolled itself back, and a backup made by hand restored with matching tables. The first scheduled backup arrived on 23 December. |
+| S10-03 · Move | Rehearsed with a copy of the live data, then moved the same day. | All 12 tables matched in row count and checksum, and the hosted check passed. The old setup was removed on 23 December. |
 
 Also delivered: an audit of the app fixed a deadlock when two members follow each other at once, text that PostgreSQL can’t store, and several screens that showed old state ([#103](https://github.com/Nathan0820/ThreadNest/pull/103)).
 
@@ -44,6 +44,8 @@ Afterwards all five alarms were OK, a fresh backup was made by hand, and the old
 
 This check did not click through the pages or open a photo from before the move.
 
+The same 12 checks passed again on 23 December, after the old setup was removed. A release now takes about 12 minutes instead of 19, because the backend part fell from 12 minutes to 4.
+
 ## Backend lesson
 
 **An alarm isn’t proven until the thing it watches has failed.** Both faults passed every template check and showed up only when the server ran jobs or was switched off. A server that is off sends no readings, and CloudWatch kept relying on the last healthy ones. The alarm now counts a missing minute as a failure.
@@ -54,9 +56,9 @@ One server also changes releases: two copies of the API can’t share a port, so
 
 | Check | When | Result |
 | --- | --- | --- |
-| The first scheduled backup arrives | After 03:00 on 23 December | |
+| The first scheduled backup arrives | After 03:00 on 23 December | Yes, 35 seconds after 03:00. That file wasn’t test-restored. |
 | The certificate renews itself; the current one ends on 28 December | About 26 December | |
-| The old setup is removed ([#109](https://github.com/Nathan0820/ThreadNest/pull/109)) | By 29 December, when AWS restarts the old database | |
+| The old setup is removed ([#109](https://github.com/Nathan0820/ThreadNest/pull/109)) | By 29 December, when AWS restarts the old database | Done on 23 December. AWS removed the load balancer and its addresses with the service. A final snapshot of the database is kept for a few weeks. |
 | The first full week’s cost, against the estimate | After a full week without the old setup | |
 
 Carried over:
