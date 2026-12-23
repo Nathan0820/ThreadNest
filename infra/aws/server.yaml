@@ -17,8 +17,8 @@ Parameters:
     AllowedPattern: '.+@sha256:[a-f0-9]{64}'
   MailFrom:
     Type: String
-    Description: The only address the API may send email from. Verify it, or its domain, in Amazon SES first.
-    AllowedPattern: '[^@\s<>*?]+@[^@\s<>*?]+'
+    Description: The Gmail account that sends the site's email
+    AllowedPattern: '[a-z0-9.]+@gmail\.com'
   SiteOrigin:
     Type: String
     Description: The website's address, for the links in emails
@@ -99,6 +99,7 @@ Resources:
         - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: Certificate checks and redirects to HTTPS}
       SecurityGroupEgress:
         - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: 'AWS, image registries and Lets Encrypt'}
+        - {IpProtocol: tcp, FromPort: 587, ToPort: 587, CidrIp: 0.0.0.0/0, Description: 'Email, sent through Gmail'}
       Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
 
   ServerRole:
@@ -292,6 +293,14 @@ Resources:
       GenerateSecretString: {PasswordLength: 64, ExcludePunctuation: true}
       Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
 
+  # Starts with a random value. Replace it by hand with the Gmail account's app password; updates keep that.
+  MailPassword:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: App password of the Gmail account in MailFrom, as plain text
+      GenerateSecretString: {PasswordLength: 16, ExcludePunctuation: true}
+      Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
+
   # The API and its database jobs. Releases copy these definitions and change only the image.
   # 172.17.0.1 is the server itself, as seen from a container. The security group keeps these ports private.
   ApiTaskRole:
@@ -314,15 +323,6 @@ Resources:
               - Effect: Allow
                 Action: ['s3:GetObject', 's3:PutObject', 's3:DeleteObject']
                 Resource: !Sub ['${BucketArn}/posts/*', {BucketArn: {'Fn::ImportValue': !Sub '${FoundationStack}-MediaBucketArn'}}]
-        - PolicyName: SendEmail
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action: ['ses:SendEmail']
-                # A new SES account also checks the recipient's identity, so the sender is limited by the condition.
-                Resource: !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*'
-                Condition: {StringEquals: {'ses:FromAddress': !Ref MailFrom}}
       Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
 
   ApiExecutionRole:
@@ -354,6 +354,7 @@ Resources:
                   - {'Fn::ImportValue': !Sub '${FoundationStack}-ApplicationSecretArn'}
                   - {'Fn::ImportValue': !Sub '${FoundationStack}-JwtSecretArn'}
                   - !Ref GatewaySecret
+                  - !Ref MailPassword
               - Effect: Allow
                 Action: ['logs:CreateLogStream', 'logs:PutLogEvents']
                 Resource: {'Fn::ImportValue': !Sub '${FoundationStack}-LogGroupArn'}
@@ -382,12 +383,16 @@ Resources:
             - {Name: PGSSLMODE, Value: disable}
             - {Name: MEDIA_BUCKET, Value: {'Fn::ImportValue': !Sub '${FoundationStack}-MediaBucketName'}}
             - {Name: AWS_DEFAULT_REGION, Value: !Ref AWS::Region}
-            - {Name: SES_FROM, Value: !Sub 'Threadnest <${MailFrom}>'}
+            - {Name: SMTP_HOST, Value: smtp.gmail.com}
+            - {Name: SMTP_PORT, Value: '587'}
+            - {Name: SMTP_USERNAME, Value: !Ref MailFrom}
+            - {Name: MAIL_FROM, Value: !Sub 'Threadnest <${MailFrom}>'}
             - {Name: APP_ORIGIN, Value: !Ref SiteOrigin}
           Secrets:
             - {Name: PGPASSWORD, ValueFrom: {'Fn::ImportValue': !Sub '${FoundationStack}-ApplicationSecretArn'}}
             - {Name: JWT_SECRET_KEY, ValueFrom: {'Fn::ImportValue': !Sub '${FoundationStack}-JwtSecretArn'}}
             - {Name: GATEWAY_SECRET, ValueFrom: !Ref GatewaySecret}
+            - {Name: SMTP_PASSWORD, ValueFrom: !Ref MailPassword}
           PortMappings: [{ContainerPort: 8000, HostPort: 8000}]
           HealthCheck:
             Command: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=8)"]
@@ -667,10 +672,10 @@ Outputs:
     Value: !Ref ApiTask
   ApiTaskRoleArn:
     Value: !GetAtt ApiTaskRole.Arn
-  MailFrom:
-    Value: !Ref MailFrom
   GatewaySecretArn:
     Value: !Ref GatewaySecret
+  MailPasswordArn:
+    Value: !Ref MailPassword
   MigrationTaskArn:
     Value: !Ref MigrationTask
   BootstrapTaskArn:

@@ -21,7 +21,7 @@ Four checks, then the exact tested image is published, migrations run, ECS updat
 Migrations are never downgraded automatically. Prefer a forward fix.
 
 ## Limits to know
-- The API's only AWS access is `ApiTaskRole` in `infra/aws/server.yaml`: get, put and delete under `posts/` in the photo bucket, and sending email from one address. Its policies must match `api_policies()` in `scripts/release_aws.py`, or the release refuses to run. Database jobs have no task role. See [[Photos]].
+- The API's only AWS access is `ApiTaskRole` in `infra/aws/server.yaml`: get, put and delete under `posts/` in the photo bucket. Its policy must match `photo_policy()` in `scripts/release_aws.py`, or the release refuses to run. Database jobs have no task role. See [[Photos]].
 - The bucket and role are live since 22 December 2026. The account's USD 25 budget alert was made outside the templates, so `infra/aws/budget.yaml` is not deployed.
 - A release stops the old API before it starts the new one. A bad version is rolled back by ECS, which took about eight minutes in the rehearsal, and the API can be down for that long.
 - Running it costs roughly USD 25 a month before credits.

@@ -47,26 +47,33 @@ website (Tokyo) --HTTPS--> Caddy :443 --> API :8000 --> PostgreSQL :5432
 
 ## Turning on email and the gateway secret
 
-The live server doesn't have these yet. Do the steps in this order, after releases have moved to `sprint/11`. A release
-from an older branch refuses the new role, and one from this branch refuses the old role.
+The live server doesn't have these yet. Both the old and the new settings work with every
+release, so this doesn't have to wait for a sprint to close.
 
-1. Verify the sender in SES, as described in [Email](README.md#email).
+1. Make a Gmail account for the app. Turn on 2-step verification and create an app password.
 2. Preview the server stack, then add `--apply`:
    `python3 scripts/deploy_aws.py --account-id ACCOUNT --stage server --mail-from ADDRESS --site-origin https://…amplify.app`.
-   This doesn't restart the API.
-3. Give the website the secret: `python scripts/configure_frontend.py --account-id ACCOUNT`,
-   then again with `--apply`.
-4. Release. Both sides now have the secret, and the API sends email.
-5. Check on the live site: verify a new account, recover its password, try the link twice,
-   and send a forged `X-Forwarded-For` (see [the client address](../../backend/docs/limits-and-operators.md)).
+   It must not replace the server, and it doesn't restart the API.
+3. In the Secrets Manager console, open the secret from `MailPasswordArn`, choose
+   **Retrieve secret value**, **Edit**, **Plaintext**, and replace everything with the app
+   password, without spaces.
+4. Give the website the gateway secret. This needs the packages in
+   `scripts/requirements-deployment.txt`. Preview, then add `--apply`:
+   `./backend/venv/bin/python scripts/configure_frontend.py --account-id ACCOUNT`.
+5. Release: on GitHub, choose **Re-run all jobs** on the release branch's latest push run.
+   **Run workflow** doesn't deploy.
+6. Check on the live site: verify a new account, recover its password and try the link
+   twice. Then sign up six times from one address. The sixth must get 429, or the website
+   isn't passing the secret on.
 
-To replace the secret, change it in Secrets Manager, then repeat steps 3 and 4. While the
-two sides differ, only the per-address limits are off.
+To replace either secret, change it in Secrets Manager and release again. After changing
+the gateway secret, also repeat step 4. Until both sides match, only the per-address limits
+are off.
 
 ## Releases
 
 `scripts/release_aws.py` on this branch works only with the server stacks. It checks
-that the image is ARM and matches the commit, checks the API's role, runs the
+that the image is ARM and matches the commit, checks the API's photo role, runs the
 migration on the server, then updates `threadnest-demo-server-api`.
 
 - A failed migration, or no free memory to start one, stops the release before the API

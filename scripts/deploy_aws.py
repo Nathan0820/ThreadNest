@@ -239,7 +239,7 @@ def main():
     parser.add_argument("--apply", action="store_true", help="Make the stack changes")
     parser.add_argument("--image", default="threadnest-backend:dev")
     parser.add_argument("--image-uri", help="Published image, by digest")
-    parser.add_argument("--mail-from", help="Sender address, verified in Amazon SES")
+    parser.add_argument("--mail-from", help="Gmail account that sends the site's email")
     parser.add_argument("--site-origin", help="Website address, for links in emails")
     parser.add_argument("--dump", help="File name in the backup bucket")
     args = parser.parse_args()
