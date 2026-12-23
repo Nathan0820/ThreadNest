@@ -183,7 +183,7 @@ Carried over: hosted email, `GATEWAY_SECRET` on the hosted app, the deployment a
 | S9-03 | Add photos to the UI. The composer gets an Add photos button (up to 4), resizes each image in the browser before upload, and shows previews with Remove and an upload state. Post cards and the post page show a 1–4 photo grid that keeps its shape while loading, with alt text from the post title. A gateway route forwards uploads with `readBytes` and its own size cap. Adapt design screens 05 and 07; there is no screen for photos yet. | The e2e demo passes with three accounts. A failed upload shows a clear message and leaves the draft intact. Signing out and in as another member shows no previous member’s photos. |
 | S9-04 | Add the AWS pieces and the budget, as templates and scripts. A private S3 bucket (all public access blocked, encryption, TLS only, no listing for the app) and an API task role that can only read, write and delete objects under `posts/` in that bucket. The release script accepts only that role instead of none, and a guard rule checks both. An AWS Budgets alert at the agreed monthly amount. Applying them to the real account waits for approval at sprint close. | cfn-lint and the guard rules pass. Release tests reject any other task role and any wider policy. The runbook lists the new monthly costs. |
 
-**Storage decision.** Photos live in a private S3 bucket and reach the browser through short-lived signed links, not through the API. Videos in Sprint 11 will use the same path, and the API never streams large files. This needs an API task role, which the release has refused until now; the new role can touch only `posts/` in one bucket. MinIO stands in for S3 in Compose, and a local folder in unit and browser tests.
+**Storage decision.** Photos live in a private S3 bucket and reach the browser through short-lived signed links, not through the API. Videos in Sprint 12 will use the same path, and the API never streams large files. This needs an API task role, which the release has refused until now; the new role can touch only `posts/` in one bucket. MinIO stands in for S3 in Compose, and a local folder in unit and browser tests.
 
 **Photo decision.** Up to 4 photos per post. Unpublishing or hiding a post stops new links for its photos, and republishing brings them back. Deleting the post or the account deletes the files. A signed link already handed out keeps working until it expires, at most 5 minutes later.
 
@@ -207,7 +207,7 @@ Carried over: tight API memory and the hosting cost, both to check before Sprint
 | S10-02 | Release to it and look after it. `release_aws.py` runs migrations and updates the API on the server, keeping its checks on the image, the commit and the photo role. ECS rolls back a version that doesn’t become healthy. A nightly job writes a database dump to the backup bucket and keeps 14 days. Alarms cover a failed or missing backup, a full disk and an unhealthy server. | Release tests cover a failed migration, an unhealthy version and a wrong image type. A dump restores into an empty PostgreSQL with matching row counts and roles. |
 | S10-03 | Move. Rehearse with a copy of the data while the old setup keeps serving. Then stop writes, copy the database, compare row counts, point the website at the new address and run the hosted check. Remove the old load balancer, API and database only after seven good days. | The rehearsal records how long the copy takes. After the move, an existing account signs in, an old photo opens, and a new post and photo work. The first full week’s cost is compared with the estimate. |
 
-Videos were planned as the second half of this sprint. On 22 December 2026 they moved to Sprint 11, so the move closes as its own piece of work.
+Videos were planned as the second half of this sprint. On 22 December 2026 they moved out, so the move closes as its own piece of work. They are now [Sprint 12](#sprint-12--short-videos).
 
 **Hosting decision.** One server replaces the load balancer, Fargate and RDS, which make up most of the bill. It stays on ECS, so the task roles, secrets, image registry, logs and most of the release script are kept. Photos stay in S3 and the website stays on Amplify. Lightsail is cheaper, but it would need a permanent AWS key to reach the photos. Leaving AWS is cheaper still, but keeps the API at 512 MB and is the largest move.
 
@@ -238,16 +238,37 @@ This leaves out taxes, Amplify, logs, image storage, backup storage and traffic.
 
 Carried over: hosted email, `GATEWAY_SECRET` on the hosted app, and the deployment alarm counting scanner 404s, which goes away with the load balancer.
 
-## Sprint 11 · Short videos
+## Sprint 11 · Pilot and review
+
+**Demo** — Five testers who know one another join, post, comment and follow for seven days. The review shows the result for each of the five [pilot targets](PRD.md#how-we-decide-whether-to-continue), the largest obstacle seen, and what to build next.
+
+| Order | Work item | Completion test |
+| --- | --- | --- |
+| S11-01 | Agree the terms. Choose the testers, the start and end dates, who handles moderation, how long operator records are kept, and a hosting budget. Write a short welcome note that says who can read posts, that any signed-in member counts, and how to delete an account. | Every point under “Before recruitment” in the PRD has an answer. Names and addresses stay out of this public repository. |
+| S11-02 | Make the live site ready for real members. Send verification and recovery email, and set `GATEWAY_SECRET` for the per-address limits. | On the live site, a new account verifies its email, recovers its password once, and loses its old sessions. The link fails the second time. Too many sign-ins from one address get 429, and another address still gets in. |
+| S11-03 | Count the results. One read-only script reports totals for conversations and returning members, without names, addresses or text. It leaves out demo and check accounts. | Tests with fixed data cover the edges: an author’s own comments, both sides of midnight in Asia/Kuching, and deleted posts. |
+| S11-04 | Run the pilot. Watch each first session with consent, check alarms daily, and stop on any privacy or ownership failure. Then fix the largest obstacle. | The review records all five targets, errors, the week’s hosting cost and the decision on the next feature. |
+
+**Order decision.** On 23 December 2026 the pilot moved ahead of videos. The app has no users yet, so nobody has asked for videos, and they are the costliest feature left.
+
+**Release decision, to confirm.** Releases normally move to a new sprint branch when the sprint closes. The pilot needs S11-02 live before anyone joins, so releases would move to `sprint/11` as soon as Sprint 10 closes.
+
+**To decide in S11-02: email.** The app is built for Amazon SES. A new SES account can send only to addresses that were verified first. Either verify each tester’s address, or ask AWS to lift that limit.
+
+**Known gap.** Posts store when they were created, not when they were published. A draft written before the pilot and published during it counts by its creation date.
+
+**Backend exercise.** Write the returning-members query twice, with a plain join and with a window function. Compare their plans on 10,000 posts and explain the difference.
+
+## Sprint 12 · Short videos
 
 **Demo** — Jin picks a short clip on a phone, sees the upload progress and publishes it. Maya plays it in Home and on the post, and the copy she downloads carries no location. A clip that is too long, too large or not a playable MP4 is refused with a clear message, and Jin’s draft stays intact. Jin makes his account private, and Omar, who isn’t approved, gets no video link. Jin deletes the post and the file leaves storage.
 
 | Order | Work item | Completion test |
 | --- | --- | --- |
-| S11-01 | Try real phones, then add uploads. First record clips on an iPhone and an Android phone, and note the container, codecs, size and location data that reach a web page. Migration `0014` adds `post_videos` (random `id`, `owner_id` and nullable unique `post_id` that cascade, `width`, `height`, `duration_ms`, `size`, `created_at`). `POST /videos/uploads` returns a signed form for one MP4 of at most 50 MB at `posts/incoming/{user}/{id}`, valid for 5 minutes. `POST /videos/{id}` checks the uploaded file and copies it to `posts/{id}.mp4`. A new limit covers uploads per member. The local-folder store gets the same two steps. | The phone results are written down before the checks are built. Wrong types, broken or oversized index data, clips over 60 seconds, codecs outside the allowed list and clips with location data get 422 and store nothing. Another member can’t complete someone’s upload. Replacing the file during or after the check never changes the stored video. Completing twice gives one row. |
-| S11-02 | Attach and serve videos. Creating or editing a post takes `video_id` (owned by the author, not attached elsewhere, and not together with photos). Post responses carry `video` with its size, duration and a 5-minute signed link, issued only by `with_counts()`. Deleting a post or an account deletes the file after the commit, and unclaimed videos are swept as photos are. | Two-account checks: a follower, a member who isn’t approved, a guest, a draft, an operator-hidden post and an expired link. Ten posts claiming one video at once give one winner. Feeds use one more grouped query per page. Deleting a post or an account leaves no object under `posts/`. |
-| S11-03 | Add videos to the UI. The composer gets an Add video button with a progress bar and Cancel. The browser checks the length and size, and blanks location and other descriptive data, before uploading. Posts show the browser’s own player, which keeps its shape while loading, never starts by itself, and gets a new link if the old one expires while paused. There is no design screen for videos, so adapt screens 05 and 07. | The e2e demo passes with three accounts. A failed or cancelled upload leaves the draft intact. Playback resumes at the same place after a link expires. Signing in as another member shows no previous member’s video. Clips from both phones play in Chrome, Safari and Firefox. |
-| S11-04 | Add the AWS pieces, as templates. The photo bucket accepts browser uploads only from the website’s address, and deletes anything under `posts/incoming/` after a day. The API’s role stays the same, because it already covers `posts/`. Applying the change to the account waits for approval, and it must be live before the video screens are released. | cfn-lint and Guard pass, and a rule rejects any other allowed address. A hosted check uploads, plays and deletes a clip with two accounts, and shows that a file over 50 MB and a changed form are refused by S3. |
+| S12-01 | Try real phones, then add uploads. First record clips on an iPhone and an Android phone, and note the container, codecs, size and location data that reach a web page. Migration `0014` adds `post_videos` (random `id`, `owner_id` and nullable unique `post_id` that cascade, `width`, `height`, `duration_ms`, `size`, `created_at`). `POST /videos/uploads` returns a signed form for one MP4 of at most 50 MB at `posts/incoming/{user}/{id}`, valid for 5 minutes. `POST /videos/{id}` checks the uploaded file and copies it to `posts/{id}.mp4`. A new limit covers uploads per member. The local-folder store gets the same two steps. | The phone results are written down before the checks are built. Wrong types, broken or oversized index data, clips over 60 seconds, codecs outside the allowed list and clips with location data get 422 and store nothing. Another member can’t complete someone’s upload. Replacing the file during or after the check never changes the stored video. Completing twice gives one row. |
+| S12-02 | Attach and serve videos. Creating or editing a post takes `video_id` (owned by the author, not attached elsewhere, and not together with photos). Post responses carry `video` with its size, duration and a 5-minute signed link, issued only by `with_counts()`. Deleting a post or an account deletes the file after the commit, and unclaimed videos are swept as photos are. | Two-account checks: a follower, a member who isn’t approved, a guest, a draft, an operator-hidden post and an expired link. Ten posts claiming one video at once give one winner. Feeds use one more grouped query per page. Deleting a post or an account leaves no object under `posts/`. |
+| S12-03 | Add videos to the UI. The composer gets an Add video button with a progress bar and Cancel. The browser checks the length and size, and blanks location and other descriptive data, before uploading. Posts show the browser’s own player, which keeps its shape while loading, never starts by itself, and gets a new link if the old one expires while paused. There is no design screen for videos, so adapt screens 05 and 07. | The e2e demo passes with three accounts. A failed or cancelled upload leaves the draft intact. Playback resumes at the same place after a link expires. Signing in as another member shows no previous member’s video. Clips from both phones play in Chrome, Safari and Firefox. |
+| S12-04 | Add the AWS pieces, as templates. The photo bucket accepts browser uploads only from the website’s address, and deletes anything under `posts/incoming/` after a day. The API’s role stays the same, because it already covers `posts/`. Applying the change to the account waits for approval, and it must be live before the video screens are released. | cfn-lint and Guard pass, and a rule rejects any other allowed address. A hosted check uploads, plays and deletes a clip with two accounts, and shows that a file over 50 MB and a changed form are refused by S3. |
 
 **Upload decision.** The browser uploads straight to S3, so 50 MB files never pass through the website’s gateway or the 2 GB server. S3 enforces the size and the exact file name from the signed form. The API then reads only the parts of the file it needs, a few MB at most.
 
@@ -274,17 +295,13 @@ Converting on the server itself isn’t an option: it shares 2 CPUs and 2 GB wit
 
 Nothing caps traffic: a member can replay a clip as often as they like, and the budget email arrives late. The player loads only the start of a clip until someone presses play.
 
-**Before starting.** The old setup must be gone and [#109](https://github.com/Nathan0820/ThreadNest/pull/109) merged, because both change the foundation template.
+**Before starting.** The pilot review decides whether videos are still the next feature. No video code exists yet.
 
 **Backend exercise.** Send 10 clips through the check at once, including files with an oversized index. Measure the API’s memory and CPU, and compare with streaming the same clips through the API.
 
-## Roadmap after Sprint 11
+## After Sprint 12
 
-| Sprint | User outcome and scope | Backend lesson | Exit demo |
-| --- | --- | --- | --- |
-| 12 · Pilot and review | Run the seven-day pilot in the PRD and fix the largest observed obstacle. | Produce reproducible aggregate queries, review errors and measure hosting usage. | Present outcomes against all five pilot targets, observed friction and a decision on the next feature. |
-
-These are proposed outcomes. If a sprint is too large, split work at a demonstrable user flow. Keep tester recruitment behind the privacy, support, recovery and budget checks. Public and private accounts both stay members-only: guests can’t read anything (P1).
+Nothing is planned after videos. The pilot review chooses what follows. If a sprint is too large, split work at a demonstrable user flow. Keep tester recruitment behind the privacy, support, recovery and budget checks. Public and private accounts both stay members-only: guests can’t read anything (P1).
 
 ## Definition of done for each sprint
 

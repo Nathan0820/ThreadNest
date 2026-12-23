@@ -3,7 +3,7 @@ tags: [threadnest, roadmap]
 ---
 # Roadmap
 
-Source of truth: `docs/product/sprints.md` for plans, `docs/product/PRD.md` for requirements P1 to P12. This table is a map, last checked 22 December 2026.
+Source of truth: `docs/product/sprints.md` for plans, `docs/product/PRD.md` for requirements P1 to P12. This table is a map, last checked 23 December 2026.
 
 | Sprint | Outcome | Notes |
 | --- | --- | --- |
@@ -17,8 +17,8 @@ Source of truth: `docs/product/sprints.md` for plans, `docs/product/PRD.md` for 
 | 8 | Private accounts | [[Follows and private accounts]] |
 | 9 | Photos in posts | [[Photos]] |
 | **10** | **One server** | Live since 22 December 2026, old setup removed. Certificate renewal and cost still to check. [[Deploys and AWS]] |
-| 11 | Short videos | Planned as S11-01 to S11-04: browser uploads straight to S3. |
-| 12 | Pilot and review | |
+| 11 | Pilot and review | Planned as S11-01 to S11-04. Needs hosted email and `GATEWAY_SECRET` first. |
+| 12 | Short videos | Planned as S12-01 to S12-04: browser uploads straight to S3. The pilot review confirms it. |
 
 **Carried over:** hosted email, `GATEWAY_SECRET` on the hosted app, and the deployment alarm that counts scanner 404s. See [[Gotchas]].
 
