@@ -15,6 +15,14 @@ Parameters:
     Type: String
     Description: Tested arm64 backend image, by digest
     AllowedPattern: '.+@sha256:[a-f0-9]{64}'
+  MailFrom:
+    Type: String
+    Description: The only address the API may send email from. Verify it, or its domain, in Amazon SES first.
+    AllowedPattern: '[^@\s<>*?]+@[^@\s<>*?]+'
+  SiteOrigin:
+    Type: String
+    Description: The website's address, for the links in emails
+    AllowedPattern: 'https://[a-z0-9-]+\.amplify\.app'
 Resources:
   # The machine
   Server:
@@ -276,6 +284,14 @@ Resources:
       DeploymentConfiguration: {MinimumHealthyPercent: 0, MaximumPercent: 100, DeploymentCircuitBreaker: {Enable: true, Rollback: true}}
       Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
 
+  # Shared with the website's gateway, so the API can trust the browser address it passes on.
+  GatewaySecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Proves to the API that a request came through the website's gateway
+      GenerateSecretString: {PasswordLength: 64, ExcludePunctuation: true}
+      Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
+
   # The API and its database jobs. Releases copy these definitions and change only the image.
   # 172.17.0.1 is the server itself, as seen from a container. The security group keeps these ports private.
   ApiTaskRole:
@@ -298,6 +314,15 @@ Resources:
               - Effect: Allow
                 Action: ['s3:GetObject', 's3:PutObject', 's3:DeleteObject']
                 Resource: !Sub ['${BucketArn}/posts/*', {BucketArn: {'Fn::ImportValue': !Sub '${FoundationStack}-MediaBucketArn'}}]
+        - PolicyName: SendEmail
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ['ses:SendEmail']
+                # A new SES account also checks the recipient's identity, so the sender is limited by the condition.
+                Resource: !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*'
+                Condition: {StringEquals: {'ses:FromAddress': !Ref MailFrom}}
       Tags: [{Key: Project, Value: Threadnest}, {Key: Environment, Value: demo}]
 
   ApiExecutionRole:
@@ -328,6 +353,7 @@ Resources:
                 Resource:
                   - {'Fn::ImportValue': !Sub '${FoundationStack}-ApplicationSecretArn'}
                   - {'Fn::ImportValue': !Sub '${FoundationStack}-JwtSecretArn'}
+                  - !Ref GatewaySecret
               - Effect: Allow
                 Action: ['logs:CreateLogStream', 'logs:PutLogEvents']
                 Resource: {'Fn::ImportValue': !Sub '${FoundationStack}-LogGroupArn'}
@@ -356,9 +382,12 @@ Resources:
             - {Name: PGSSLMODE, Value: disable}
             - {Name: MEDIA_BUCKET, Value: {'Fn::ImportValue': !Sub '${FoundationStack}-MediaBucketName'}}
             - {Name: AWS_DEFAULT_REGION, Value: !Ref AWS::Region}
+            - {Name: SES_FROM, Value: !Sub 'Threadnest <${MailFrom}>'}
+            - {Name: APP_ORIGIN, Value: !Ref SiteOrigin}
           Secrets:
             - {Name: PGPASSWORD, ValueFrom: {'Fn::ImportValue': !Sub '${FoundationStack}-ApplicationSecretArn'}}
             - {Name: JWT_SECRET_KEY, ValueFrom: {'Fn::ImportValue': !Sub '${FoundationStack}-JwtSecretArn'}}
+            - {Name: GATEWAY_SECRET, ValueFrom: !Ref GatewaySecret}
           PortMappings: [{ContainerPort: 8000, HostPort: 8000}]
           HealthCheck:
             Command: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=8)"]
@@ -638,6 +667,10 @@ Outputs:
     Value: !Ref ApiTask
   ApiTaskRoleArn:
     Value: !GetAtt ApiTaskRole.Arn
+  MailFrom:
+    Value: !Ref MailFrom
+  GatewaySecretArn:
+    Value: !Ref GatewaySecret
   MigrationTaskArn:
     Value: !Ref MigrationTask
   BootstrapTaskArn:

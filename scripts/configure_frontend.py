@@ -129,12 +129,19 @@ def main():
     backend = session.client(
         "cloudformation", region_name="ap-southeast-1"
     ).describe_stacks(StackName="threadnest-demo-server")["Stacks"][0]
-    endpoint = next(
-        item["OutputValue"]
-        for item in backend["Outputs"]
-        if item["OutputKey"] == "Endpoint"
-    )
+    outputs = {item["OutputKey"]: item["OutputValue"] for item in backend["Outputs"]}
+    endpoint = outputs["Endpoint"]
+    # Releases only add to these settings, so the deploy role never needs to read the secret.
+    secret = session.client(
+        "secretsmanager", region_name="ap-southeast-1"
+    ).get_secret_value(SecretId=outputs["GatewaySecretArn"])["SecretString"]
     variables = [
+        {
+            "Key": "GATEWAY_SECRET",
+            "Value": secret,
+            "Type": "SENSITIVE",
+            "Scope": "RUNTIME",
+        },
         {"Key": "API_BASE_URL", "Value": endpoint, "Type": "PLAINTEXT", "Scope": "ALL"},
         {"Key": "NODE_ENV", "Value": "production", "Type": "PLAINTEXT", "Scope": "ALL"},
     ]

@@ -45,10 +45,28 @@ website (Tokyo) --HTTPS--> Caddy :443 --> API :8000 --> PostgreSQL :5432
 - Images must be ARM. CI builds and tests the backend image on an ARM runner.
 - Port 80 must stay open: Let's Encrypt can use it to check the address.
 
+## Turning on email and the gateway secret
+
+The live server doesn't have these yet. Do the steps in this order, after releases have moved to `sprint/11`. A release
+from an older branch refuses the new role, and one from this branch refuses the old role.
+
+1. Verify the sender in SES, as described in [Email](README.md#email).
+2. Preview the server stack, then add `--apply`:
+   `python3 scripts/deploy_aws.py --account-id ACCOUNT --stage server --mail-from ADDRESS --site-origin https://…amplify.app`.
+   This doesn't restart the API.
+3. Give the website the secret: `python scripts/configure_frontend.py --account-id ACCOUNT`,
+   then again with `--apply`.
+4. Release. Both sides now have the secret, and the API sends email.
+5. Check on the live site: verify a new account, recover its password, try the link twice,
+   and send a forged `X-Forwarded-For` (see [the client address](../../backend/docs/limits-and-operators.md)).
+
+To replace the secret, change it in Secrets Manager, then repeat steps 3 and 4. While the
+two sides differ, only the per-address limits are off.
+
 ## Releases
 
 `scripts/release_aws.py` on this branch works only with the server stacks. It checks
-that the image is ARM and matches the commit, checks the API's photo role, runs the
+that the image is ARM and matches the commit, checks the API's role, runs the
 migration on the server, then updates `threadnest-demo-server-api`.
 
 - A failed migration, or no free memory to start one, stops the release before the API

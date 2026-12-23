@@ -25,15 +25,15 @@ password. Bootstrap creates
 and write data. Migrations run as the migrator. The API can't create tables or change
 `alembic_version`.
 
-Passwords and the signing key are generated in Secrets Manager and injected into the
+Passwords, the signing key and the gateway secret are generated in Secrets Manager and injected into the
 tasks through `PGPASSWORD`, so no URL holds a password. To rotate a database password,
 change it in the database first, then replace the tasks that use it.
 
 ## Photo storage
 
-Only the API has an AWS role, `ApiTaskRole`. It can read, write and delete files under
-`posts/` in the photo bucket, and can't list the bucket. Every release checks the live
-role and refuses any other permission.
+The API's AWS role, `ApiTaskRole`, can read, write and delete files under `posts/` in the
+photo bucket, but can't list it. Its only other permission is [sending email](#email).
+Every release checks the live role and refuses anything else.
 
 Photos add a small amount. Singapore S3 Standard prices, read from the AWS Price
 List on 2026-12-22:
@@ -48,6 +48,22 @@ List on 2026-12-22:
 
 Traffic is the part that grows. S3 serves photos directly, so the API's rate
 limits don't cap how often a signed link is opened in its 5 minutes.
+
+## Email
+
+The API sends verification and recovery email through Amazon SES in Singapore. Its role
+allows `ses:SendEmail` only from the server stack's `MailFrom` address. Nothing is stored:
+no password, and no copy of the emails.
+
+- **Sender.** SES must have verified the address or its domain. Use a domain you own.
+  Mail that claims to come from `gmail.com` but is sent by SES fails Gmail's own sender
+  check, so it is likely to land in spam or be refused.
+- **Testers.** A new SES account sends only to verified addresses, 200 emails a day. Verify
+  each tester's address (AWS sends them a link), or ask AWS for production access.
+- **Failures** are in the `ApiTask` logs as `Email delivery failed: CODE`.
+  `MessageRejected` usually means the sender or the recipient isn't verified.
+
+SES costs USD 0.10 per 1,000 emails. The gateway secret adds USD 0.40 a month.
 
 ## Costs
 

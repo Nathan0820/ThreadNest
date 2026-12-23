@@ -77,9 +77,9 @@ points at `users`, so a future table can't be missed.
 
 ## Hosted email
 
-Not in Sprint 7. The hosted API had no IAM task role, and the release
-deliberately refused one (since Sprint 9 it accepts one for post photos only), while its security group allows only port 443. So
-neither SES SMTP (port 587 and static credentials) nor the SES API (a task
-role) works without loosening that. Hosted email moves to the hosting
-decision before Sprint 9. Until then the hosted app runs without `SMTP_HOST`
-and sends nothing. Mailpit (Compose) and the Playwright catcher cover the flow.
+On AWS the API sends through the SES API (`SES_FROM`), not SMTP. SMTP needs port 587 and
+a stored password. The API call uses port 443, which is already open, and the task's own
+role, which may send only from one address. A failure is logged by its code alone, because
+the message can name the member. Setup is in [Email](../../infra/aws/README.md#email).
+
+Locally, Mailpit (Compose) and the Playwright catcher still receive mail over plain SMTP.
