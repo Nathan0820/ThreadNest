@@ -3,7 +3,7 @@
 **Little thoughts. Big connections.** Threadnest is a quiet, members-only place for short
 posts. Start with a private draft, share it when it’s ready, and keep control of it afterwards.
 
-https://github.com/user-attachments/assets/1b047d57-f2dd-4c17-bb16-15f9eec1ddf3
+https://github.com/user-attachments/assets/6699207e-0531-46b7-904c-3816127bfc27
 
 **[Try the preview](https://preview-ocfh--threadnest.amplify.app)** ·
 **[Run it locally](#run-locally)** ·
