@@ -5,7 +5,7 @@ hosted API task, and why photos are served through signed links.
 
 Measured on 22 December 2026 in throwaway arm64 containers on a laptop, held to
 the hosted task's limits (0.25 CPU, 512 MB, no swap), with PostgreSQL 18. The
-hosted task is x86 on Fargate, so expect the same memory shape but other times.
+hosted task was x86 on Fargate at the time, so expect the same memory shape but other times.
 
 ## One photo
 

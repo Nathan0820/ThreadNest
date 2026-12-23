@@ -64,42 +64,9 @@ emails at USD 5, 15 and 25, and when the forecast passes 25. [budget.yaml](budge
 is for an account without one and is not deployed. Alerts can
 arrive hours late and stop nothing. To stop the spending, stop
 the server in the EC2 console: `deploy_aws.py --stage stop` stops only the API. The disks
-and the address still cost a little. While the old setup exists, also follow its
-[Rollback and cleanup](README.md#rollback-and-cleanup).
+and the address still cost a little.
 
-## Cost review on 19 December 2026
+## Cost
 
-This covers the old setup. The server's estimate is in
-[Sprint 10](../../docs/product/sprints.md#sprint-10--one-server-then-videos).
-
-Cost Explorer returned `DataUnavailableException` for both the monthly and
-recent daily queries. Actual spend, credits and month-over-month changes
-remain unknown. The following is a partial estimate for 730 hours at the
-Singapore on-demand rates returned by the AWS Price List API on the review date.
-
-| Observed resource | Rate in USD | Monthly USD |
-| --- | --- | ---: |
-| One Linux x86 Fargate task | 0.25 vCPU at 0.05056/hour and 0.5 GB at 0.00553/hour | 11.25 |
-| Single-AZ PostgreSQL db.t4g.micro | 0.025/hour | 18.25 |
-| 20 GB gp3 database storage | 0.138/GB-month | 2.76 |
-| Application Load Balancer | 0.0252/hour | 18.40 |
-| Three public IPv4 addresses across the task and load balancer | 0.005/address-hour | 10.95 |
-| **Estimated subtotal before rounding individual rows** | | **61.60** |
-
-This excludes Amplify hosting, load balancer capacity, cross-region transfer,
-extra rollout tasks, monitoring, logs, ECR, secrets, other usage, credits and
-taxes. The probe adds about 43,800 requests per 730 hours, including calls
-from the Tokyo frontend to the Singapore API. Check the first full billing
-period before making commitments.
-
-- No unattached EBS volumes or idle Elastic IPs appeared in Singapore or Tokyo.
-  The observed public IPs were attached to the running service.
-- ECS CPU averaged 6.03% and memory 11.67% over the sampled ten hours.
-  Database CPU averaged 4.32%. Keep the existing small task and database until
-  a longer sample captures peak traffic and deployment load.
-- ECR had eight images and already expires images beyond ten. Keep rollback
-  images. ECS task logs expire after seven days. The Tokyo preview runtime log
-  group had no retention limit. Choose a retention period before logs build up.
-- For a demo that stops being used, review the load balancer and database
-  first. Together they account for much of the ongoing cost. Plan a backup and
-  restore test before any teardown. This review left live data and capacity intact.
+The estimate is about USD 25 a month; the parts are listed in
+[Sprint 10](../../docs/product/sprints.md#sprint-10--one-server).

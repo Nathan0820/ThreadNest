@@ -290,7 +290,7 @@ identities, immutable image digests, and health checks.
 It is a demo configuration with everything on one server, rather
 than a high-availability production deployment. See
 [One server](infra/aws/one-server.md) for architecture, releases, backups and alarms.
-The [AWS deployment guide](infra/aws/README.md) describes the setup it replaced.
+The [AWS guide](infra/aws/README.md) covers the shared parts, secrets and photo costs.
 
 ## Repository layout
 
@@ -301,7 +301,6 @@ threadnest/
 │   ├── migrations/       # Versioned Alembic schema changes
 │   ├── tests/            # API, authorization, health, and migration coverage
 │   ├── scripts/          # Database adoption, bootstrap, and migration tasks
-│   ├── certs/            # Public RDS trust anchors
 │   └── docs/             # Docker, CI, and rollout guides
 ├── frontend/
 │   ├── src/app/          # Pages and explicit server-side API gateway routes

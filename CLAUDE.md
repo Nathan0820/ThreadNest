@@ -99,9 +99,8 @@ environment (Docker, native Postgres, AWS) has its own database.
   including anything skipped. Write multi-line messages to a file and commit with `git commit -F`.
 - Commit, push, open PRs, merge or deploy only when asked.
 - **Secrets:** never print, commit or copy the values in `.env`, `backend/.env`,
-  `frontend/.env.local` or `.env.demo-accounts.json`. Keep `.memory/` out of Git. The only
-  certificate that belongs in Git is the public RDS CA bundle in `backend/certs/`. This repository
-  is public, so nothing private goes in `docs/brain/` either.
+  `frontend/.env.local` or `.env.demo-accounts.json`. Keep `.memory/` out of Git, and
+  every certificate and key. This repository is public, so nothing private goes in `docs/brain/` either.
 - The user's shell is often PowerShell on macOS. When giving them commands that set environment
   variables, use `$env:NAME = "value"` rather than `export`.
 - When behavior changes, update the related docs too (`README.md`, `backend/README.md`,
