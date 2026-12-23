@@ -15,6 +15,6 @@ Commands are in `CLAUDE.md`.
 - Run one browser demo with `npm run test:e2e -- -g "Sprint 8 demo"`.
 - Put race tests in the PostgreSQL suite. A threaded one on SQLite was flaky and had to move.
 - Patch `os.environ` in deployment-script tests, or they pick up GitHub runner settings.
-- For anything about who sees what, test with two accounts and every transition in [[Visibility rules]].
+- For anything about who sees what, test with two accounts and every transition in [Visibility rules](Visibility%20rules.md).
 
-CI runs four required checks: `backend/docs/ci.md`. Related: [[Deploys and AWS]], [[Gotchas]].
+CI runs four required checks: `backend/docs/ci.md`. Related: [Deploys and AWS](Deploys%20and%20AWS.md), [Gotchas](Gotchas.md).

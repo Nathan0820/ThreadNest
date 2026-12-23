@@ -6,7 +6,7 @@ tags: [threadnest, backend, feature]
 ## Post photos
 Code: `backend/app/routers/photos.py`, `backend/app/storage.py`, `frontend/src/lib/photos.ts`.
 
-1. The browser shrinks the image to 2,048 px and sends a JPEG. The [[Gateway]] caps it at 4 MB.
+1. The browser shrinks the image to 2,048 px and sends a JPEG. The [Gateway](Gateway.md) caps it at 4 MB.
 2. The API re-encodes it to a JPEG with no metadata. **Never store or serve the original bytes.**
 3. The photo waits without a post. Creating or editing a post claims it through `photo_ids` (4 at most, yours only, in order).
 4. `with_counts()` returns a signed link that lasts 5 minutes.
@@ -30,4 +30,4 @@ The sprint plan mentions MinIO for Compose. What shipped is the local folder.
 ## Profile pictures
 A separate, older path in `backend/app/routers/pictures.py`: exactly 256×256 JPEG, 96 KB at most, stored in PostgreSQL. Reading one is public; each replacement gets a new random `picture_id`.
 
-Related: [[Visibility rules]], [[Deploys and AWS]].
+Related: [Visibility rules](Visibility%20rules.md), [Deploys and AWS](Deploys%20and%20AWS.md).

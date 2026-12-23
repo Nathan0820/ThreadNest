@@ -21,4 +21,4 @@ tags: [threadnest, decisions]
 | Stay on AWS and add S3; keep the existing USD 25 budget alert | Decided for Sprint 9 | Moving hosts |
 | One EC2 server on ECS | Planned for Sprint 10: about USD 25 a month instead of 65 to 80, with 2 GB of memory | Lightsail, which needs a permanent key; leaving AWS |
 
-Details are in the "decision" paragraphs of `docs/product/sprints.md`. Related: [[Follows and private accounts]], [[Activity]], [[Auth and sessions]], [[Photos]], [[Moderation and rate limits]].
+Details are in the "decision" paragraphs of `docs/product/sprints.md`. Related: [Follows and private accounts](Follows%20and%20private%20accounts.md), [Activity](Activity.md), [Auth and sessions](Auth%20and%20sessions.md), [Photos](Photos.md), [Moderation and rate limits](Moderation%20and%20rate%20limits.md).
