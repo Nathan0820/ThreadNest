@@ -55,3 +55,6 @@ coverage/
 
 # Local photo storage (backend/app/storage.py LocalStorage)
 backend/media/
+
+# Vercel
+.vercel/

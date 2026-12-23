@@ -6,7 +6,10 @@ export async function GET() {
     if (readiness.status !== "ok") throw new Error("API unavailable");
     return json({
       status: "ok",
-      revision: process.env.RELEASE_REVISION || "local",
+      revision:
+        process.env.RELEASE_REVISION ||
+        process.env.VERCEL_GIT_COMMIT_SHA ||
+        "local",
     });
   } catch {
     return json({ status: "unavailable" }, 503);

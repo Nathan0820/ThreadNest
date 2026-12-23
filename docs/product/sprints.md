@@ -197,7 +197,7 @@ Carried over: tight API memory and the hosting cost, both to check before Sprint
 
 ## Sprint 10 · One server
 
-[Sprint 10 review](../sprint-10-summary.md) (draft)
+[Sprint 10 review](../sprint-10-summary.md)
 
 **Demo** — The site moves to one small server while its web address, accounts, posts and photos stay the same. Maya signs in with her old password and finds her posts and photos. A release with a broken health check rolls itself back. Last night’s backup restores into an empty database with the same row counts.
 
@@ -240,6 +240,8 @@ Carried over: hosted email, `GATEWAY_SECRET` on the hosted app, and the deployme
 
 ## Sprint 11 · Pilot and review
 
+> **Not done.** The project closed on 23 December 2026. This is the plan as it stood, written for the AWS setup.
+
 **Demo** — Five testers who know one another join, post, comment and follow for seven days. The review shows the result for each of the five [pilot targets](PRD.md#how-we-decide-whether-to-continue), the largest obstacle seen, and what to build next.
 
 | Order | Work item | Completion test |
@@ -260,6 +262,8 @@ Carried over: hosted email, `GATEWAY_SECRET` on the hosted app, and the deployme
 **Backend exercise.** Write the returning-members query twice, with a plain join and with a window function. Compare their plans on 10,000 posts and explain the difference.
 
 ## Sprint 12 · Short videos
+
+> **Not done.** The project closed on 23 December 2026. This is the plan as it stood, written for the AWS setup.
 
 **Demo** — Jin picks a short clip on a phone, sees the upload progress and publishes it. Maya plays it in Home and on the post, and the copy she downloads carries no location. A clip that is too long, too large or not a playable MP4 is refused with a clear message, and Jin’s draft stays intact. Jin makes his account private, and Omar, who isn’t approved, gets no video link. Jin deletes the post and the file leaves storage.
 

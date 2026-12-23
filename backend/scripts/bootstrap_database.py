@@ -24,7 +24,7 @@ def bootstrap():
                 )
             cursor.execute("SELECT current_user, current_database()")
             administrator, database = cursor.fetchone()
-            cursor.execute(sql.SQL("GRANT threadnest_migrator TO {} WITH ADMIN OPTION").format(sql.Identifier(administrator)))
+            cursor.execute(sql.SQL("GRANT threadnest_migrator TO {}").format(sql.Identifier(administrator)))
             cursor.execute(sql.SQL("REVOKE ALL ON DATABASE {} FROM PUBLIC").format(sql.Identifier(database)))
             cursor.execute(sql.SQL("GRANT CONNECT, CREATE, TEMPORARY ON DATABASE {} TO threadnest_migrator").format(sql.Identifier(database)))
             cursor.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO threadnest_app").format(sql.Identifier(database)))

@@ -102,8 +102,8 @@ px and re-encodes it as a JPEG in the browser, then sends it to
 metadata). Posting sends the uploaded IDs as `photo_ids`; editing sends the
 current list, and an edit without it (such as Move to drafts) keeps them.
 `PhotoGrid` shows 1–4 photos with their width and height, so the layout holds
-while they load. Their links expire after 5 minutes: hosted ones point at S3,
-local ones go through `/api/media/posts/{id}.jpg` (`photoSrc`). A photo that
+while they load. Their links expire after 5 minutes and go through
+`/api/media/posts/{id}.jpg` (`photoSrc`). A photo that
 fails to load refreshes the feeds once for new links. Unsent photos aren't kept
 with the saved draft text.
 
@@ -175,17 +175,13 @@ Moving a post to drafts hides its likes and comments. Republishing restores only
 `/api/account/history/[kind]` and `/api/account/history/[kind]/[id]`, where
 `kind` is `likes` or `comments`.
 
-Pushes to `sprint/10` release the backend
-before the Amplify preview in Tokyo. See the
-[hosting and deployment guide](../infra/aws/frontend-deployment.md).
+Pushes to `main` publish the live site. See the [Vercel guide](../infra/vercel.md).
 
 ## Hosting build
 
 `npm run build:hosting` uses the pinned Amplify Next.js adapter and produces
-`.amplify/` from the normal production build. CI tests the source and promotes
-that packaged output only after the backend release succeeds. The hosting app
-uses the existing FastAPI API and authentication; it does not create an Amplify
-database or sign-in service.
+`.amplify/` from the normal production build. The earlier AWS setup used it; CI
+still builds it as its production build. Vercel runs the plain `npm run build`.
 
 ## Validation
 

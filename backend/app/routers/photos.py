@@ -12,7 +12,7 @@ import hmac
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from PIL import Image, ImageOps
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from .. import models, schemas
 from ..database import get_db
 from ..rate_limits import PHOTOS_PER_ACCOUNT, hit, limit_writes
-from ..storage import LocalStorage, StorageError, get_storage, local_signature, photo_key
+from ..storage import StorageError, get_storage, local_signature, photo_key
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/photos", tags=["Photos"])
@@ -137,15 +137,21 @@ def upload_photo(
 
 
 @media_router.get("/media/posts/{name}", include_in_schema=False)
-def local_photo(
+def signed_photo(
     name: str = Path(pattern=r"^[0-9a-f]{32}\.jpg$"),
     expires: int = Query(),
     signature: str = Query(max_length=64),
     storage=Depends(get_storage),
 ):
-    """Serve a signed link from the local folder. Hosted photos come straight from S3 instead."""
+    """Serve a signed link from the local folder or Vercel Blob. S3 links never come here."""
     key, remaining = f"posts/{name}", expires - int(time.time())
-    path = storage.root / key if isinstance(storage, LocalStorage) else None
-    if remaining <= 0 or not hmac.compare_digest(signature.encode(), local_signature(key, expires).encode()) or path is None or not path.is_file():
+    if remaining <= 0 or not hmac.compare_digest(signature.encode(), local_signature(key, expires).encode()):
         raise HTTPException(404, "Photo not found")
-    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": f"private, max-age={remaining}"})
+    try:
+        data = storage.read(key)
+    except StorageError as exc:
+        logger.error("Photo download from storage failed: %s", exc)
+        raise HTTPException(503, "Photo storage is unavailable. Try again.") from None
+    if data is None:
+        raise HTTPException(404, "Photo not found")
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": f"private, max-age={remaining}"})

@@ -1,5 +1,7 @@
 # Continuous deployment
 
+> **Record only.** The site moved to [Vercel](../vercel.md) on 23 December 2026.
+
 Threadnest releases the existing AWS demo backend after a successful push to
 `sprint/10`, including a feature PR merge. A frontend deployment job follows a
 successful backend release. See the

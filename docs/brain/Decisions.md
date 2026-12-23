@@ -17,8 +17,7 @@ tags: [threadnest, decisions]
 | Verification doesn't block sign-in | Wouldn't lock out existing accounts | Blocking sign-in |
 | Reports and mute dropped | Keeps the portfolio project focused | A reports queue (design screens 17 and 18) |
 | Accounts are members-only, public or private | PRD P1 | Guest reading |
-| Photos through signed links | The API never streams large files; videos will reuse it | Streaming through the API |
-| Stay on AWS and add S3; keep the existing USD 25 budget alert | Decided for Sprint 9 | Moving hosts |
-| One EC2 server on ECS | Planned for Sprint 10: about USD 25 a month instead of 65 to 80, with 2 GB of memory | Lightsail, which needs a permanent key; leaving AWS |
+| Photos through signed links | An image loads without a sign-in, and its link stops working after 5 minutes | Public files |
+| Vercel, Neon and Vercel Blob | The project closed without users, and free plans keep the site online | One AWS server, about USD 25 a month |
 
 Details are in the "decision" paragraphs of `docs/product/sprints.md`. Related: [Follows and private accounts](Follows%20and%20private%20accounts.md), [Activity](Activity.md), [Auth and sessions](Auth%20and%20sessions.md), [Photos](Photos.md), [Moderation and rate limits](Moderation%20and%20rate%20limits.md).

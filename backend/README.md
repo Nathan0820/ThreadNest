@@ -287,8 +287,8 @@ post claims within a day are deleted on their next upload. Photos are re-encoded
 one at a time and at most four uploads, one per member, are held in memory; the
 [upload notes](docs/photo-uploads.md) explain why.
 
-Photos go to S3 when `MEDIA_BUCKET` is set (hosted, see the
-[AWS guide](../infra/aws/README.md#photo-storage)) and to
+Photos go to a private Vercel Blob store when `BLOB_READ_WRITE_TOKEN` is set
+(the live site), to S3 when `MEDIA_BUCKET` is set (the earlier AWS setup) and to
 the folder in `MEDIA_DIR` otherwise: `backend/media/` natively and the
 `media_data` volume in Compose. Downgrading drops the rows; remove the files by
 hand.
@@ -301,9 +301,8 @@ drops are deleted. Every post response carries `photos` (`id`, `width`,
 `height`, `url`). Responses only ever include posts the viewer may read, so a
 draft, a hidden post or a private account's post never reaches anyone else's
 links. Each `url` works for 5 minutes and needs no sign-in, so treat it like
-the photo itself: S3 presigned links when hosted, and
-`/media/posts/<id>.jpg?expires=…&signature=…` (an HMAC with the JWT key) from
-the local folder. Deleting a post deletes its files after the commit; if that
+the photo itself: `/media/posts/<id>.jpg?expires=…&signature=…` (an HMAC with
+the JWT key), or a presigned link from S3. Deleting a post deletes its files after the commit; if that
 fails, the photo stays as an unclaimed row and the owner's next upload sweeps
 it. Deleting an account deletes all of its files the same way, but a failure
 there is only logged, because the rows are already gone.
@@ -519,8 +518,8 @@ second and try PUT/DELETE on its ID. Both requests should return 403.
 - `GET /health/ready` checks database connectivity with `SELECT 1`; a database
   failure returns a sanitized HTTP 503 without connection details.
 
-See the [AWS guide](../infra/aws/README.md) for the separate database roles
-and the hosted setup.
+See the [Vercel guide](../infra/vercel.md) for the hosted setup and its separate
+database roles.
 
 ## Tests
 

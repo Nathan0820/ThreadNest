@@ -51,7 +51,7 @@ class ReleaseSafetyTests(unittest.TestCase):
         self.revision = "a" * 40
         self.foundation = {
             "ClusterArn": "cluster",
-            "RepositoryUri": "712723095486.dkr.ecr.ap-southeast-1.amazonaws.com/test",
+            "RepositoryUri": "123456789012.dkr.ecr.ap-southeast-1.amazonaws.com/test",
         }
         self.server = {
             "Endpoint": "https://203.0.113.7",
@@ -67,7 +67,7 @@ class ReleaseSafetyTests(unittest.TestCase):
                 {"ParameterKey": "FoundationStack", "ParameterValue": "foundation"},
             ],
         }
-        self.release = cd.Release(Mock(), "712723095486", sleep=lambda _: None)
+        self.release = cd.Release(Mock(), "123456789012", sleep=lambda _: None)
 
     def test_github_rejects_pr_wrong_branch_repo_or_revision(self):
         environment = {
@@ -145,7 +145,7 @@ class ReleaseSafetyTests(unittest.TestCase):
 
     def test_only_the_exact_photo_policy_passes_the_role_check(self):
         foundation = {"MediaBucketArn": "arn:aws:s3:::media"}
-        tasks = {"ApiTaskRoleArn": "arn:aws:iam::712723095486:role/photo-role"}
+        tasks = {"ApiTaskRoleArn": "arn:aws:iam::123456789012:role/photo-role"}
         iam = self.release.iam
 
         def role(document, inline=("PostPhotos",), attached=()):
@@ -290,7 +290,7 @@ class ReleaseSafetyTests(unittest.TestCase):
         self.release.cf.update_stack.assert_not_called()
 
     def test_prepare_reads_the_server_stacks_and_refuses_another_address(self):
-        self.release.sts.get_caller_identity.return_value = {"Account": "712723095486"}
+        self.release.sts.get_caller_identity.return_value = {"Account": "123456789012"}
         self.release.check_task_role = Mock()
 
         def outputs(values):
@@ -321,7 +321,7 @@ class ReleaseSafetyTests(unittest.TestCase):
             "Outputs": [
                 {
                     "OutputKey": "ServiceArn",
-                    "OutputValue": "arn:aws:ecs:ap-southeast-1:712723095486:service/demo/api",
+                    "OutputValue": "arn:aws:ecs:ap-southeast-1:123456789012:service/demo/api",
                 }
             ],
         }
@@ -400,7 +400,7 @@ class ReleaseSafetyTests(unittest.TestCase):
             "Outputs": [
                 {
                     "OutputKey": "ServiceArn",
-                    "OutputValue": "arn:aws:ecs:ap-southeast-1:712723095486:service/demo/api",
+                    "OutputValue": "arn:aws:ecs:ap-southeast-1:123456789012:service/demo/api",
                 },
             ],
         }

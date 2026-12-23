@@ -16,10 +16,10 @@ Source of truth: `docs/product/sprints.md` for plans, `docs/product/PRD.md` for 
 | 7 | Email verification, password recovery | [Auth and sessions](Auth%20and%20sessions.md) |
 | 8 | Private accounts | [Follows and private accounts](Follows%20and%20private%20accounts.md) |
 | 9 | Photos in posts | [Photos](Photos.md) |
-| **10** | **One server** | Live since 22 December 2026, old setup removed. Certificate renewal and cost still to check. [Deploys and AWS](Deploys%20and%20AWS.md) |
-| 11 | Pilot and review | Planned as S11-01 to S11-04. Needs hosted email and `GATEWAY_SECRET` first. |
-| 12 | Short videos | Planned as S12-01 to S12-04: browser uploads straight to S3. The pilot review confirms it. |
+| 10 | One server, then Vercel | One AWS server from 22 December 2026, replaced by free hosting a day later. [Deploys and AWS](Deploys%20and%20AWS.md) |
+| 11 | Pilot and review | **Not done.** Planned as S11-01 to S11-04. |
+| 12 | Short videos | **Not done.** Planned as S12-01 to S12-04. |
 
-**Carried over:** hosted email, `GATEWAY_SECRET` on the hosted app, and the deployment alarm that counts scanner 404s. See [Gotchas](Gotchas.md).
+**The project closed on 23 December 2026.** The live site still can't send email. See [Gotchas](Gotchas.md).
 
-Reviews of Sprints 3 to 10 are in `docs/sprint-N-summary.md`; Sprint 10’s is a draft.
+Reviews of Sprints 3 to 10 are in `docs/sprint-N-summary.md`.

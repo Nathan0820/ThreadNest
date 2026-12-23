@@ -37,8 +37,8 @@ export function json(data: unknown, status = 200) {
 async function clientAddressHeaders(): Promise<Record<string, string>> {
   const secret = process.env.GATEWAY_SECRET;
   if (!secret) return {};
-  // shortcut: trusts the first X-Forwarded-For entry, which a client can forge to dodge the
-  // per-address limit (the per-email limit still holds); use the host's own client-IP header once verified
+  // Vercel replaces X-Forwarded-For with the visitor's real address, so it can't be forged there.
+  // shortcut: behind any other proxy the first entry can be forged to dodge the per-address limit
   const address = (await headers())
     .get("x-forwarded-for")
     ?.split(",")[0]

@@ -5,7 +5,7 @@ const LONG_EDGE = 2048;
 // Matches the cap in app/api/photos/route.ts.
 export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 
-// Local photo links are API paths served through the gateway; hosted ones are S3 URLs.
+// Photo links are API paths served through the gateway, except S3 ones, which are full URLs.
 export function photoSrc(url: string) {
   return url.startsWith("/") ? "/api" + url : url;
 }

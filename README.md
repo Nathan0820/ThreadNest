@@ -5,7 +5,7 @@ posts. Start with a private draft, share it when it’s ready, and keep control 
 
 https://github.com/user-attachments/assets/6699207e-0531-46b7-904c-3816127bfc27
 
-**[Try the preview](https://preview-ocfh--threadnest.amplify.app)** ·
+**[Try the preview](https://threadnest-theta.vercel.app)** ·
 **[Run it locally](#run-locally)** ·
 **[How it works](docs/brain/Home.md)**
 
@@ -39,7 +39,7 @@ flowchart LR
     Browser[Browser] -->|Same-origin requests| Web[Next.js web app and gateway]
     Web -->|Bearer token| API[FastAPI application]
     API -->|SQLAlchemy| DB[(PostgreSQL)]
-    API -->|Photos| Media[(S3 or a local folder)]
+    API -->|Photos| Media[(Vercel Blob or a local folder)]
 ```
 
 | Part | Built with | What it does |
@@ -47,8 +47,8 @@ flowchart LR
 | Web app | Next.js, React, TypeScript, Tailwind CSS, shadcn/ui | Screens, and a gateway that holds the session |
 | API | Python, FastAPI, Pydantic | All business rules and access checks |
 | Data | PostgreSQL, SQLAlchemy, Alembic | Posts, accounts and versioned migrations |
-| Hosting | One AWS server for the API and database, Amplify for the web app, S3 for photos | Defined in CloudFormation |
-| Checks and releases | GitHub Actions | Tests every code change, then deploys the tested build |
+| Hosting | Vercel for the web app, API and photos, Neon for the database | Free plans, in Singapore |
+| Checks | GitHub Actions | Tests every code change |
 
 A few choices worth knowing:
 
@@ -105,7 +105,7 @@ The defaults work without changes. Keep credentials out of Git and out of `NEXT_
 | `API_BASE_URL` | Next.js server | Backend origin; defaults to `http://127.0.0.1:8001` |
 | `APP_ORIGIN` | Next.js server | Exact public HTTPS frontend origin behind a production reverse proxy; leave unset for normal local development |
 | `GATEWAY_SECRET` | Next.js server and API | Optional shared secret of at least 32 characters. When both sides have it, the gateway forwards each browser’s address and the API limits sign-in and sign-up per address; without it only the per-email and per-account limits apply |
-| `SMTP_HOST`, `SMTP_PORT` | API | Mail server for verification emails. Compose points them at Mailpit; hosted, Amazon SES. Without `SMTP_HOST` no email is sent |
+| `SMTP_HOST`, `SMTP_PORT` | API | Mail server for verification emails. Compose points them at Mailpit. Without `SMTP_HOST` no email is sent |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | API | Optional SMTP sign-in; when set, the API uses STARTTLS (SES) |
 | `MAIL_FROM`, `APP_ORIGIN` | API | Sender address, and the web origin used to build links in emails (default `http://localhost:3000`) |
 
@@ -125,8 +125,7 @@ backend/venv/bin/python -m pip install -r backend/requirements-dev.txt
 ```
 
 In PowerShell on macOS, prefix the second command with `& ./`. On Windows, use
-`backend/venv/Scripts/python.exe`. Installing the PostgreSQL driver may need local
-PostgreSQL client build tools.
+`backend/venv/Scripts/python.exe`.
 
 Run the backend tests:
 
@@ -148,14 +147,14 @@ npm run test:e2e
 The tests use temporary databases, never your local data or AWS. PostgreSQL migration tests
 are [opt-in](backend/README.md#tests).
 
-## Releases
+## Checks and releases
 
 Pull requests into `main` or `sprint/**` run four checks: backend tests, a Docker build,
-AWS template rules, and frontend checks with browser tests. Pushes to `sprint/10` run them again,
-then deploy the tested build to AWS. Changes to documents alone skip both.
+AWS template rules, and frontend checks with browser tests. Changes to documents alone skip them.
+The live site is published from `main`.
 
-More in the [CI guide](backend/docs/ci.md), [deployment guide](infra/aws/continuous-deployment.md)
-and [server guide](infra/aws/one-server.md).
+More in the [CI guide](backend/docs/ci.md) and the [Vercel guide](infra/vercel.md). Until December
+2026 the app ran on AWS; that setup is [kept as a record](infra/aws/README.md).
 
 ## Find your way around
 
@@ -163,11 +162,12 @@ and [server guide](infra/aws/one-server.md).
 | --- | --- |
 | [`backend/`](backend/README.md) | API, migrations and tests |
 | [`frontend/`](frontend/README.md) | Web app, gateway and browser tests |
-| [`infra/aws/`](infra/aws/README.md) | AWS templates and guides |
+| [`infra/vercel.md`](infra/vercel.md) | How the live site is set up |
+| [`infra/aws/`](infra/aws/README.md) | The earlier AWS setup, kept as a record |
 | [`docs/brain/`](docs/brain/Home.md) | How each part works, and why |
 | [`docs/design/`](docs/design/README.md) | The app’s visual design |
 | [`docs/product/`](docs/product/sprints.md) | Requirements and sprint plan |
-| `scripts/` | Local setup, deployment and checks |
+| `scripts/` | Local setup and checks, and the old AWS releases |
 
 ## License
 

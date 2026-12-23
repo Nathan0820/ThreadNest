@@ -35,7 +35,7 @@ class FrontendReleaseTests(unittest.TestCase):
         )
         self.archive = self.directory / "web.zip"
         self.release = frontend.FrontendRelease(
-            Mock(), "712723095486", sleep=lambda _: None
+            Mock(), "123456789012", sleep=lambda _: None
         )
 
     def artifact(self, revision=None, extra=None, backend=False):

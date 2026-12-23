@@ -10,12 +10,15 @@ from unittest.mock import Mock, patch
 
 from botocore.stub import Stubber
 import boto3
+from fastapi.testclient import TestClient
+import httpx2
 from PIL import Image
+from vercel.blob import BlobError, BlobNotFoundError
 
 from app import models
 from app.main import app
 from app.routers import photos
-from app.storage import S3Storage, StorageError, get_storage, photo_key
+from app.storage import BlobStorage, S3Storage, StorageError, get_storage, photo_key
 from tests.base import ApiTestCase
 
 
@@ -210,6 +213,42 @@ class UploadMemoryTests(unittest.IsolatedAsyncioTestCase):
                 await anext(photos.read_photo(self.request(body), 1))
         self.assertEqual(caught.exception.status_code, 408)
         self.assertFalse(slots.locked())
+
+
+class BlobStorageTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ, {"BLOB_READ_WRITE_TOKEN": "test", "JWT_SECRET_KEY": "k" * 32}))
+        get_storage.cache_clear()
+        self.addCleanup(get_storage.cache_clear)
+        self.storage = get_storage()
+
+    def test_a_connected_store_is_used_and_kept_private(self):
+        self.assertIsInstance(self.storage, BlobStorage)
+        with patch("vercel.blob.sync.put_blob") as put, patch("vercel.blob.sync.delete_blob") as delete:
+            self.storage.put("posts/a.jpg", b"jpg")
+            self.storage.delete("posts/a.jpg")
+        put.assert_called_once_with("posts/a.jpg", b"jpg", access="private", content_type="image/jpeg")
+        delete.assert_called_once_with("posts/a.jpg")
+        self.assertRegex(self.storage.url("posts/a.jpg"), r"^/media/posts/a\.jpg\?expires=\d+&signature=[0-9a-f]{64}$")
+
+    def test_the_link_serves_the_file_and_hides_why_it_failed(self):
+        name = "a" * 32 + ".jpg"
+        client = TestClient(app)
+        url = self.storage.url(f"posts/{name}")
+        for outcome, status in (
+            ({"return_value": Mock(body=b"jpg")}, 200),
+            ({"side_effect": BlobNotFoundError()}, 404),
+            ({"side_effect": BlobError("secret detail")}, 503),
+            ({"side_effect": httpx2.ConnectError("secret detail")}, 503),
+        ):
+            with self.subTest(status=status), patch("vercel.blob.sync.get_blob", **outcome):
+                response = client.get(url)
+                self.assertEqual(response.status_code, status)
+                self.assertNotIn("secret", response.text)
+
+    def test_wraps_errors(self):
+        with patch("vercel.blob.sync.put_blob", side_effect=BlobError("no")), self.assertRaises(StorageError):
+            self.storage.put("posts/a.jpg", b"jpg")
 
 
 class S3StorageTests(unittest.TestCase):
