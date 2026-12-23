@@ -46,7 +46,8 @@ OIDC credentials and the configured deployment environment. Static database cred
 for the disposable CI service only. Docker smoke credentials are generated per
 run and do not enter the image. The workflow uses `pull_request`, not privileged
 `pull_request_target`; checkout does not persist its token. Action revisions are
-SHA-pinned, and the workflow token has only `contents: read` permission.
+SHA-pinned, and the workflow token has only `contents: read` permission. The deployment
+jobs add `id-token: write` for OIDC, and the backend one `actions: read` to find the last release.
 
 The scripts clean up uniquely named test schemas/projects and print bounded
 service logs on unexpected Docker failure before removing test resources.
@@ -58,7 +59,8 @@ A fifth job, **Deploy sprint 10 backend**, depends on all four validation jobs a
 runs only for pushes to `sprint/10`. It downloads the exact smoke-tested Docker
 image, authenticates with AWS through OIDC, publishes by digest, runs migrations,
 updates the existing service, and verifies readiness. The job times out after
-45 minutes. Pull requests and manual CI dispatch never deploy.
+45 minutes. Pull requests and manual CI dispatch never deploy, and neither does a push that
+changes only documents.
 
 This job becomes active after the workflow changes are merged into `sprint/10`.
 Its `threadnest` environment must restrict deployment to that branch; the
