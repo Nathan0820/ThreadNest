@@ -131,8 +131,8 @@ class S3Storage:
 
 @cache
 def get_storage():
-    # Vercel sets BLOB_STORE_ID when the store is connected to the project.
-    if os.environ.get("BLOB_STORE_ID"):
+    # Vercel sets this token when the store is connected to the project.
+    if os.environ.get("BLOB_READ_WRITE_TOKEN"):
         return BlobStorage()
     bucket = os.environ.get("MEDIA_BUCKET")
     return S3Storage(bucket) if bucket else LocalStorage(os.environ.get("MEDIA_DIR", "media"))

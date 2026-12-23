@@ -9,7 +9,7 @@ PostgreSQL is on Neon and photos are in a private Vercel Blob store. Everything 
 | `DATABASE_URL` | Neon's direct (not `-pooler`) address, signing in as `threadnest_app` |
 | `JWT_SECRET_KEY`, `GATEWAY_SECRET` | Two different random values of at least 32 characters |
 | `APP_ORIGIN` | The site's exact address, such as `https://example.vercel.app` |
-| `BLOB_STORE_ID` | Set by Vercel when the store is connected |
+| `BLOB_READ_WRITE_TOKEN` | Set by Vercel when the store is connected |
 | `API_BASE_URL` | Set by Vercel from the binding in `vercel.json`; don't add it by hand |
 
 Without `SMTP_HOST` no email is sent.

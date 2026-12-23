@@ -20,7 +20,7 @@ Code: `backend/app/routers/photos.py`, `backend/app/storage.py`, `frontend/src/l
 
 | Environment | Storage |
 | --- | --- |
-| Vercel | A private Blob store when `BLOB_STORE_ID` is set, served through signed `/media/posts/…` links |
+| Vercel | A private Blob store when `BLOB_READ_WRITE_TOKEN` is set, served through signed `/media/posts/…` links |
 | AWS | S3 when `MEDIA_BUCKET` is set; the browser loads straight from S3 |
 | Compose, native, tests | A folder (`MEDIA_DIR`), served through signed `/media/posts/…` links |
 

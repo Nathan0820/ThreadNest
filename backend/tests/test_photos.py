@@ -217,7 +217,7 @@ class UploadMemoryTests(unittest.IsolatedAsyncioTestCase):
 
 class BlobStorageTests(unittest.TestCase):
     def setUp(self):
-        self.enterContext(patch.dict(os.environ, {"BLOB_STORE_ID": "store_test", "JWT_SECRET_KEY": "k" * 32}))
+        self.enterContext(patch.dict(os.environ, {"BLOB_READ_WRITE_TOKEN": "test", "JWT_SECRET_KEY": "k" * 32}))
         get_storage.cache_clear()
         self.addCleanup(get_storage.cache_clear)
         self.storage = get_storage()
