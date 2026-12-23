@@ -81,9 +81,10 @@ environment (Docker, native Postgres, AWS) has its own database.
 
 ## CI/CD and infrastructure
 
-- `.github/workflows/ci.yml` runs four checks on PRs into `main`/`sprint/**` and pushes to them.
-- **Pushes to the current release branch (`sprint/10`) also deploy to AWS,** unless they change
-  only documents. It moves to the next `sprint/N` only when a sprint closes.
+- `.github/workflows/ci.yml` runs four checks on PRs into `main`/`sprint/**` and pushes to them,
+  and skips them when only `*.md` files or `docs/` changed.
+- **Pushes to the current release branch (`sprint/10`) also deploy to AWS,** with the same
+  exception. It moves to the next `sprint/N` only when a sprint closes.
 - Don't run commands that change real AWS resources unless the user explicitly asks. Runbooks are
   in `infra/aws/*.md`.
 - Actions are pinned to commit SHAs and the token is read-only. Keep it that way.

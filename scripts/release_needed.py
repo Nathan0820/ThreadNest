@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Tell the release job whether code changed since the last release."""
+"""Tell CI whether there is code to check and release, or only documents."""
 
-import argparse
 import json
 import os
 import subprocess
@@ -38,25 +37,24 @@ def code_changed(live, revision, cwd="."):
                for path in paths.replace("\n", "\0").split("\0") if path)
 
 
-def needed(branch, revision):
-    if os.environ.get("GITHUB_RUN_ATTEMPT", "1") != "1":
-        return True  # re-running the workflow is how to force a release
+def needed():
+    event = os.environ["GITHUB_EVENT_NAME"]
+    if event not in ("pull_request", "push") or os.environ.get("GITHUB_RUN_ATTEMPT", "1") != "1":
+        return True  # re-running the workflow is how to force the checks and a release
     try:
-        live = last_release(branch)
-        return live is None or code_changed(live, revision)
+        if event == "pull_request":
+            return code_changed("HEAD^1", "HEAD")  # GitHub's test merge, against the branch it merges into
+        live = last_release(os.environ["GITHUB_REF_NAME"])
+        return live is None or code_changed(live, "HEAD")
     except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as error:
-        print(f"::warning::Could not compare with the last release, so this one goes ahead: {type(error).__name__}")
+        print(f"::warning::Could not tell what changed, so everything runs: {type(error).__name__}")
         return True
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--branch", required=True)
-    parser.add_argument("--revision", required=True)
-    args = parser.parse_args()
-    deploy = needed(args.branch, args.revision)
-    if not deploy:
+    code = needed()
+    if not code:
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-            summary.write("Only documents changed since the last release; this release is skipped.\n")
+            summary.write("Only documents changed, so the checks and the release are skipped.\n")
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-        output.write(f"deploy={str(deploy).lower()}\n")
+        output.write(f"code={str(code).lower()}\n")

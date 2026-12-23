@@ -16,8 +16,32 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'push' || github.ref != 'refs/heads/sprint/10' }}
 
 jobs:
+  changes:
+    name: Look for code changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # finds the last finished release
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Skip the checks and the release when only documents changed
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release_needed.py
+
+  # GitHub counts a skipped check as passed. If the job above fails, the checks run.
   backend-tests:
     name: Backend tests and PostgreSQL migrations
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
@@ -68,6 +92,8 @@ jobs:
 
   docker-smoke:
     name: Docker build and Compose integration
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04-arm # the server from server.yaml is ARM
     timeout-minutes: 20
     steps:
@@ -114,6 +140,8 @@ jobs:
 
   aws-templates:
     name: AWS infrastructure validation
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -134,6 +162,8 @@ jobs:
 
   frontend:
     name: Frontend checks and browser integration
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -204,7 +234,6 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-      actions: read # finds the last finished release
       id-token: write
     # The AWS OIDC trust is bound to this environment name; its branch policy picks the sprint.
     environment: threadnest
@@ -215,8 +244,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          fetch-depth: 0 # release_needed.py reads the commits since the last release
-      - name: Skip an outdated or documents-only commit
+      - name: Skip an outdated sprint commit
         id: current
         env:
           GH_TOKEN: ${{ github.token }}
@@ -224,7 +252,7 @@ jobs:
         run: |
           current_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/sprint/10" --jq .object.sha)
           if [ "$current_sha" = "$EXPECTED_SHA" ]; then
-            python3 scripts/release_needed.py --branch "$GITHUB_REF_NAME" --revision "$EXPECTED_SHA"
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
           else
             echo "A newer sprint commit exists; this release is skipped." >> "$GITHUB_STEP_SUMMARY"
             echo "deploy=false" >> "$GITHUB_OUTPUT"
