@@ -18,7 +18,8 @@ migrations or deployment.
 
 A first job, **Look for code changes**, runs `scripts/release_needed.py`. If only `*.md`
 files or `docs/` changed, the four checks below are skipped, which GitHub counts as
-passed. If that job fails or can't tell, they run. **Re-run all jobs** always runs them.
+passed. This applies to PRs and `sprint/10` pushes; pushes to other branches always run them.
+If that job fails or can't tell, they run. **Re-run all jobs** always runs them.
 Don't use a path filter on the workflow instead: the required checks would wait forever.
 
 ## Checks

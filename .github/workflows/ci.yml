@@ -229,7 +229,11 @@ jobs:
   deploy-backend:
     name: Deploy sprint 10 backend
     needs: [backend-tests, docker-smoke, aws-templates, frontend]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/sprint/10'
+    # Without !cancelled(), a failed "changes" job would skip the release even after all four checks pass.
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/sprint/10'
+      && needs.backend-tests.result == 'success' && needs.docker-smoke.result == 'success'
+      && needs.aws-templates.result == 'success' && needs.frontend.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -296,7 +300,10 @@ jobs:
   deploy-frontend:
     name: Deploy sprint 10 frontend
     needs: [frontend, deploy-backend]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/sprint/10' && needs.deploy-backend.outputs.released == 'true'
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/sprint/10'
+      && needs.frontend.result == 'success' && needs.deploy-backend.result == 'success'
+      && needs.deploy-backend.outputs.released == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:

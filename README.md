@@ -265,7 +265,8 @@ pushes to those integration branches:
 
 These checks use disposable resources on the runner and require no production
 AWS credentials. See the [CI guide](backend/docs/ci.md) for exact triggers and
-local reproduction commands. Changes to documents only skip them.
+local reproduction commands. Pull requests and `sprint/10` pushes that
+change only documents skip them.
 
 **Backend and frontend CD target `sprint/10`.** Each push or PR merge into that
 branch that changes more than documents runs all four checks, then promotes the exact tested
