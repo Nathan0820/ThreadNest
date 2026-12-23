@@ -1,4 +1,4 @@
-"""Which pushes to the release branch may skip the deployment."""
+"""Which changes may skip the checks and the deployment."""
 
 import importlib.util
 import os
@@ -81,21 +81,39 @@ class ReleaseNeededTests(unittest.TestCase):
         with patch.object(release, "github", answers.__getitem__):
             self.assertEqual(release.last_release("sprint/10"), "live")
 
-    @patch.dict(os.environ, {"GITHUB_RUN_ATTEMPT": "1"})
-    def test_doubt_means_a_release(self):
-        with patch.object(release, "last_release", return_value=None):
-            self.assertTrue(release.needed("sprint/10", "HEAD"))
-        with patch.object(release, "last_release", return_value="0" * 40):
-            self.assertTrue(release.needed("sprint/10", "HEAD"))
-        with patch.object(release, "github", side_effect=OSError):
-            self.assertTrue(release.needed("sprint/10", "HEAD"))
+    def needed(self, event="push", attempt="1"):
+        with patch.dict(os.environ, {
+            "GITHUB_EVENT_NAME": event, "GITHUB_RUN_ATTEMPT": attempt, "GITHUB_REF_NAME": "sprint/10",
+        }):
+            return release.needed()
 
-    def test_only_a_rerun_forces_a_release(self):
+    def test_doubt_means_everything_runs(self):
+        for doubt in ({"return_value": None}, {"return_value": "0" * 40}, {"side_effect": OSError}):
+            with self.subTest(doubt), patch.object(release, "last_release", **doubt):
+                self.assertTrue(self.needed())
+
+    def test_a_push_is_compared_with_the_last_release_and_a_pull_request_with_its_base(self):
+        with patch.object(release, "last_release", return_value="live"), \
+                patch.object(release, "code_changed", return_value=False) as compare:
+            self.assertFalse(self.needed("push"))
+            compare.assert_called_with("live", "HEAD")
+            self.assertFalse(self.needed("pull_request"))
+            compare.assert_called_with("HEAD^1", "HEAD")
+
+    def test_reruns_and_manual_runs_never_skip(self):
         with patch.object(release, "last_release", return_value=self.live), \
                 patch.object(release, "code_changed", return_value=False):
-            for attempt, expected in (("1", False), ("2", True)):
-                with self.subTest(attempt), patch.dict(os.environ, {"GITHUB_RUN_ATTEMPT": attempt}):
-                    self.assertIs(release.needed("sprint/10", "HEAD"), expected)
+            self.assertTrue(self.needed("push", attempt="2"))
+            self.assertTrue(self.needed("pull_request", attempt="2"))
+            self.assertTrue(self.needed("workflow_dispatch"))
+
+    def test_a_pull_request_ignores_code_that_reached_its_base_meanwhile(self):
+        self.git("switch", "-qc", "feature")
+        self.commit({"README.md": "b"})
+        self.git("switch", "-q", "main")
+        self.commit({"app.py": "2"})
+        self.git("merge", "-q", "--no-ff", "-m", "merge", "feature")
+        self.assertFalse(release.code_changed("HEAD^1", "HEAD", self.repo))
 
     def test_the_workflow_still_has_the_step_this_looks_for(self):
         self.assertIn(f"- name: {release.LAST_STEP}\n", (ROOT / ".github/workflows/ci.yml").read_text())

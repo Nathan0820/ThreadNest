@@ -265,10 +265,11 @@ pushes to those integration branches:
 
 These checks use disposable resources on the runner and require no production
 AWS credentials. See the [CI guide](backend/docs/ci.md) for exact triggers and
-local reproduction commands.
+local reproduction commands. Pull requests and `sprint/10` pushes that
+change only documents skip them.
 
 **Backend and frontend CD target `sprint/10`.** Each push or PR merge into that
-branch runs all four checks. If more than documents changed, it then promotes the exact tested
+branch that changes more than documents runs all four checks, then promotes the exact tested
 Docker image to ECR, runs migrations, updates the existing ECS service, and checks
 HTTPS readiness. The frontend job then deploys the tested Next.js artifact to
 Amplify in Tokyo and verifies its commit, API connection, and origin validation.

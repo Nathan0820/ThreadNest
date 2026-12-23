@@ -14,7 +14,13 @@ Pushing an unmerged feature branch alone does not trigger CI; open a PR targetin
 `sprint/10` to run the checks. This avoids running the same expensive Docker check
 on both a feature push and its PR event. New runs cancel outdated runs for the
 same PR or ref, except `sprint/10` push runs finish serially to avoid interrupting
-migrations or deployment. No path filters silently skip checks for documentation changes.
+migrations or deployment.
+
+A first job, **Look for code changes**, runs `scripts/release_needed.py`. If only `*.md`
+files or `docs/` changed, the four checks below are skipped, which GitHub counts as
+passed. This applies to PRs and `sprint/10` pushes; pushes to other branches always run them.
+If that job fails or can't tell, they run. **Re-run all jobs** always runs them.
+Don't use a path filter on the workflow instead: the required checks would wait forever.
 
 ## Checks
 
@@ -47,7 +53,7 @@ for the disposable CI service only. Docker smoke credentials are generated per
 run and do not enter the image. The workflow uses `pull_request`, not privileged
 `pull_request_target`; checkout does not persist its token. Action revisions are
 SHA-pinned, and the workflow token has only `contents: read` permission. The deployment
-jobs add `id-token: write` for OIDC, and the backend one `actions: read` to find the last release.
+jobs add `id-token: write` for OIDC, and the first job `actions: read` to find the last release.
 
 The scripts clean up uniquely named test schemas/projects and print bounded
 service logs on unexpected Docker failure before removing test resources.
