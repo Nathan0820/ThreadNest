@@ -20,7 +20,8 @@ Code: `backend/app/routers/photos.py`, `backend/app/storage.py`, `frontend/src/l
 
 | Environment | Storage |
 | --- | --- |
-| Hosted | S3 when `MEDIA_BUCKET` is set; the browser loads straight from S3 |
+| Vercel | A private Blob store when `BLOB_STORE_ID` is set, served through signed `/media/posts/…` links |
+| AWS | S3 when `MEDIA_BUCKET` is set; the browser loads straight from S3 |
 | Compose, native, tests | A folder (`MEDIA_DIR`), served through signed `/media/posts/…` links |
 
 S3 links must be signed with SigV4 for the Singapore host. boto3 defaults to SigV2, which S3 refuses for new buckets.

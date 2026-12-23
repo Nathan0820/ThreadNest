@@ -1,6 +1,6 @@
 import { backendResponse, errorResponse } from "@/lib/server/api";
 
-// Local and test runs only: hosted photo links point straight at S3.
+// Photo links on Vercel, in local runs and in tests. On AWS they point straight at S3.
 // The signature in the query is the permission, as with an S3 presigned link.
 export async function GET(
   request: Request,

@@ -1,0 +1,9 @@
+# Only the app itself is uploaded.
+/.claude
+/.github
+/.impeccable
+/docs
+/infra
+/scripts
+/backend/tests
+/frontend/tests

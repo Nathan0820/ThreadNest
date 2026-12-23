@@ -23,4 +23,4 @@ tags: [threadnest, gotchas]
 **Known shortcuts** (`git grep "shortcut:"`)
 - `activities.actor_id` has no index, so deleting an account scans the table.
 - Expired `rate_limits` rows stay until their key is used again.
-- The gateway trusts the first `X-Forwarded-For` value, which a client can forge.
+- The gateway trusts the first `X-Forwarded-For` value. Vercel sets it, but on AWS a client can forge it.
