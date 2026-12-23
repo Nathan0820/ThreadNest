@@ -218,7 +218,7 @@ def main():
         "status": "print the server's outputs",
         "foundation": "foundation.json: network, secrets, images, logs, photos",
         "image": "publish --image and print its address",
-        "server": "server.yaml; needs --image-uri the first time",
+        "server": "server.yaml; needs --image-uri, --mail-from and --site-origin the first time",
         "bootstrap": "create the database logins",
         "migrate": "apply migrations and grants",
         "service": "server-api.yaml",
@@ -239,6 +239,8 @@ def main():
     parser.add_argument("--apply", action="store_true", help="Make the stack changes")
     parser.add_argument("--image", default="threadnest-backend:dev")
     parser.add_argument("--image-uri", help="Published image, by digest")
+    parser.add_argument("--mail-from", help="Sender address, verified in Amazon SES")
+    parser.add_argument("--site-origin", help="Website address, for links in emails")
     parser.add_argument("--dump", help="File name in the backup bucket")
     args = parser.parse_args()
     setup = Setup(args.profile)
@@ -251,7 +253,12 @@ def main():
     elif stage == "image":
         setup.publish(args.image)
     elif stage == "server":
-        parameters = {"ImageUri": args.image_uri} if args.image_uri else {}
+        given = {
+            "ImageUri": args.image_uri,
+            "MailFrom": args.mail_from,
+            "SiteOrigin": args.site_origin,
+        }
+        parameters = {key: value for key, value in given.items() if value}
         if not setup.exists("server"):
             # Later updates keep this value, because a new one replaces the server.
             parameters["MachineImage"] = setup.aws(

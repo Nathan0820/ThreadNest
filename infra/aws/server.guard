@@ -64,13 +64,18 @@ rule each_role_only_does_its_job when %tasks !empty {
         Action[*] == "s3:PutObject"
         Resource."Fn::Sub" == "${BackupBucket.Arn}/*"
     }
-    Resources.ApiTaskRole.Properties.Policies[*].PolicyDocument.Statement[*] {
+    Resources.ApiTaskRole.Properties.Policies[*].PolicyName IN ["PostPhotos", "SendEmail"]
+    Resources.ApiTaskRole.Properties.Policies[ PolicyName == "SendEmail" ].PolicyDocument.Statement[*] {
+        Action[*] == "ses:SendEmail"
+        Condition.StringEquals."ses:FromAddress".Ref == "MailFrom"
+    }
+    Resources.ApiTaskRole.Properties.Policies[ PolicyName == "PostPhotos" ].PolicyDocument.Statement[*] {
         Action[*] IN ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
         Resource."Fn::Sub"[0] == "${BucketArn}/posts/*"
     }
     Resources.ServerRole.Properties.Policies !exists
     Resources.ServerRole.Properties.ManagedPolicyArns[*]."Fn::Sub" IN ["arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonEC2ContainerServiceforEC2Role", "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"]
-    %statements.Action[*] IN ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "secretsmanager:GetSecretValue", "ecr:GetAuthorizationToken", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability", "ecs:RunTask", "iam:PassRole", "logs:CreateLogStream", "logs:PutLogEvents"]
+    %statements.Action[*] IN ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "ses:SendEmail", "secretsmanager:GetSecretValue", "ecr:GetAuthorizationToken", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability", "ecs:RunTask", "iam:PassRole", "logs:CreateLogStream", "logs:PutLogEvents"]
     %statements[ some Action[*] == "ecs:RunTask" ].Resource.Ref == "BackupTask"
     %statements[ some Action[*] == "iam:PassRole" ].Resource[*]."Fn::GetAtt" IN ["MigrationExecutionRole.Arn", "BackupTaskRole.Arn"]
     %statements[ Resource == "*" ].Action[*] == "ecr:GetAuthorizationToken"

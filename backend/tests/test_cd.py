@@ -143,52 +143,75 @@ class ReleaseSafetyTests(unittest.TestCase):
         )
         self.assertEqual(allowed["taskRoleArn"], "photo-role")
 
-    def test_only_the_exact_photo_policy_passes_the_role_check(self):
+    def test_only_the_exact_policies_pass_the_role_check(self):
         foundation = {"MediaBucketArn": "arn:aws:s3:::media"}
-        tasks = {"ApiTaskRoleArn": "arn:aws:iam::712723095486:role/photo-role"}
+        server = {
+            "ApiTaskRoleArn": "arn:aws:iam::712723095486:role/api-role",
+            "MailFrom": "hi@example.com",
+        }
         iam = self.release.iam
 
-        def role(document, inline=("PostPhotos",), attached=()):
-            iam.list_role_policies.return_value = {"PolicyNames": list(inline)}
+        def role(documents, attached=()):
+            iam.list_role_policies.return_value = {"PolicyNames": list(documents)}
             iam.list_attached_role_policies.return_value = {
                 "AttachedPolicies": list(attached)
             }
-            iam.get_role_policy.return_value = {"PolicyDocument": document}
+            iam.get_role_policy.side_effect = lambda RoleName, PolicyName: {
+                "PolicyDocument": documents[PolicyName]
+            }
 
-        policy = cd.photo_policy("arn:aws:s3:::media")
-        role(policy)
-        self.release.check_task_role(foundation, tasks)
-        iam.get_role_policy.assert_called_with(
-            RoleName="photo-role", PolicyName="PostPhotos"
-        )
+        def policies(**changes):
+            values = {
+                "bucket_arn": "arn:aws:s3:::media",
+                "account": "712723095486",
+                "sender": "hi@example.com",
+            }
+            return cd.api_policies(**{**values, **changes})
 
-        def changed(**fields):
-            return {**policy, "Statement": [{**policy["Statement"][0], **fields}]}
+        def changed(name, **fields):
+            documents = policies()
+            documents[name]["Statement"][0].update(fields)
+            return documents
 
+        good = policies()
+        role(good)
+        self.release.check_task_role(foundation, server)
         for name, arguments in {
-            "whole bucket": (changed(Resource="arn:aws:s3:::media/*"),),
-            "other bucket": (cd.photo_policy("arn:aws:s3:::other"),),
-            "listing": (changed(Action=["s3:GetObject", "s3:ListBucket"]),),
-            "wildcard": (changed(Action="s3:*"),),
-            "second statement": ({**policy, "Statement": policy["Statement"] * 2},),
-            "second inline policy": (policy, ["PostPhotos", "More"]),
-            "managed policy": (policy, ["PostPhotos"], [{"PolicyName": "Admin"}]),
+            "whole bucket": (changed("PostPhotos", Resource="arn:aws:s3:::media/*"),),
+            "other bucket": (policies(bucket_arn="arn:aws:s3:::other"),),
+            "listing": (changed("PostPhotos", Action=["s3:ListBucket"]),),
+            "any sender": (changed("SendEmail", Condition={}),),
+            "other sender": (policies(sender="someone@example.com"),),
+            "all of SES": (changed("SendEmail", Action=["ses:*"]),),
+            "no email": ({"PostPhotos": good["PostPhotos"]},),
+            "third inline policy": ({**good, "More": good["PostPhotos"]},),
+            "managed policy": (good, [{"PolicyName": "Admin"}]),
         }.items():
-            with self.subTest(name), self.assertRaises(ValueError):
-                role(*arguments)
-                self.release.check_task_role(foundation, tasks)
-        role(policy)
-        for missing in [({}, tasks), (foundation, {})]:
-            with self.assertRaisesRegex(ValueError, "Create the photo bucket"):
+            role(*arguments)
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "exactly"):
+                self.release.check_task_role(foundation, server)
+        role(good)
+        for missing in [
+            ({}, server),
+            (foundation, {}),
+            (foundation, {**server, "MailFrom": ""}),
+        ]:
+            with self.assertRaisesRegex(ValueError, "Update the foundation"):
                 self.release.check_task_role(*missing)
 
-    def test_template_role_matches_the_policy_the_release_expects(self):
-        (inline,) = resources("server.yaml")["ApiTaskRole"]["Properties"]["Policies"]
-        self.assertEqual(inline["PolicyName"], "PostPhotos")
-        document = inline["PolicyDocument"]
-        resource = document["Statement"][0]["Resource"][0]
-        document["Statement"][0]["Resource"] = resource.replace("${BucketArn}", "arn")
-        self.assertEqual(document, cd.photo_policy("arn"))
+    def test_template_role_matches_the_policies_the_release_expects(self):
+        inline = resources("server.yaml")["ApiTaskRole"]["Properties"]["Policies"]
+        documents = {item["PolicyName"]: item["PolicyDocument"] for item in inline}
+        photos = documents["PostPhotos"]["Statement"][0]
+        photos["Resource"] = photos["Resource"][0].replace("${BucketArn}", "arn")
+        email = documents["SendEmail"]["Statement"][0]
+        for name, value in {
+            "Partition": "aws",
+            "Region": cd.REGION,
+            "AccountId": "712723095486",
+        }.items():
+            email["Resource"] = email["Resource"].replace("${AWS::" + name + "}", value)
+        self.assertEqual(documents, cd.api_policies("arn", "712723095486", "MailFrom"))
 
     def test_account_mismatch_blocks_all_stack_reads_and_mutations(self):
         self.release.sts.get_caller_identity.return_value = {"Account": "wrong"}

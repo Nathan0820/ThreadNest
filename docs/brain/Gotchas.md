@@ -16,8 +16,7 @@ tags: [threadnest, gotchas]
 - `backend/docs/superpowers/` and `infra/aws/sprint-1-audit.md` are history, not current behavior.
 
 **Hosted app**
-- It sends no email: `SMTP_HOST` isn't set there.
-- Per-address limits are off until `GATEWAY_SECRET` is set.
+- It sends no email and has no per-address limits until the steps in `infra/aws/one-server.md` are done.
 - A burst of 404s can roll back a release. See [[Deploys and AWS]].
 
 **Known shortcuts** (`git grep "shortcut:"`)

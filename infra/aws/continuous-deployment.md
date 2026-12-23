@@ -109,7 +109,7 @@ follow these steps.
 The permissions policy is scoped to the existing ECR repository, server API stack,
 cluster, CD task families, the API and migration execution roles and the API task role. It can pass that task role and read its policies, but not
 change them: before publishing, each release checks that the role allows only post
-photos.
+photos and email from one address.
 Frontend permissions are restricted to the Tokyo app's `preview` environment.
 It cannot read Secrets Manager values, run the bootstrap task, change IAM policies,
 or update the foundation and server stacks. `DescribeTaskDefinition` and ECR registry

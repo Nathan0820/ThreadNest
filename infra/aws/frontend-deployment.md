@@ -69,6 +69,7 @@ These are server-side Amplify environment variables, not committed values:
 | `APP_ORIGIN` | Actual stable Amplify environment URL |
 | `NODE_ENV` | `production` |
 | `RELEASE_REVISION` | Exact tested Git commit |
+| `GATEWAY_SECRET` | The server stack's generated secret, copied by `configure_frontend.py` and stored as sensitive |
 
 The frontend gateway continues to keep the backend JWT in an HttpOnly,
 SameSite=Lax cookie, Secure in production. Neither the JWT key nor database
