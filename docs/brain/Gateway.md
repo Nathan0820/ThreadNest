@@ -16,9 +16,9 @@ Route handlers in `frontend/src/app/api/**` are the only way the browser reaches
 A short example to copy: `frontend/src/app/api/photos/route.ts`.
 
 ## Session
-The JWT lives in the HttpOnly `threadnest_session` cookie (SameSite=Lax, Secure in production, 30 minutes at most). It never reaches client JavaScript or localStorage. See [[Auth and sessions]].
+The JWT lives in the HttpOnly `threadnest_session` cookie (SameSite=Lax, Secure in production, 30 minutes at most). It never reaches client JavaScript or localStorage. See [Auth and sessions](Auth%20and%20sessions.md).
 
 ## Client address
-FastAPI only sees the gateway's address. With `GATEWAY_SECRET` set on both sides, the gateway forwards the browser's address for per-address limits; without it those limits are skipped. See [[Moderation and rate limits]].
+FastAPI only sees the gateway's address. With `GATEWAY_SECRET` set on both sides, the gateway forwards the browser's address for per-address limits; without it those limits are skipped. See [Moderation and rate limits](Moderation%20and%20rate%20limits.md).
 
-Used by [[Frontend]].
+Used by [Frontend](Frontend.md).
