@@ -13,7 +13,7 @@ x-backend: &backend
     SMTP_PORT: "1025"
     MAIL_FROM: Threadnest <no-reply@threadnest.local>
     APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
-    # Post photos go to a local folder here; the hosted API uses S3 (MEDIA_BUCKET).
+    # Post photos go to a local folder here; the live site uses Vercel Blob.
     MEDIA_DIR: /media
 
 services:

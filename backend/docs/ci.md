@@ -13,12 +13,11 @@ Workflow: `.github/workflows/ci.yml`, displayed as **CI** in GitHub Actions.
 Pushing an unmerged feature branch alone does not trigger CI; open a PR targeting
 `sprint/10` to run the checks. This avoids running the same expensive Docker check
 on both a feature push and its PR event. New runs cancel outdated runs for the
-same PR or ref, except `sprint/10` push runs finish serially to avoid interrupting
-migrations or deployment.
+same PR or ref.
 
 A first job, **Look for code changes**, runs `scripts/release_needed.py`. If only `*.md`
-files or `docs/` changed, the four checks below are skipped, which GitHub counts as
-passed. This applies to PRs and `sprint/10` pushes; pushes to other branches always run them.
+files or `docs/` changed on a PR, the four checks below are skipped, which GitHub counts as
+passed. Pushes always run them.
 If that job fails or can't tell, they run. **Re-run all jobs** always runs them.
 Don't use a path filter on the workflow instead: the required checks would wait forever.
 
@@ -36,7 +35,7 @@ job uses a healthy PostgreSQL 18 service with CI-only credentials. It sets
 `TEST_POSTGRES_MIGRATIONS=1`, so PostgreSQL tests run rather than being skipped.
 The job also migrates the fresh CI database to head and checks it against models.
 
-The Docker job runs on an ARM runner, because the planned server is ARM. It builds and loads `threadnest-backend:dev` into the runner's Docker
+The Docker job runs on an ARM runner, as on the earlier AWS server. It builds and loads `threadnest-backend:dev` into the runner's Docker
 engine; the Compose smoke script consumes that image without rebuilding it.
 Build layers use the GitHub Actions cache, and pip uses the dependency-file cache.
 The first run is expected to take longer than later cached runs. Jobs time out
@@ -47,39 +46,16 @@ dependencies, and tests desktop and mobile flows against a separate local API.
 Its database and JWT signing key are generated for that run; no AWS service is used.
 
 The four validation jobs need no repository secrets, production database, native
-`.env`, Docker registry login, or image publishing. Backend CD uses temporary
-OIDC credentials and the configured deployment environment. Static database credentials in the workflow are
+`.env`, Docker registry login, or image publishing. Static database credentials in the workflow are
 for the disposable CI service only. Docker smoke credentials are generated per
 run and do not enter the image. The workflow uses `pull_request`, not privileged
 `pull_request_target`; checkout does not persist its token. Action revisions are
-SHA-pinned, and the workflow token has only `contents: read` permission. The deployment
-jobs add `id-token: write` for OIDC, and the first job `actions: read` to find the last release.
+SHA-pinned, and the workflow token has only `contents: read` permission. CI
+doesn't deploy: Vercel publishes `main`, see the [Vercel guide](../../infra/vercel.md).
 
 The scripts clean up uniquely named test schemas/projects and print bounded
 service logs on unexpected Docker failure before removing test resources.
 GitHub-hosted runners are discarded after jobs, including cancelled runs.
-
-## Backend deployment after CI
-
-A fifth job, **Deploy sprint 10 backend**, depends on all four validation jobs and
-runs only for pushes to `sprint/10`. It downloads the exact smoke-tested Docker
-image, authenticates with AWS through OIDC, publishes by digest, runs migrations,
-updates the existing service, and verifies readiness. The job times out after
-45 minutes. Pull requests and manual CI dispatch never deploy, and neither does a push that
-changes only documents.
-
-This job becomes active after the workflow changes are merged into `sprint/10`.
-Its `threadnest` environment must restrict deployment to that branch; the
-non-secret role/account variables are configured during administrative setup.
-See the [CD guide](../../infra/aws/continuous-deployment.md) for setup, first-run
-verification, and rollback. The four validation checks remain appropriate for
-PR branch rules; do not require the deployment job on PRs where it is skipped.
-
-A sixth job, **Deploy sprint 10 frontend**, follows a successful backend release.
-It promotes the tested Amplify artifact to Tokyo, configures the canonical HTTPS
-origin, and verifies the frontend revision, API readiness, and registration origin
-checks. The frontend validation job builds the adapter output; only a sprint push
-packages and uploads it. See the [frontend hosting guide](../../infra/aws/frontend-deployment.md).
 
 ## Read results
 

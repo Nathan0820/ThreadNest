@@ -10,8 +10,7 @@ flowchart LR
     Browser -->|same-origin /api/*, HttpOnly cookie| Next[Next.js gateway]
     Next -->|Bearer JWT| API[FastAPI]
     API --> PG[(PostgreSQL)]
-    API -->|put, delete, sign links| Media[(S3 or local folder)]
-    Browser -.->|signed photo links when hosted| Media
+    API -->|put, read, delete| Media[(Vercel Blob or local folder)]
     API -.->|SMTP after the response| Mail[Mailpit locally]
 ```
 
@@ -19,7 +18,7 @@ flowchart LR
 | --- | --- | --- |
 | API | `backend/app` | All business rules and authorization |
 | Web | `frontend/src` | Presentation, and the [Gateway](Gateway.md) that holds the session |
-| Infra | `infra/aws`, `scripts` | [Deploys and AWS](Deploys%20and%20AWS.md) |
+| Infra | `vercel.json`, `infra` | [Deploys and AWS](Deploys%20and%20AWS.md) |
 
 ## Backend modules
 

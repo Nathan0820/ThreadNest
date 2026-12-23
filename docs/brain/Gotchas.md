@@ -17,10 +17,10 @@ tags: [threadnest, gotchas]
 
 **Hosted app**
 - It sends no email: `SMTP_HOST` isn't set there.
-- Per-address limits are off until `GATEWAY_SECRET` is set.
-- A burst of 404s can roll back a release. See [Deploys and AWS](Deploys%20and%20AWS.md).
+- The first request after 5 quiet minutes is slower, because the free database sleeps.
+- Migrations don't run on release. See [Deploys and AWS](Deploys%20and%20AWS.md).
 
 **Known shortcuts** (`git grep "shortcut:"`)
 - `activities.actor_id` has no index, so deleting an account scans the table.
 - Expired `rate_limits` rows stay until their key is used again.
-- The gateway trusts the first `X-Forwarded-For` value, which a client can forge.
+- The gateway trusts the first `X-Forwarded-For` value. Vercel sets it, but behind another proxy a client could forge it.

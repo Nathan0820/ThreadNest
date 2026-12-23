@@ -1,6 +1,6 @@
 # Sprint 10 review
 
-**Draft, 23 December 2026.** The [open checks](#still-open) are filled in before the sprint closes.
+**Closed on 23 December 2026.** The project ended here. The site then moved to free hosting on [Vercel](../infra/vercel.md), so the AWS results below are a record.
 
 Sprint 10 moved Threadnest to one small server, as set out in the [sprint plan](product/sprints.md#sprint-10--one-server). The API, PostgreSQL and HTTPS now run on a single `t4g.small`, live since 22 December 2026. The website stays on Amplify at the same address, and photos stay in S3. The estimated cost is about USD 25 a month, against USD 65–80 before.
 
@@ -52,18 +52,13 @@ The same 12 checks passed again on 23 December, after the old setup was removed.
 
 One server also changes releases: two copies of the API can’t share a port, so the old one stops before the new one starts. A bad release can take the API down for about eight minutes.
 
-## Still open
+## Checks at the close
 
 | Check | When | Result |
 | --- | --- | --- |
 | The first scheduled backup arrives | After 03:00 on 23 December | Yes, 35 seconds after 03:00. That file wasn’t test-restored. |
-| The certificate renews itself; the current one ends on 28 December | About 26 December | |
+| The certificate renews itself; the current one ends on 28 December | About 26 December | Not checked. The site moved to Vercel first. |
 | The old setup is removed ([#109](https://github.com/Nathan0820/ThreadNest/pull/109)) | By 29 December, when AWS restarts the old database | Done on 23 December. AWS removed the load balancer and its addresses with the service. A final snapshot of the database is kept for a few weeks. |
-| The first full week’s cost, against the estimate | After a full week without the old setup | |
+| The first full week’s cost, against the estimate | After a full week without the old setup | Not measured, for the same reason. |
 
-Carried over:
-
-- **Hosted email**, which needs a verified sending identity.
-- **`GATEWAY_SECRET` on the hosted app**, for the per-address limits.
-
-Next is [Sprint 11: pilot and review](product/sprints.md#sprint-11--pilot-and-review).
+`GATEWAY_SECRET` is set on Vercel, so the per-address limits now work. Hosted email, the [pilot](product/sprints.md#sprint-11--pilot-and-review) and videos were not done.

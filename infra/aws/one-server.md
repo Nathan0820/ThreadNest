@@ -1,5 +1,7 @@
 # One server
 
+> **Record only.** The site moved to [Vercel](../vercel.md) on 23 December 2026.
+
 The plan is in [Sprint 10](../../docs/product/sprints.md#sprint-10--one-server).
 The demo runs here, and releases come from `sprint/10`.
 

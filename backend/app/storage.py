@@ -1,4 +1,4 @@
-"""Where post photos live: S3 when MEDIA_BUCKET is set, otherwise a local folder (Compose and tests)."""
+"""Where post photos live: Vercel Blob, S3, or a local folder (Compose and tests)."""
 
 import hashlib
 import hmac
@@ -25,7 +25,15 @@ def local_signature(key: str, expires: int) -> str:
     return hmac.digest(get_jwt_secret().encode(), f"media:{key}:{expires}".encode(), hashlib.sha256).hex()
 
 
+def signed_path(key: str) -> str:
+    """An API path that serves the file until it expires (GET /media/...)."""
+    expires = int(time.time()) + LINK_SECONDS
+    return f"/media/{key}?expires={expires}&signature={local_signature(key, expires)}"
+
+
 class LocalStorage:
+    url = staticmethod(signed_path)
+
     def __init__(self, root):
         self.root = Path(root)
 
@@ -43,10 +51,50 @@ class LocalStorage:
         except OSError as exc:
             raise StorageError(type(exc).__name__) from exc
 
-    def url(self, key: str) -> str:
-        """An API path that serves the file until it expires (GET /media/...)."""
-        expires = int(time.time()) + LINK_SECONDS
-        return f"/media/{key}?expires={expires}&signature={local_signature(key, expires)}"
+    def read(self, key: str) -> bytes | None:
+        try:
+            return (self.root / key).read_bytes()
+        except FileNotFoundError:
+            return None
+        except OSError as exc:
+            raise StorageError(type(exc).__name__) from exc
+
+
+class BlobStorage:
+    """A private Vercel Blob store. Its Python SDK can't sign links, so the API serves the files itself."""
+
+    url = staticmethod(signed_path)
+
+    def _call(self, operation, *args, **options):
+        import httpx2
+        from vercel.blob import BlobError
+
+        try:
+            return operation(*args, **options)
+        except (BlobError, httpx2.HTTPError) as exc:
+            raise StorageError(type(exc).__name__) from exc
+
+    def put(self, key: str, data: bytes) -> None:
+        from vercel.blob import sync as blob
+
+        self._call(blob.put_blob, key, data, access="private", content_type="image/jpeg")
+
+    def delete(self, key: str) -> None:
+        from vercel.blob import sync as blob
+
+        # Deleting a missing file succeeds, so a retry is harmless.
+        self._call(blob.delete_blob, key)
+
+    def read(self, key: str) -> bytes | None:
+        from vercel.blob import BlobNotFoundError
+        from vercel.blob import sync as blob
+
+        try:
+            return self._call(blob.get_blob, key, access="private").body
+        except StorageError as exc:
+            if isinstance(exc.__cause__, BlobNotFoundError):
+                return None
+            raise
 
 
 class S3Storage:
@@ -74,6 +122,9 @@ class S3Storage:
         # S3 answers 204 for a missing key, so a retried delete is harmless.
         self._call(self.client.delete_object, Key=key)
 
+    def read(self, key: str) -> None:
+        """Browsers fetch S3 links directly, never through the API."""
+
     def url(self, key: str) -> str:
         # Signed locally with the task's credentials: no request to S3.
         return self.client.generate_presigned_url(
@@ -82,5 +133,8 @@ class S3Storage:
 
 @cache
 def get_storage():
+    # Vercel sets this token when the store is connected to the project.
+    if os.environ.get("BLOB_READ_WRITE_TOKEN"):
+        return BlobStorage()
     bucket = os.environ.get("MEDIA_BUCKET")
     return S3Storage(bucket) if bucket else LocalStorage(os.environ.get("MEDIA_DIR", "media"))

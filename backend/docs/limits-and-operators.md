@@ -47,8 +47,9 @@ hundred thousand rows.
 per-address limit there would put every member in one bucket. The gateway
 forwards the first `X-Forwarded-For` entry with a shared `GATEWAY_SECRET`,
 and the API trusts it only when the secret matches; without the secret the
-per-address limits are skipped. A client can forge that first entry to dodge
-the per-address limit, but not the per-email or per-account ones.
+per-address limits are skipped. Vercel sets that entry itself, so it can't
+be forged there. Behind another proxy it could be, which would dodge the
+per-address limit but not the per-email or per-account ones.
 
 ## Hidden posts and the feed
 
