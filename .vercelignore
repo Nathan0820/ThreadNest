@@ -1,4 +1,9 @@
-# Only the app itself is uploaded.
+# Only the app itself is uploaded. Vercel doesn't read .gitignore, so private local files are named here.
+.env*
+/.memory
+/.ruff_cache
+/backend/media
+/backend/venv
 /.claude
 /.github
 /.impeccable

@@ -56,6 +56,8 @@ class LocalStorage:
             return (self.root / key).read_bytes()
         except FileNotFoundError:
             return None
+        except OSError as exc:
+            raise StorageError(type(exc).__name__) from exc
 
 
 class BlobStorage:
