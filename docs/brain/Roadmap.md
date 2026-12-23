@@ -16,7 +16,7 @@ Source of truth: `docs/product/sprints.md` for plans, `docs/product/PRD.md` for 
 | 7 | Email verification, password recovery | [[Auth and sessions]] |
 | 8 | Private accounts | [[Follows and private accounts]] |
 | 9 | Photos in posts | [[Photos]] |
-| **10** | **One server** | Live since 22 December 2026, clean-up left. [[Deploys and AWS]] |
+| **10** | **One server** | Live since 22 December 2026, old setup removed. Certificate renewal and cost still to check. [[Deploys and AWS]] |
 | 11 | Short videos | Planned as S11-01 to S11-04: browser uploads straight to S3. |
 | 12 | Pilot and review | |
 
